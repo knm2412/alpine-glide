@@ -55,23 +55,31 @@ final class GameWindow: NSWindow {
 /// Fingers enter exactly where real ones do.
 final class Autoplay {
     private unowned let app: App
-    private var hill = 0, i = -1, player: School?, clock = 0.0, slowest = 999.0, passed = 0, failed = 0, free = -1, phase = 0, seen: Float = 0
+    private var stop = 0, i = -1, player: School?, clock = 0.0, slowest = 999.0, passed = 0, failed = 0, free = -1, phase = 0, seen: Float = 0
     private typealias Pair = (Double, Double, Double, Double)
     private let combos: [(want: String, hold: Pair?, from: Pair, to: Pair, turns: Int)] = [
         ("720 Spin", nil, (16, 37, 46, 37), (78, 37, 108, 37), 2), ("Backflip", nil, (46, 56, 76, 56), (46, 26, 76, 26), 1),
         ("Spread Eagle + Backflip", (46, 58, 76, 58), (32, 58, 90, 58), (32, 24, 90, 24), 1), ("Wipeout", nil, (46, 56, 76, 56), (46, 26, 76, 26), 9),
     ]
+    private var trails: [Int] { [2, 12, 13, 24, 30] }
     init(_ a: App) {
-        app = a; app.state.page = .hills
-        if let n = opt("--from").flatMap({ Int($0) }) { hill = Hill.all.count + 1; i = n - 1 }     // skip to a lesson
+        app = a; app.state.page = .trails
+        if let n = opt("--from").flatMap({ Int($0) }) { stop = 99; i = n - 1 }     // skip to a lesson
     }
     private func say(_ ok: Bool, _ s: String) { if ok { passed += 1 } else { failed += 1 }; print((ok ? "ok    " : "FAIL  ") + s + String(format: "  (lowest %.0f fps)", slowest)); fflush(stdout) }
     private func reset() { clock = 0; slowest = 999; phase = 0 }
 
     func step(now: Double, dt: Double) {
         clock += dt; if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }
-        if hill <= Hill.all.count {     // the menu, switching hills live
-            if clock > 1.6 { say(slowest > 50, hill == 0 ? "Start screen" : "Hill: \(Hill.all[hill - 1].name)"); if hill < Hill.all.count { app.choose(.hill(hill)) }; hill += 1; reset() }
+        if stop == 0 { if clock > 1.6 { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
+        if stop <= trails.count {
+            if clock > 1.6 { say(slowest > 50 && app.world.runDistance > 5, "Trail: \(Mountain.all[trails[stop - 1]].name)"); stop += 1; reset(); app.choose(stop <= trails.count ? .trail(trails[stop - 1]) : .page(.hills)) }
+            return
+        }
+        if stop == trails.count + 1 {       // weave through the mounds until the sky has changed
+            let x = sin(clock * 2 * .pi / 1.7) * 24
+            app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
+            if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1 && app.world.moguls.best >= 5, String(format: "Hills: %d linked turns, sky changed at %.0f m", app.world.moguls.best, app.world.runDistance)); stop = 99; reset() }
             return
         }
         if free >= 0 { if free < combos.count { freeSki(now, dt) }; return }
@@ -92,7 +100,7 @@ final class Autoplay {
     private func next() {
         i += 1; player = nil; reset()
         if let n = opt("--to").flatMap({ Int($0) }), i > n { finish(); return }
-        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.start(.free); return }
+        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.choose(.page(.ski)); return }
         app.openLesson(i); app.world.firstPerson = i % 4 == 3
     }
     private func freeSki(_ now: Double, _ dt: Double) {
@@ -118,6 +126,7 @@ final class Autoplay {
 }
 
 final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDelegate {
+    private let sound = Sound()
     let world = World(), hud = HUD(), state = GameState(); var metrics = Metrics()
     private var autoplay: Autoplay?
     var isAutoplaying: Bool { autoplay != nil }
@@ -134,7 +143,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         do { renderer = try Renderer() } catch {
             let a = NSAlert(); a.messageText = "Alpine Glide could not start its graphics"; a.informativeText = "\(error)"; a.runModal(); NSApp.terminate(nil); return
         }
-        state.profile = Profile.load(); applyProfile(); world.setHill(state.profile.hill, now: true); world.menuPage = false
+        state.profile = Profile.load(); applyProfile(); world.setTerrain(.freeSki); world.menuPage = false
+        world.setMood(Int.random(in: 0..<2) == 0 ? 0 : 4)
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
         let auto = CommandLine.arguments.contains("--autoplay"), windowed = auto || CommandLine.arguments.contains("--windowed"), slot = opt("--from").flatMap { Double($0) }.map { $0 > 9 ? 2.0 : 1.0 } ?? 0.0
@@ -148,7 +158,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         view.delegate = self
         if auto { window.ignoresMouseEvents = true; window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
         if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay = Autoplay(self) } }
-        if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.start(.free) } } }
+        if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.choose(.page(.ski)) } } }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) { setLock(false); if isAutoplaying { print("closed"); fflush(stdout) }; if renderer != nil { saveProfile() } }
@@ -180,7 +190,18 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.mode = m; state.running = true; world.menuPage = nil; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
         world.tricks.resetScore(); world.tricks.enabled = true; world.firstPerson = state.profile.view == 1
         if case .test = m { state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false }
+        if case .free = m {} else { world.setTerrain(.freeSki); world.skyCycle = false }
         setLock(true)
+    }
+    /// Free Ski, Hills or a mountain, always from the top.
+    private func ski(_ r: GameState.Run) {
+        state.run = r
+        switch r {
+        case .free: world.setTerrain(.freeSki)
+        case .hills: world.setTerrain(.hills)
+        case .trail(let i): world.setTerrain(Mountain.all[i].terrain)
+        }
+        start(.free); if state.running { world.skyCycle = true; restart() }
     }
     private func pause() {
         guard state.running else { return }
@@ -189,7 +210,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
     private func applyProfile() {
         let p = state.profile, w = world
-        w.setSkin(p.skin); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window
+        w.setSkin(p.skin); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
         renderer.renderScale = p.maxScale
     }
     private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
@@ -203,11 +224,13 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func choose(_ h: MenuHit) {
         switch h {
-        case .page(.ski): state.page = nil; start(.free); return
+        case .page(.ski): state.page = nil; ski(.free); return
+        case .page(.hills): state.page = nil; ski(.hills); return
         case .page(let p): state.page = state.page == p ? nil : p
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
-        case .hill(let i): state.profile.hill = i; world.setHill(i)
+        case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
+        case .grade(let q): state.grade = q
         case .skin(let i): state.profile.skin = i
         case .flag(let i): state.profile.flag = i
         case .setting(let i, let k): state.profile[keyPath: Profile.settings[i].key] = k
@@ -230,14 +253,14 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if isAutoplaying { return }
         if e.keyCode == 53 { if state.running { pause() } else { state.page = nil; world.menuPage = false }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
-        if k == "t" { let h = (state.profile.hill + 1) % Hill.all.count; choose(.hill(h)); return }
+        if k == "t" { world.nextSky(); return }
         guard state.running else {
             switch e.keyCode {
             case 123: hud.moveFocus(-1, 0)
             case 124: hud.moveFocus(1, 0)
             case 125: hud.moveFocus(0, -1)
             case 126: hud.moveFocus(0, 1)
-            case 48: hud.mouse = nil; let p = Page.allCases[max(((state.page?.rawValue ?? 0) + 1) % Page.allCases.count, 1)]; state.page = p; world.menuPage = true; hud.focus = "page\(p.rawValue)"
+            case 48: hud.mouse = nil; let p = Page.open[((state.page.flatMap { Page.open.firstIndex(of: $0) } ?? -1) + 1) % Page.open.count]; state.page = p; world.menuPage = true; hud.focus = "page\(p.rawValue)"
             default: if go { if let f = hud.focus, let h = hud.hits.first(where: { $0.id == f }) { choose(h.hit) } else { choose(.page(.ski)) } }
             }
             return
@@ -274,7 +297,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         autoplay?.step(now: now, dt: dt)
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = !state.running || !world.motion.airborne ? 1 : state.school != nil ? 0.5 : state.profile.airTime
+        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         timeScale += (slow - timeScale) * (1 - exp(-dt * 10))
         let gdt = dt * timeScale
         let c: SkiControl, demoing = state.school?.phase == .demo
@@ -285,6 +308,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         } else { c = world.tracker.advance(to: now) }
         world.step(c, dt: Float(gdt), fingerDt: demoing ? gdt : dt)
         if state.running { tally() }
+        if state.running, world.tricks.result?.wipeout == true, !isAutoplaying { sound.playWasted() }
         if state.running {
             if let s = state.school {
                 s.saw(world.tricks.result)
@@ -312,7 +336,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.profile.topSpeed = max(state.profile.topSpeed, m.speed)
         if m.landed != nil, let a = m.lastAir { state.profile.longestAir = max(state.profile.longestAir, a.time) }
         if let r = world.tricks.result { if r.wipeout { state.profile.wipeouts += 1 } else { state.profile.caught += r.tricks.filter { $0 != .jump }.count } }
-        if case .free = state.mode { state.profile.best = max(state.profile.best, world.tricks.score) }
+        if case .free = state.mode {
+            if case .hills = state.run { state.profile.bestHills = max(state.profile.bestHills, world.tricks.score) } else { state.profile.best = max(state.profile.best, world.tricks.score) }
+        }
     }
     private func record(_ s: Double) {
         latencies.append(s); if latencies.count > 180 { latencies.removeFirst() }

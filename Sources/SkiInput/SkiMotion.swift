@@ -3,7 +3,7 @@ import Foundation
 /// Snow surface shared with the GPU. Must match baseH() in Shaders.metal.
 public enum Snow {
     // The current hill. The app blends these, so one hill can morph into another.
-    public static var slope = 0.27, curve = 1.0, bump = 1.0
+    public static var slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0
 
     static func hash(_ x: Int32, _ y: Int32) -> Double {
         var h = UInt32(bitPattern: x) &* 374761393 &+ UInt32(bitPattern: y) &* 668265263
@@ -18,7 +18,14 @@ public enum Snow {
         return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
     }
     public static func pathCenter(_ z: Double) -> Double { curve * (10 * sin(z / 90) + 5 * sin(z / 37)) }
-    public static func bumps(_ x: Double, _ z: Double) -> Double {
+    /// Rows of snow mounds, each row offset from the last, so the way through swings side to side. 0 in the dips, 1 on top.
+    public static func mound(_ x: Double, _ z: Double) -> Double {
+        let cx = x - pathCenter(z), e = min(max((11.5 - abs(cx)) / 2, 0), 1), c = 0.5 + 0.5 * cos(.pi * cx / 2.8) * cos(.pi * z / 6)
+        return c * c * (3 - 2 * c) * e * e * (3 - 2 * e)
+    }
+    public static func bumps(_ x: Double, _ z: Double) -> Double { smooth(x, z) + (mogul > 0 ? mogul * mound(x, z) : 0) }
+    /// The surface without mounds, for the camera.
+    public static func smooth(_ x: Double, _ z: Double) -> Double {
         let n = bump * (2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5))
         let d = max(abs(x - pathCenter(z)) - 13, 0)
         return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1
@@ -50,7 +57,7 @@ public final class SkiMotion {
     public init() {}
 
     /// Seconds until touchdown if the slope below stays as it is.
-    public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(clearance, 0)).squareRoot()) / Self.gravity : 0 }
+    public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(Snow.mogul > 0 ? y - level : clearance, 0)).squareRoot()) / Self.gravity : 0 }
     /// Back to the top of the run: on the snow, pointing straight down, at an easy speed.
     public func restart() {
         z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8
@@ -62,16 +69,19 @@ public final class SkiMotion {
     public func hillChanged(centerShift: Double) { x += centerShift; if airborne { y = ground + clearance } }
 
     private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
+    private var level: Double { Snow.smooth(x, z) + Snow.slope * z + Snow.mogul * 0.5 }
+    /// How far up a mound the skis are, 0 to 1.
+    public var crest: Double { Snow.mogul > 0 ? Snow.mound(x, z) : 0 }
 
     public func step(_ c: SkiControl, dt: Double) {
         guard dt > 0 else { return }
         crash = max(crash - dt, 0)
-        let c = crash > 0 ? SkiControl() : c, before = ground
+        let c = crash > 0 ? SkiControl() : c, before = level
         steer(c, dt)
         x += sin(heading) * speed * dt
         z -= cos(heading) * speed * dt
         distance += speed * dt
-        jump(c.jump, groundSpeed: (ground - before) / dt, dt)
+        jump(c.jump, groundSpeed: (level - before) / dt, dt)
     }
 
     private func jump(_ power: Double?, groundSpeed: Double, _ dt: Double) {
@@ -106,7 +116,7 @@ public final class SkiMotion {
         heading = clamp(heading, -1.25, 1.25)
 
         let pull = 9.81 * Snow.slope * cos(heading) * 0.8
-        let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05
+        let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.mogul * speed * 0.11     // riding over mounds costs speed, going around does not
         let brake = c.wedge * (3.8 + speed * 0.4) + slide * (1.2 + speed * 0.10)
         speed = clamp(speed + (pull - drag - brake) * dt, 0, 32)
     }

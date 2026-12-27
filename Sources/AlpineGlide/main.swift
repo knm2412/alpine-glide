@@ -5,12 +5,15 @@ import SkiInput
 let args = CommandLine.arguments
 func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
-/// Renders without a window: --snapshot out.png [--hill 0-5] [--page 1-6] [--hover id --heat 0-1] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
+/// Renders without a window: --snapshot out.png [--trail 0-35 | --moguls] [--mood 0-8] [--page 1-7] [--hover id --heat 0-1] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
 func snapshot(_ path: String) throws {
     let r = try Renderer(), w = World(), g = GameState(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
-    let hill = Int(opt("--hill") ?? "2")!
-    w.setHill(hill, now: true); w.setSkin(Int(opt("--skin") ?? "0")!); w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
-    g.profile.hill = hill; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
+    if let n = opt("--trail").flatMap({ Int($0) }) { g.run = .trail(n); w.setTerrain(Mountain.all[n].terrain); g.grade = Mountain.all[n].grade }
+    else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
+    if let m = opt("--mood") { w.setMood(Int(m)!) }
+    w.skyCycle = opt("--lesson") == nil
+    w.setSkin(Int(opt("--skin") ?? "0")!); w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
+    g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
     if args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
@@ -29,11 +32,11 @@ func snapshot(_ path: String) throws {
             case "jump":   // throw 0.12 s long, --ago seconds before the picture is taken
                 let k = i - (frames - Int(Double(opt("--ago") ?? "0.6")! * 60) - 7)
                 if k >= 7 { f = [] } else if k > 0 { f[0].pos.y += Double(k) * 7; f[1].pos.y += Double(k) * 7 }
+            case "wreck": let k = i - (frames - 110); if k > 30 && k < 38 { f = f.map { Finger(id: $0.id + 10, pos: $0.pos - .init(0, Double(k - 30) * 3)) } } else if k > 6 { f = [] } else if k > 0 { f[0].pos.y += Double(k) * 7; f[1].pos.y += Double(k) * 7 }
             case "lift": if i > frames - 60 { f.removeFirst() }
             default: break
             }
         }
-        if let m = opt("--morph"), i == frames - 90 { w.setHill(Int(m)!) }
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
         if i > frames - 130 {

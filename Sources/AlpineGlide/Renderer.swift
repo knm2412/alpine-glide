@@ -8,7 +8,7 @@ import SkiInput
 struct Uniforms {
     var viewProj = float4x4(), shadowNear = float4x4(), shadowFar = float4x4()
     var cam = F4(), right = F4(), up = F4(), fwd = F4(), sunDir = F4(), sunCol = F4(), zenith = F4(), horizon = F4()
-    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4()
+    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4(), peak = F4()
 }
 
 final class Renderer {
@@ -207,7 +207,7 @@ final class Renderer {
         u.ski0 = w.skiGPU[0]; u.ski1 = w.skiGPU[1]; u.skiDown = w.skiDown
         let sh = F4(Float(prevOrigin.x - o.x), Float(prevOrigin.y - o.y), 0, 0), ps = prevSki ?? w.skiGPU
         u.skiPrev0 = ps[0] + sh; u.skiPrev1 = ps[1] + sh; prevSki = w.skiGPU; prevOrigin = o
-        u.hill = F4(Float(Snow.curve), Float(Snow.bump), 0, 0)
+        u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.mogul), 0); u.peak = w.peak; u.skiDown.z = w.wasted
         return u
     }
 }

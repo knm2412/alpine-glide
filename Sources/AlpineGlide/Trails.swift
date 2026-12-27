@@ -1,0 +1,62 @@
+import simd
+
+/// The shape of a slope and the peaks around it.
+struct Terrain {
+    var mood = 1, slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0
+    var trees: Float = 0.78
+    var peak = F4(1, 0, 0, 0)       // height, seed, landmark peak size, 0 sharp pyramid or 1 volcano
+    static let freeSki = Terrain()
+    static let hills = Terrain(mood: 0, slope: 0.18, curve: 0.45, bump: 0.5, mogul: 0.85, trees: 0.5, peak: F4(0.8, 9, 0, 0))
+}
+
+enum Grade: String, CaseIterable { case easy = "Easy", medium = "Medium", hard = "Hard" }
+
+/// Real ski mountains. The slopes are the game's own take on each place, not surveyed terrain.
+struct Mountain {
+    var name: String, place: String, grade: Grade, terrain: Terrain
+
+    private static func m(_ n: String, _ p: String, _ g: Grade, _ mood: Int, _ slope: Double, _ curve: Double, _ bump: Double, _ trees: Float, _ height: Float, land: Float = 0, volcano: Bool = false) -> Mountain {
+        let seed = Float(n.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }) / 10
+        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope, curve: curve, bump: bump, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
+    }
+    static let all: [Mountain] = [
+        m("Buttermilk", "Colorado, USA", .easy, 1, 0.19, 0.6, 0.6, 0.75, 0.95),
+        m("Alpe di Siusi", "Dolomites, Italy", .easy, 4, 0.17, 0.4, 0.9, 0.25, 1.10),
+        m("Levi", "Lapland, Finland", .easy, 2, 0.18, 0.5, 0.6, 0.85, 0.35),
+        m("Geilo", "Norway", .easy, 5, 0.18, 0.6, 0.9, 0.35, 0.45),
+        m("Okemo", "Vermont, USA", .easy, 0, 0.20, 0.9, 0.7, 1.00, 0.40),
+        m("Sunshine Village", "Banff, Canada", .easy, 1, 0.21, 0.7, 1.0, 0.45, 1.15),
+        m("Cardrona", "New Zealand", .easy, 5, 0.21, 0.6, 1.3, 0.00, 0.80),
+        m("Yongpyong", "South Korea", .easy, 7, 0.19, 0.8, 0.6, 0.90, 0.45),
+        m("La Plagne", "France", .easy, 0, 0.20, 0.7, 1.0, 0.40, 1.10),
+        m("Hakuba", "Nagano, Japan", .easy, 5, 0.22, 0.9, 0.9, 0.80, 1.15),
+        m("Bansko", "Bulgaria", .easy, 6, 0.21, 0.9, 0.7, 0.95, 0.95),
+        m("Perisher", "Australia", .easy, 1, 0.18, 0.7, 1.0, 0.50, 0.30),
+
+        m("Zermatt", "Switzerland", .medium, 0, 0.26, 0.9, 1.0, 0.20, 0.55, land: 1.0),
+        m("Niseko", "Hokkaido, Japan", .medium, 5, 0.25, 0.9, 1.3, 0.65, 0.25, land: 0.9, volcano: true),
+        m("Vail", "Colorado, USA", .medium, 1, 0.26, 1.0, 1.0, 0.75, 0.85),
+        m("Park City", "Utah, USA", .medium, 0, 0.27, 1.1, 0.9, 0.80, 0.80),
+        m("Lake Louise", "Alberta, Canada", .medium, 5, 0.27, 1.0, 1.0, 0.85, 1.25),
+        m("Cortina d'Ampezzo", "Dolomites, Italy", .medium, 4, 0.28, 1.1, 0.9, 0.55, 1.25),
+        m("Åre", "Sweden", .medium, 2, 0.26, 1.0, 1.0, 0.60, 0.55),
+        m("Valle Nevado", "Andes, Chile", .medium, 6, 0.28, 0.9, 1.4, 0.00, 1.30),
+        m("Val Thorens", "France", .medium, 1, 0.28, 0.9, 1.2, 0.00, 1.20),
+        m("Gudauri", "Caucasus, Georgia", .medium, 7, 0.27, 0.8, 1.5, 0.00, 1.25),
+        m("Garmisch", "Bavaria, Germany", .medium, 5, 0.28, 1.2, 0.8, 0.95, 1.05),
+        m("Banff Norquay", "Alberta, Canada", .medium, 8, 0.29, 1.1, 0.9, 0.95, 1.20),
+
+        m("Jackson Hole", "Wyoming, USA", .hard, 1, 0.36, 1.3, 1.5, 0.65, 1.30),
+        m("Chamonix", "Mont Blanc, France", .hard, 5, 0.37, 1.3, 1.6, 0.15, 1.50),
+        m("Kitzbühel", "Tyrol, Austria", .hard, 0, 0.38, 1.7, 1.2, 0.80, 0.95),
+        m("Whistler Blackcomb", "British Columbia, Canada", .hard, 3, 0.34, 1.4, 1.4, 0.85, 1.15),
+        m("Verbier", "Switzerland", .hard, 4, 0.36, 1.4, 1.5, 0.20, 1.35),
+        m("St. Anton", "Arlberg, Austria", .hard, 6, 0.35, 1.4, 1.7, 0.35, 1.20),
+        m("Big Sky", "Montana, USA", .hard, 8, 0.36, 1.3, 1.4, 0.55, 0.65, land: 0.95),
+        m("Palisades Tahoe", "California, USA", .hard, 1, 0.35, 1.3, 1.6, 0.60, 0.90),
+        m("Alyeska", "Alaska, USA", .hard, 2, 0.36, 1.4, 1.5, 0.60, 1.20),
+        m("Portillo", "Andes, Chile", .hard, 7, 0.38, 1.2, 1.6, 0.00, 1.45),
+        m("Whiteface", "New York, USA", .hard, 3, 0.34, 1.6, 1.1, 1.00, 0.50),
+        m("Mayrhofen", "Zillertal, Austria", .hard, 0, 0.40, 1.2, 1.1, 0.50, 1.15),
+    ]
+}

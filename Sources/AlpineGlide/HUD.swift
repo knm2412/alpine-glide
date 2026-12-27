@@ -7,6 +7,8 @@ struct Metrics { var fps = 0.0, gpu = 0.0, hz = 0.0, latency: Double?, p95: Doub
 final class GameState {
     enum Mode { case free, test, lesson(School) }
     var mode = Mode.free, running = false, showPanels = true
+    enum Run { case free, hills, trail(Int) }
+    var run = Run.free, grade = Grade.medium
     var page: Page?, lesson = 0               // the open menu page, and the last lesson taken
     var guided = GuidedTest(), profile = Profile()
     var school: School? { if case .lesson(let s) = mode { return s }; return nil }
@@ -46,14 +48,15 @@ final class HUD {
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
+        wastedScreen(size, w)
         catchRing(size, w, Double(w.time))
         let top = CGPoint(x: W / 2, y: H - 36), keys: String
         switch g.mode {
         case .test:
             if g.showPanels { steps(CGPoint(x: 24, y: H - 24), g.guided) }
-            prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next hill     Esc  menu"
+            prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w); keys = "C  view     T  next hill     H  panels     Esc  menu"
+            popup(top, w, g); keys = "C  view     T  next sky     H  panels     Esc  menu"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: H - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: H - 80), 32, .bold) }
         case .lesson(let s):
             lesson(top, s); keys = s.phase == .demo ? "Space  my turn     N  next lesson     C  view     Esc  menu" : "Space  \(s.phase == .done ? "next lesson" : "watch again")     N  next lesson     C  view     Esc  menu"
@@ -128,9 +131,21 @@ final class HUD {
             if i < s.wins { HUD.green.setFill(); b.fill() } else { NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke() }
         }
     }
-    private func popup(_ p: CGPoint, _ w: World) {
-        guard let t = w.lastTrick, w.time - t.time < 2.6 else { return }
-        title(p, t.result.title, t.result.wipeout ? "Catch the trick before you land" : "+\(t.result.points.formatted())" + (t.result.perfect ? "  perfect catch" : "") + (t.result.tricks.count > 1 ? "  combo x\(t.result.tricks.count)" : ""))
+    private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
+        text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5)
+        guard let t = w.lastTrick, w.time - t.time < 2.6 else {
+            if let q = w.turn, w.time - q.time < 1.1 { title(p, q.streak == 1 ? "Linked turn" : "\(q.streak) turns in a row", "+\(q.points)") }
+            else if w.time - w.restartedAt < 5 {
+                switch g.run {
+                case .trail(let i): title(p, Mountain.all[i].name, Mountain.all[i].place)
+                case .hills: title(p, "Hills", "Weave left and right around the mounds")
+                case .free: break
+                }
+            }
+            return
+        }
+        if t.result.wipeout { return }
+        title(p, t.result.title, "+\(t.result.points.formatted())" + (t.result.perfect ? "  perfect catch" : "") + (t.result.tricks.count > 1 ? "  combo x\(t.result.tricks.count)" : ""))
     }
     private func prompt(_ p: CGPoint, _ g: GuidedTest) {
         if g.done {

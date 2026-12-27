@@ -20,7 +20,8 @@ struct U {
     float4 ski[2];   // rel x, z, yaw, edge
     float4 skiDown;  // left, right
     float4 skiPrev[2];
-    float4 hill;     // curve, bumpiness
+    float4 hill;     // curve, bumpiness, mound height
+    float4 peak;     // height, seed, landmark size, volcano
 };
 struct Inst { float4x4 m; float4 color; };
 struct Vert { float4 pos; float4 nrm; };   // pos.w material, nrm.w parameter
@@ -53,7 +54,12 @@ static float pathC(float z, float4 hill) { return hill.x * (10 * sin(z / 90) + 5
 static float baseH(float2 w, float4 hill) {   // must match Snow.bumps in Swift
     float n = hill.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
     float d = max(abs(w.x - pathC(w.y, hill)) - 13, 0.0);
-    return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1;
+    n += 7 * (1 - exp(-d * d / 400)) + d * 0.1;
+    if (hill.z > 0) {
+        float cx = w.x - pathC(w.y, hill), c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6);
+        n += hill.z * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
+    }
+    return n;
 }
 static float ign(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
 
@@ -210,7 +216,8 @@ vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)
 vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
     float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
-    TO o; o.p = float3(r.x, baseH(r + u.origin.xy, u.hill) + u.misc.z * r.y, r.y);
+    float4 hill = u.hill; hill.z *= smoothstep(95.0, 55.0, length(r - u.origin.zw));    // mesh is too coarse for mounds far away
+    TO o; o.p = float3(r.x, baseH(r + u.origin.xy, hill) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
     float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
     o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
@@ -223,22 +230,28 @@ static float peaks(float2 p) {
     }
     return s;
 }
-static float mountH(float2 p) {
-    float r = length(p);
-    return -900 + smoothstep(900.0, 4200.0, r) * (560 + 1150 * peaks(p * 0.62));
+static float mountH(float2 p, float4 k) {
+    float r = length(p), h = 560 + 1150 * k.x * peaks(p * 0.62 + k.y * 400);
+    if (k.z > 0.01) {       // one famous peak standing over the rest
+        float2 q = (p - float2(500, -5200)) / 1000; q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y);
+        float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4));
+        float cone = exp(-length(q) * 1.45) * 1.12 - 0.10 * smoothstep(0.16, 0.0, length(q));
+        h = max(h, 560 + 1420 * k.z * mix(sharp, cone, k.w));
+    }
+    return -900 + smoothstep(900.0, 4200.0, r) * h;
 }
 vertex TO mountV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1);
     float r = mix(600.0, 8000.0, g.y * g.y * 0.6 + g.y * 0.4), a = g.x * 2 * PI;
     float2 p = float2(sin(a), cos(a)) * r;
-    TO o; o.p = float3(p.x, mountH(p), p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
+    TO o; o.p = float3(p.x, mountH(p, u.peak), p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
 }
 fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]]) {
     GB o;
     if (i.kind > 1.5) {
         float2 p = i.p.xz - u.cam.xz; float e = 6 + length(p) * 0.0025;
-        float h = mountH(p);
-        float3 n = normalize(float3(h - mountH(p + float2(e, 0)), e, h - mountH(p + float2(0, e))));
+        float h = mountH(p, u.peak);
+        float3 n = normalize(float3(h - mountH(p + float2(e, 0), u.peak), e, h - mountH(p + float2(0, e), u.peak)));
         float2 rq = float2(p.x + p.y * 0.4, h * 1.3 + p.y * 0.6);
         n = normalize(n + (float3(fbm(rq / 34, 4), 0.5, fbm(rq / 34 + 40, 4)) - 0.5) * 1.1 * (1.15 - n.y));
         float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3) - 0.45));
@@ -257,15 +270,20 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
                     trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
     }
     float cx = w.x - pathC(w.y, u.hill), piste = smoothstep(12.5, 10.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
+    bool hillRough = u.hill.z > 0;       // mounds are skied-out snow, never groomed
     float fresh = smoothstep(0.012, 0.0, abs(trk));
     // Groomer corduroy, faded before it can alias.
     float phase = cx * 2 * PI / 0.075, fw = fwidth(phase);
-    g.x += cos(phase) * 0.30 * piste * fresh * smoothstep(1.6, 0.5, fw) * smoothstep(0.25, 0.5, vn(w / 5 + 3));
+    g.x += cos(phase) * 0.30 * piste * fresh * smoothstep(1.6, 0.5, fw) * smoothstep(0.25, 0.5, vn(w / 5 + 3)) * (hillRough ? 0.0 : 1.0);
     // Grain and soft wind ripples.
     float k = smoothstep(16.0, 2.0, dist);
     g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
     g += (float2(vn(w * 9), vn(w * 9 + 57)) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
     o.a = float4(0.90, 0.93, 0.97, 0.82);
+    if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
+        float c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
+        o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75);
+    }
     o.b = float4(normalize(float3(-g.x, 1, -g.y)), 0);
     return o;
 }
@@ -457,6 +475,9 @@ fragment float4 toneF(FS i [[stage_in]], constant U &u [[buffer(0)]], texture2d<
     float2 q = i.uv - 0.5; c *= 1 - dot(q, q) * 0.55;
     c = pow(aces(c * 1.35), 1 / 2.2);
     float g = dot(c, float3(0.3, 0.6, 0.1)); c = saturate(mix(float3(g), c, 1.12));
+    // Wasted: colour drains away and red floods in from the edges.
+    float w = u.skiDown.z; float gray = dot(c, float3(0.3, 0.59, 0.11));
+    c = mix(c, float3(gray * 0.95 + 0.10, gray * 0.20, gray * 0.17), w * saturate(0.72 + dot(q, q)));
     return float4(c + (ign(i.clip.xy + fract(u.cam.w) * 61) - 0.5) * 0.012, 1);
 }
 fragment float4 fxaaF(FS i [[stage_in]], texture2d<float> t [[texture(0)]]) {

@@ -32,30 +32,37 @@ final class World {
     private var moodFrom = 0, moodTo = 0, moodT: Float = 1
     private typealias Prop = (kind: Int, side: Double, z: Double, m: float4x4, rank: Float)
     private var rows: [Int: [Prop]] = [:]
-    private var hill = Hill.all[2], trees = Hill.all[2].trees, menuMix: Float = 0
+    private var terrain = Terrain.freeSki, trees = Terrain.freeSki.trees, menuMix: Float = 0
 
     var mood: Mood { let t = moodT; return Mood.blend(Mood.all[moodFrom], Mood.all[moodTo], t * t * (3 - 2 * t)) }
-    func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
-    /// Changes hill. Light, weather, steepness, curves and trees all morph while you watch.
-    func setHill(_ i: Int, now: Bool = false) {
-        hill = Hill.all[i]
-        if now { setMood(hill.mood); trees = hill.trees; Snow.slope = hill.slope; Snow.curve = hill.curve; Snow.bump = hill.bump; motion.hillChanged(centerShift: 0); return }
-        if hill.mood != moodTo { if moodT > 0.5 { moodFrom = moodTo }; moodTo = hill.mood; moodT = 0 }
+    private(set) var peak = Terrain.freeSki.peak, wasted: Float = 0
+    /// Free Ski, Trails and Hills change the sky every 250 m.
+    static let skyEvery = 250.0
+    var skyCycle = false
+    private(set) var skies = 0
+    private var runStart = 0.0
+    var runDistance: Double { motion.distance - runStart }
+    let moguls = MogulRun()
+    private(set) var turn: (streak: Int, points: Int, time: Float)?
+    func nextSky() {        // a scrambled order, so neighbours look very different
+        let order = [0, 1, 6, 5, 4, 8, 7, 2, 3], i = order.firstIndex(of: moodTo) ?? 0
+        if moodT > 0.5 { moodFrom = moodTo }; moodTo = order[(i + 1) % order.count]; moodT = 0; skies += 1
     }
-    private func morphHill(_ dt: Float) {
-        let k = Double(easing(1.6, dt)); trees += (hill.trees - trees) * Float(k)
-        guard abs(Snow.slope - hill.slope) + abs(Snow.curve - hill.curve) + abs(Snow.bump - hill.bump) > 1e-5 else { return }
-        let before = Snow.pathCenter(motion.z)
-        Snow.slope += (hill.slope - Snow.slope) * k; Snow.curve += (hill.curve - Snow.curve) * k; Snow.bump += (hill.bump - Snow.bump) * k
-        motion.hillChanged(centerShift: Snow.pathCenter(motion.z) - before)
+
+    func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
+    func setTerrain(_ t: Terrain) {
+        terrain = t; setMood(t.mood); trees = t.trees; peak = t.peak
+        Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; motion.hillChanged(centerShift: 0)
     }
     private(set) var restartedAt: Float = -10
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        tracker.releaseAll(); motion.restart(); tricks.restart(); morphHill(10)
+        tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         lastTrick = nil; lastMark = nil; restartedAt = time
     }
+    /// Camera height ignores mounds, like knees soaking them up.
+    private func calm(_ x: Float, _ z: Float) -> Float { Float(Snow.smooth(Double(x) + origin.x, Double(z) + origin.y) + Snow.mogul * 0.35) + Float(Snow.slope) * z }
     func setSkin(_ i: Int) { let k = Skin.all[i]; skiColors = [F4(k.left, k.pattern), F4(k.right, k.pattern)] }
 
     /// Where the skis are on screen, for the catch ring.
@@ -71,11 +78,13 @@ final class World {
 
     func step(_ c: SkiControl, dt: Float, fingerDt: Double? = nil) {
         time += dt; moodT = min(moodT + dt / 3, 1)
-        morphHill(dt)
+        if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.step(c, dt: Double(dt))
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
+        let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
+        if Snow.mogul > 0 && skyCycle { moguls.step(motion, dt: Double(dt)); if let p = moguls.points { tricks.addScore(p); turn = (moguls.streak, p, time) } }
         if let r = tricks.result { lastTrick = (r, time) }
 
         let o = SIMD2(floor(motion.x / Self.window), floor(motion.z / Self.window)) * Self.window
@@ -175,7 +184,7 @@ final class World {
         let speed = Float(motion.speed) / 25, clear = Float(motion.clearance)
         // Knees soaking up the landing: a damped spring.
         dipV += (-dip * 130 - dipV * 15) * dt; dip = max(dip + dipV * dt, -0.45)
-        let F = F3(sin(camYaw), 0, -cos(camYaw))
+        let F = F3(sin(camYaw), 0, -cos(camYaw)), focus = F3(focus.x, calm(focus.x, focus.z), focus.z)
         var e3 = focus - F * (2.75 + speed * 0.5 - min(clear, 1) * 0.35) + F3(0, 1.62 + clear * 0.70 + dip * 0.6, 0)
         e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
         let l3 = focus + F * 3.4 + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)

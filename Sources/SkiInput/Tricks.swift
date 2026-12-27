@@ -80,6 +80,7 @@ public final class TrickEngine {
 
     public init() {}
     public func resetScore() { score = 0 }
+    public func addScore(_ n: Int) { score += n }
     /// Drops whatever trick is under way and straightens the skis.
     public func restart() {
         rot = nil; pose = nil; hold = nil; air = []; twist = []; twistReady = true; base = nil; session = -1
@@ -249,4 +250,20 @@ public final class TrickEngine {
 
     private func relax(_ dt: Double) { let k = exp(-14 * dt); spread *= k; cross *= k; daffy *= k }
     private func score(_ r: TrickResult) { result = r; score += r.points }
+}
+
+/// Scoring for Hills: link turns left, right, left without a break.
+public final class MogulRun {
+    public private(set) var streak = 0, best = 0
+    public private(set) var points: Int?        // set for one step when a turn is linked
+    private var last = 0, since = 0.0
+    public init() {}
+    public func step(_ m: SkiMotion, dt: Double) {
+        points = nil; since += dt
+        if m.crash > 0 || since > 2.5 { streak = 0; last = 0 }
+        let dir = m.airborne ? 0 : m.edge > 0.28 ? 1 : m.edge < -0.28 ? -1 : 0
+        guard dir != 0, dir != last else { if dir == 0 && last == 0 { since = 0 }; return }
+        if last != 0 { streak += 1; best = max(best, streak); points = 25 * min(streak, 10) + (m.crest < 0.5 ? 25 : 0) }
+        last = dir; since = 0
+    }
 }

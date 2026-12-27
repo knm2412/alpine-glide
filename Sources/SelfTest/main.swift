@@ -13,7 +13,7 @@ final class Rig {
     var c: SkiControl { t.control }
 }
 
-print("Finger assignment")
+print("Finger assignment!")
 do {
     let r = Rig(); r.set([(9, 80, 37), (3, 45, 37)])
     check(r.t.ids[0] == 3 && r.t.ids[1] == 9, "leftmost finger is the left ski whatever the touch order")
@@ -202,6 +202,20 @@ do {
     check(d.results.isEmpty && abs(d.e.press) < 0.2, "slow finger drift never becomes a press")
 }
 
+print("Hills")
+do {
+    Snow.mogul = 0.85; Snow.slope = 0.18; Snow.curve = 0.45
+    func ride(_ weave: Double) -> (SkiMotion, MogulRun) {
+        let m = SkiMotion(), g = MogulRun(); var c = SkiControl()
+        for i in 0..<900 { c.steer = weave * sin(Double(i) / 60 * 2 * .pi / 1.7); m.step(c, dt: 1 / 60.0); g.step(m, dt: 1 / 60.0) }
+        return (m, g)
+    }
+    let a = ride(0.9), b = ride(0)
+    check(a.1.streak >= 12, "weaving links turns: \(a.1.streak) in 15 s"); check(b.1.streak == 0, "going straight links none")
+    check(a.0.speed > 4 && a.0.speed < 18 && b.0.speed > 4, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
+    let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
+    Snow.mogul = 0; Snow.slope = 0.27; Snow.curve = 1
+}
 print("Restart")
 do {
     let s = Sim(); s.jump(); s.move(9, A, B, 6); for _ in 0..<15 { s.frame([]) }

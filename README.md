@@ -4,7 +4,7 @@ A skiing game for the MacBook trackpad. Each finger is a ski.
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** early. You can free ski on six hills, do tricks and learn them in Ski School. Ski jumps, slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early. You can free ski, ride 36 real mountains, weave through snow mounds, and learn tricks in Ski School. Ski jumps, slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Controls
 
@@ -22,7 +22,7 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 
 Throw your fingers off to jump, then put them back down in the air and move them. Tricks in one jump combine for more points.
 
-**You have to catch every air trick before you land, or you wipe out.**
+**You have to catch every air trick before you land, or you wipe out.** The screen goes red, time slows down, and you are WASTED.
 
 - **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
 - **Poses:** hold the shape, then bring your fingers back before you land.
@@ -52,12 +52,15 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 ## Start screen
 
-- **Ski:** free skiing on the chosen hill
+- **Free Ski:** an endless run
+- **Trails:** 36 real mountains, 12 each in Easy, Medium and Hard, from Levi to Zermatt to Chamonix. The slopes are the game's own take on each place, not surveyed terrain
+- **Hills:** a slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
-- **Hills:** six hills, from gentle to steep, each with its own weather and shape. They morph into each other live
 - **Skis** and **Flags:** choose your look
 - **Stats:** best score, top speed, longest air and more
-- **Settings:** steering, jump height, catch timing, slow motion, camera and graphics
+- **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
+
+In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 
 ## Keys
 
@@ -67,7 +70,7 @@ Throw your fingers off to jump, then put them back down in the air and move them
 | Space | In a lesson: skip the demo, or watch it again |
 | N | Next lesson, or skip a test step |
 | C | Switch between third person and first person |
-| T | Morph into the next hill |
+| T | Change the sky now |
 | H | Hide or show the panels |
 | R | Restart the trackpad test |
 | Esc | Start screen, and release the pointer |
@@ -83,7 +86,7 @@ Needs a Mac with Apple silicon, macOS 14 or later, a trackpad, and the Xcode Com
 ./build.sh          # builds build/Alpine Glide.app
 open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
-"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays every hill and trick itself
+"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills and every trick itself
 ```
 
 The trackpad test saves its measurements to `TestResults/latest.json`, and the speed of your throws goes to `TestResults/throws.json`.

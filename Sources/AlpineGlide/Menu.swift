@@ -2,14 +2,15 @@ import AppKit
 import SkiInput
 
 enum Page: Int, CaseIterable {
-    case ski, school, hills, skis, flags, stats, settings
-    var title: String { ["Ski", "Ski School", "Hills", "Skis", "Flags", "Stats", "Settings"][rawValue] }
+    case ski, trails, hills, school, skis, flags, stats, settings
+    var title: String { ["Free Ski", "Trails", "Hills", "Ski School", "Skis", "Flags", "Stats", "Settings"][rawValue] }
+    static let open: [Page] = [.trails, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.13, 0.40, 0.92), (0.05, 0.55, 0.38), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case page(Page), lesson(Int), test, hill(Int), skin(Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -35,23 +36,22 @@ extension HUD {
         if let f = forceHover { focus = f; heat[f] = forceHeat }
         hits = []
 
-        let oh: CGFloat = min(58, (H - 250) / 7 - 8)
+        let oh: CGFloat = min(58, (H - 250) / 8 - 8)
         for p in Page.allCases {
             let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: p.title, attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .ski ? Hill.all[g.profile.hill].name : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) mountains" : p == .hills && g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.  Command-Q quits.", CGPoint(x: 60, y: 26), 12, .medium, dim)
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
-        case .ski: break
+        case .ski, .hills: break
         case .school: schoolPage(a, g, w)
-        case .hills:
-            grid(a, count: Hill.all.count, cols: 3, h: 138, title: "Choose a hill", color: page.color, id: "hill", picked: g.profile.hill, hit: { .hill($0) }) { r, i in self.hillArt(r, Hill.all[i]) }
+        case .trails: trailsPage(a, g)
         case .skis:
             grid(a, count: Skin.all.count, cols: 4, h: 120, title: "Choose your skis", color: page.color, id: "skin", picked: g.profile.skin, hit: { .skin($0) }) { r, i in
                 let k = Skin.all[i]
@@ -112,33 +112,50 @@ extension HUD {
         }
         heading(a, a.minY + CGFloat(rows) * (h + gap) + 8, title)
     }
-    private func hillArt(_ r: CGRect, _ h: Hill) {
-        let m = Mood.all[h.mood], e = m.exposure * 1.5, p = CGRect(x: r.minX + 10, y: r.minY + 48, width: r.width - 20, height: r.height - 58)
+    private func trailsPage(_ a: CGRect, _ g: GameState) {
+        heading(a, a.maxY - 28, "Choose a mountain")
+        for (i, q) in Grade.allCases.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(i) * 138, y: a.maxY - 82, width: 130, height: 40)
+            option(r, "grade\(i)", .grade(q), Page.trails.color, selected: g.grade == q, radius: 9)
+            sign(q, CGPoint(x: r.minX + 24, y: r.midY)); text(q.rawValue, CGPoint(x: r.midX + 12, y: r.midY - 9), 15, .bold, align: 0.5)
+        }
+        let list = Mountain.all.indices.filter { Mountain.all[$0].grade == g.grade }, gap: CGFloat = 12, cw = min((a.width - 36) / 4, 260), ch = min((a.height - 96) / 3 - gap, 158)
+        for (n, i) in list.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(n % 4) * (cw + gap), y: a.maxY - 96 - CGFloat(n / 4 + 1) * (ch + gap) + gap, width: cw, height: ch)
+            option(r, "trail\(i)", .trail(i), Page.trails.color, selected: false, radius: 12); mountainArt(r, Mountain.all[i])
+        }
+    }
+    private func mountainArt(_ r: CGRect, _ h: Mountain) {
+        let t = h.terrain, m = Mood.all[t.mood], e = m.exposure * 1.5, p = CGRect(x: r.minX + 9, y: r.minY + 46, width: r.width - 18, height: r.height - 55)
         NSGraphicsContext.saveGraphicsState(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).addClip()
         NSGradient(starting: display(m.horizon * e), ending: display(m.zenith * e))!.draw(in: p, angle: 90)
-        for (k, tone) in [(0, Float(0.35)), (1, 0.8)] {
+        let seed = Double(t.peak.y), tall = Double(t.peak.x), land = Double(t.peak.z)
+        for (k, tone) in [(0, Float(0.42)), (1, 0.9)] {
             let b = NSBezierPath(); b.move(to: p.origin)
-            for i in 0...40 {
-                let x = CGFloat(i) / 40, q = Double(x) * (5 + Double(k) * 2) + h.slope * 60 + Double(k) * 3
-                let peak = k == 0 ? 0.45 + 0.25 * abs(sin(q)) + 0.10 * abs(sin(q * 2.7)) : 0.12 + (1 - Double(x)) * h.slope * 1.3 + 0.03 * h.bump * sin(q * 2)
-                b.line(to: CGPoint(x: p.minX + x * p.width, y: p.minY + CGFloat(peak) * p.height))
+            for i in 0...60 {
+                let x = Double(i) / 60, q = x * 7 + seed
+                var y = 0.10 + tall * (0.16 + 0.24 * (1 - abs(sin(q))) + 0.12 * (1 - abs(sin(q * 2.3 + 1))) + 0.05 * abs(sin(q * 6)))
+                if land > 0 { let d = abs(x - 0.60); y = max(y * 0.8, t.peak.w > 0.5 ? 0.12 + land * 0.72 * exp(-d * 5.5) : land * (0.92 - d * 3.4 + (x > 0.6 ? 0.03 * sin(d * 60) : 0))) }
+                if k == 1 { y = 0.06 + (1 - x) * t.slope * 0.9 + 0.02 * t.bump * sin(q * 1.6) }
+                b.line(to: CGPoint(x: p.minX + CGFloat(x) * p.width, y: p.minY + CGFloat(min(y, 0.96)) * p.height))
             }
             b.line(to: CGPoint(x: p.maxX, y: p.minY)); b.close()
             display((m.horizon * 0.5 + m.sunCol * 0.16) * e * tone).setFill(); b.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
-        text(h.name, CGPoint(x: r.minX + 14, y: r.minY + 25), 15, .bold)
-        text(h.note, CGPoint(x: r.minX + 14, y: r.minY + 8), 12, .medium, NSColor(white: 1, alpha: 0.85))
+        text(h.name, CGPoint(x: r.minX + 12, y: r.minY + 24), 15, .bold)
+        text(h.place, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 1, alpha: 0.85))
+    }
+    private func sign(_ g: Grade, _ c: CGPoint) {
+        let b: NSBezierPath
         // Trail grade sign: circle, square or diamond.
-        let c = CGPoint(x: r.maxX - 24, y: r.minY + 26), b: NSBezierPath
-        switch h.grade {
-        case .green: b = NSBezierPath(ovalIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)); NSColor(srgbRed: 0.20, green: 0.75, blue: 0.35, alpha: 1).setFill()
-        case .blue: b = NSBezierPath(rect: CGRect(x: c.x - 7.5, y: c.y - 7.5, width: 15, height: 15)); NSColor(srgbRed: 0.20, green: 0.50, blue: 1, alpha: 1).setFill()
-        case .black:
+        switch g {
+        case .easy: b = NSBezierPath(ovalIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)); NSColor(srgbRed: 0.20, green: 0.75, blue: 0.35, alpha: 1).setFill()
+        case .medium: b = NSBezierPath(rect: CGRect(x: c.x - 7.5, y: c.y - 7.5, width: 15, height: 15)); NSColor(srgbRed: 0.20, green: 0.50, blue: 1, alpha: 1).setFill()
+        case .hard:
             b = NSBezierPath(); b.move(to: CGPoint(x: c.x, y: c.y + 10)); b.line(to: CGPoint(x: c.x + 10, y: c.y)); b.line(to: CGPoint(x: c.x, y: c.y - 10)); b.line(to: CGPoint(x: c.x - 10, y: c.y)); b.close(); NSColor.black.setFill()
         }
         b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
-        text(h.grade.rawValue, CGPoint(x: r.maxX - 14, y: r.minY + 2), 10, .semibold, NSColor(white: 1, alpha: 0.85), align: 1)
     }
     private func pattern(_ p: Float, _ r: CGRect, _ c: NSColor, _ dark: NSColor) {
         c.setFill()
@@ -195,7 +212,7 @@ extension HUD {
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
         let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
-                     ("Distance skied", d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Wipeouts", p.wipeouts.formatted())]
+                     ("Distance skied", d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Wipeouts", p.wipeouts.formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)
@@ -214,7 +231,7 @@ extension HUD {
                 text(o, CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
             }
         }
-        let r = CGRect(x: a.minX, y: a.maxY - 88 - 7 * 52 - 8, width: 200, height: 42)
+        let r = CGRect(x: a.minX, y: a.maxY - 88 - CGFloat(Profile.settings.count) * 52 - 6, width: 200, height: 42)
         option(r, "test", .test, Page.settings.color, selected: false, radius: 9); text("Run trackpad test", CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
     }
 
@@ -227,6 +244,16 @@ extension HUD {
             return along > 6 ? (h.id, along + off * 2.2) : nil
         }.min { $0.1 < $1.1 }
         if let b = best { focus = b.0 }
+    }
+
+    // MARK: wipeout
+    func wastedScreen(_ s: CGSize, _ w: World) {
+        guard w.wasted > 0.02 else { return }
+        let k = CGFloat(w.wasted), y = s.height / 2, band = CGRect(x: 0, y: y - 120, width: s.width, height: 240)
+        NSGradient(colors: [0, 0.6, 0.6, 0].map { NSColor(white: 0, alpha: $0 * k) }, atLocations: [0, 0.35, 0.65, 1], colorSpace: .sRGB)!.draw(in: band, angle: 90)
+        let size = 104 + 40 * (1 - k), a = NSAttributedString(string: "WASTED", attributes: [.font: NSFont.systemFont(ofSize: size, weight: .black, width: .condensed), .kern: 5,
+            .foregroundColor: NSColor(srgbRed: 0.93, green: 0.07, blue: 0.09, alpha: k)])
+        a.draw(at: CGPoint(x: (s.width - a.size().width) / 2, y: y - a.size().height / 2))
     }
 
     // MARK: catching
