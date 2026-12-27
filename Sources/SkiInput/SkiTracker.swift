@@ -167,6 +167,12 @@ public final class SkiTracker {
         if !paired { filters[s].reset(f.pos); smooth[s] = f.pos }
     }
 
+    /// Makes the current finger positions "straight ahead". Used on landing, so a trick never turns into a sudden carve.
+    public func recenter() {
+        guard paired, ids[0] != nil, ids[1] != nil else { return }
+        neutral = raw; session += 1
+    }
+
     /// Wherever the fingers land becomes "straight ahead", kept near the middle so there is room to turn.
     private func setNeutral() {
         let mid = (raw[0] + raw[1]) / 2, c = padSize / 2

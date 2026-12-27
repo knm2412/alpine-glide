@@ -8,10 +8,11 @@ struct Part { var p: F4, c: F4 }
 /// Everything that moves: skis, camera, spray, scenery and the current mood.
 final class World {
     static let window = 24.0
-    static let colors: [F4] = [F4(0.02, 0.62, 0.95, 1), F4(1.0, 0.22, 0.03, 1)]   // left, right
+    static let colors: [F4] = [F4(0.01, 0.20, 0.95, 1), F4(0.95, 0.025, 0.03, 1)]   // left, right
 
     let tracker = SkiTracker()
-    var motion = SkiMotion()
+    let motion = SkiMotion(), tricks = TrickEngine()
+    private(set) var lastTrick: (result: TrickResult, time: Float)?
     var time: Float = 0
     var firstPerson = false
     private(set) var origin = SIMD2<Double>(0, 0)
@@ -41,6 +42,9 @@ final class World {
     func step(_ c: SkiControl, dt: Float) {
         time += dt; moodT = min(moodT + dt / 5, 1)
         motion.step(c, dt: Double(dt))
+        tricks.step(c, motion, dt: Double(dt))
+        if motion.landed != nil { tracker.recenter() }
+        if let r = tricks.result { lastTrick = (r, time) }
 
         let o = SIMD2(floor(motion.x / Self.window), floor(motion.z / Self.window)) * Self.window
         if o != origin {
@@ -49,13 +53,16 @@ final class World {
             origin = o
         }
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading)
-        let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = Float(c.wedge)
+        let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
         let clear = Float(motion.clearance), air = motion.airborne
         // Tips rise on the way up and drop to meet the snow on the way down.
         airPitch += ((air ? max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
         if c.session != session { session = c.session; for s in 0..<2 { blend[s] = shown[s] - c.offset[s] } }
 
+        let yawS = yaw + Float(tricks.spin) * 2 * .pi, SR = F3(cos(yawS), 0, sin(yawS)), SF = F3(sin(yawS), 0, -cos(yawS))
+        let spread = Float(tricks.spread), cross_ = Float(tricks.cross), daffy = Float(tricks.daffy), press = Float(tricks.press)
+        let pivot = focus + F3(0, clear + 0.45, 0), flip = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: SR)
         for s in 0..<2 {
             let side: Float = s == 0 ? -1 : 1, off = c.offset[s] + blend[s]
             shown[s] = off; blend[s] *= Double(exp(-9 * dt))
@@ -63,18 +70,19 @@ final class World {
             let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
             let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
-            let y = yaw + edge * 0.16 - side * wedge * 0.30, e = edge * 0.72 - side * wedge * 0.38
+            let y = yawS + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62, e = edge * 0.72 - side * wedge * 0.38
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
-            var p = F3(x, 0, z) + R * lat + F * fore
+            var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04)) + SF * fore
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = height(a.x, a.z), hb = height(b.x, b.z)
-            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + clear
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch, f0.z))
+            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + clear + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + press * 0.24 - side * daffy * 0.85, f0.z))
             let g = normalize(F3(r0.x, (height(r.x, r.z) - height(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
             p += uu * 0.004 + n * abs(sin(e)) * 0.02
-            skiMat[s] = basis(rr, uu, -f, p)
+            p = pivot + flip.act(p - pivot)
+            skiMat[s] = basis(flip.act(rr), flip.act(uu), flip.act(-f), p)
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
@@ -130,13 +138,20 @@ final class World {
         // Knees soaking up the landing: a damped spring.
         dipV += (-dip * 130 - dipV * 15) * dt; dip = max(dip + dipV * dt, -0.45)
         let F = F3(sin(camYaw), 0, -cos(camYaw))
-        var e3 = focus - F * (2.75 + speed * 0.5) + F3(0, 1.62 + clear * 0.55 + dip * 0.6, 0)
+        var e3 = focus - F * (2.75 + speed * 0.5 - min(clear, 1) * 0.35) + F3(0, 1.62 + clear * 0.70 + dip * 0.6, 0)
         e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
-        let l3 = focus + F * 3.4 + F3(0, -0.02 + clear * 0.55 + dip * 0.4, 0)
-        let e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42 + clear + dip, 0), l1 = e1 + F * 3 + F3(0, -1.60, 0)
+        let l3 = focus + F * 3.4 + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)
+        var e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42 + clear + dip, 0)
+        var l1 = e1 + F * 3 + F3(0, -1.60, 0)
+        // In first person the view goes around with the skis.
+        let turn = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: F3(cos(camYaw), 0, sin(camYaw))) * simd_quatf(angle: -Float(tricks.spin) * 2 * .pi, axis: F3(0, 1, 0))
+        let pivot = focus + F3(0, clear + 0.45, 0)
+        e1 = pivot + turn.act(e1 - pivot); l1 = pivot + turn.act(l1 - pivot)
+        let low = height(e1.x, e1.z) + 0.3 - e1.y; if low > 0 { e1.y += low; l1.y += low }
+        let sky = view > 0.5 ? turn.act(F3(0, 1, 0)) : F3(0, 1, 0)
         eye = mix(e3, e1, t: view)
         fwd = normalize(mix(l3, l1, t: view) - eye)
-        let r = normalize(cross(fwd, F3(0, 1, 0))), u = cross(r, fwd)
+        let r = normalize(cross(fwd, sky)), u = cross(r, fwd)
         right = r * cos(camRoll) - u * sin(camRoll); up = cross(right, fwd)
         tanY = tan((mixf(50, 68, view) + min(speed, 1.2) * 10) * .pi / 360)
     }

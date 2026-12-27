@@ -115,12 +115,54 @@ do {
     for _ in 0..<12 { m.step(c, dt: 1 / 60.0); if m.tookOff != nil { again = true } }
     check(again, "a throw just before landing jumps again")
 }
+
+print("Tricks")
+/// The full chain the game runs each frame.
+final class Sim {
+    let t = SkiTracker(), m = SkiMotion(), e = TrickEngine(); var now = 0.0, results: [TrickResult] = []
+    func frame(_ f: [Finger]) {
+        now += 1 / 60.0; t.update(f, at: now); let c = t.advance(to: now)
+        m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.landed != nil { t.recenter() }
+        if let r = e.result { results.append(r) }
+    }
+    func pair(_ id: Int, _ l: SIMD2<Double>, _ r: SIMD2<Double>) -> [Finger] { [Finger(id: id, pos: l), Finger(id: id + 1, pos: r)] }
+    func jump() {
+        for _ in 0..<30 { frame(pair(1, .init(46, 14), .init(76, 14))) }
+        for i in 1...6 { let y = 14 + Double(i) * 9.5; frame(pair(1, .init(46, y), .init(76, y))) }
+        for _ in 0..<15 { frame([]) }
+    }
+    func move(_ id: Int, _ a: [SIMD2<Double>], _ b: [SIMD2<Double>], _ frames: Int = 9) {
+        for i in 0...frames { let k = Double(i) / Double(frames); frame(pair(id, a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)) }
+    }
+    func rest(_ id: Int, _ p: [SIMD2<Double>], _ n: Int = 120) { for _ in 0..<n { frame(pair(id, p[0], p[1])) } }
+}
+for l in Lesson.all {
+    let s = Sim(), school = School(l); var n = 0
+    while school.phase == .demo && n < 1500 { school.step(s.m, dt: 1 / 60.0); s.frame(school.demoFingers); n += 1 }
+    check(school.phase == .practice && s.results.count == 1 && s.results[0].tricks == [l.trick] && !s.results[0].sketchy,
+          "\(l.trick.name) demo performs exactly that: \(s.results.map { $0.title })")
+    // The player copying the demo passes the lesson.
+    for _ in 0..<School.needed { let r = School(l); while r.phase == .demo { r.step(s.m, dt: 1 / 60.0); s.frame(r.demoFingers); school.saw(s.e.result) } }
+    check(school.phase == .done, "  copying it twice passes the lesson")
+}
 do {
-    let r = Rig(), g = GuidedTest(jumps: true)
-    func rest() { r.t.update([Finger(id: 1, pos: .init(45, 15)), Finger(id: 2, pos: .init(75, 15))], at: r.now); for _ in 0..<40 { r.now += 1 / 60.0; r.t.advance(to: r.now); g.step(r.t, dt: 1 / 60.0) } }
-    rest(); _ = throwFingers(r, vy: 250); g.step(r.t, dt: 0.01); check(g.index == 2, "practice: jump passes"); rest()
-    _ = throwFingers(r, vy: 200); g.step(r.t, dt: 0.01); check(g.index == 3, "practice: a small throw does not pass the big jump"); rest()
-    _ = throwFingers(r, vy: 600); g.step(r.t, dt: 0.01); rest(); check(g.done, "practice: finishes")
+    let s = Sim(); s.jump(); s.move(9, [.init(30, 37), .init(60, 37)], [.init(85, 37), .init(115, 37)], 18); s.rest(9, [.init(85, 37), .init(115, 37)])
+    check(s.results.last?.title == "720 Spin", "a long swipe makes a 720: \(s.results.last?.title ?? "nothing")")
+    check(abs(s.t.control.steer) < 0.01, "a spin does not turn into a carve on landing")
+    check(abs(s.e.spin.rounded() - s.e.spin) < 0.01, "skis finish pointing forward")
+}
+do {
+    let s = Sim(); s.jump(); s.move(9, [.init(46, 50), .init(76, 50)], [.init(46, 30), .init(76, 30)], 6); s.move(9, [.init(46, 30), .init(76, 30)], [.init(30, 30), .init(92, 30)], 6); s.rest(9, [.init(30, 30), .init(92, 30)])
+    check(s.results.last?.tricks.count == 2, "tricks combine: \(s.results.last?.title ?? "nothing"), \(s.results.last?.points ?? 0) points")
+}
+do {
+    let s = Sim(); s.jump(); s.rest(9, [.init(50, 30), .init(80, 34)]); check(s.results.map { $0.title } == ["Jump"], "just putting fingers back is only a jump")
+    let g = Sim(); let h: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
+    g.rest(1, h); for x in [-20.0, 20, -25, 0] { g.move(1, h, [h[0] + .init(x, 3), h[1] + .init(x, -3)], 12); g.move(1, [h[0] + .init(x, 3), h[1] + .init(x, -3)], h, 12) }
+    g.move(1, h, [h[0] - .init(14, 0), h[1] + .init(14, 0)], 12); g.rest(1, [h[0] - .init(14, 0), h[1] + .init(14, 0)], 60)
+    check(g.results.isEmpty, "carving and braking never set off a trick")
+    let d = Sim(); for i in 0..<1800 { let y = 37 - Double(i) * 0.012; d.frame(d.pair(1, .init(46, y), .init(76, y))) }
+    check(d.results.isEmpty && abs(d.e.press) < 0.2, "slow finger drift never becomes a press")
 }
 
 print("Guided test")

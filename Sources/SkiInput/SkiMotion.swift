@@ -45,6 +45,11 @@ public final class SkiMotion {
 
     public init() {}
 
+    /// Seconds until touchdown if the slope below stays as it is.
+    public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(clearance, 0)).squareRoot()) / Self.gravity : 0 }
+    /// A bad landing costs speed.
+    func stumble() { speed *= 0.6 }
+
     private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
 
     public func step(_ c: SkiControl, dt: Double) {
@@ -76,9 +81,9 @@ public final class SkiMotion {
     }
 
     private func steer(_ c: SkiControl, _ dt: Double) {
-        edge += (c.steer - edge) * (1 - exp(-dt * 14))
-        if airborne {   // no snow to push on: a little rotation, no braking, only wind
-            heading = clamp(heading + edge * 0.45 * dt, -1.25, 1.25)
+        // In the air the fingers do tricks, so they stop steering.
+        edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * 14))
+        if airborne {   // no snow to push on, only wind
             speed = max(speed - 0.0045 * speed * speed * dt, 0)
             return
         }

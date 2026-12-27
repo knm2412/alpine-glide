@@ -165,7 +165,7 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         a = mix(a, i.color.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
         a = mix(a, float3(0.85), step(abs(z - 0.49), 0.006) + step(abs(abs(x) - 0.034), 0.0012) * step(abs(z), 0.62));
     } else if (m == 3) { a = float3(0.62, 0.64, 0.68); rough = 0.22; id = 3; }     // steel edge
-    else if (m == 4) { a = float3(0.02); rough = 0.35; }
+    else if (m == 4) { float z = i.local.z; a = mix(float3(0.02), i.color.rgb, step(abs(fract(z * 1.6 + 0.5) - 0.5), 0.36)); rough = 0.25; }
     else if (m == 5) { a = float3(0.022, 0.024, 0.03); rough = 0.38; }             // binding plastic
     else if (m == 6) {                                                              // conifer
         float2 w = i.p.xz + u.origin.xy;

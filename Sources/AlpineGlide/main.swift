@@ -7,8 +7,10 @@ func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < arg
 
 /// Renders without a window: --snapshot out.png [--mood 0-3] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
 func snapshot(_ path: String) throws {
-    let r = try Renderer(), w = World(), g = GuidedTest(jumps: opt("--pose") == "jump"), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
-    w.setMood(Int(opt("--mood") ?? "0")!); w.firstPerson = args.contains("--fp"); hud.running = !args.contains("--start"); r.renderScale = Double(opt("--scale") ?? "0.75")!
+    let r = try Renderer(), w = World(), g = GameState(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
+    w.setMood(Int(opt("--mood") ?? "0")!); w.firstPerson = args.contains("--fp"); g.running = !args.contains("--start"); g.tab = args.contains("--school") ? 1 : 0; g.selected = 6; g.learned = ["jump", "oneSki"]
+    let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
+    r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
     var gpu = 0.0
@@ -28,7 +30,8 @@ func snapshot(_ path: String) throws {
             }
         }
         if args.contains("--morph") && i == frames - 150 { w.nextMood() }
-        w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); g.step(w.tracker, dt: Double(dt))
+        if let s = school { s.step(w.motion, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
+        w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
         if i > frames - 130 {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)
             if i > frames - 60 { gpu += CACurrentMediaTime() - a }
