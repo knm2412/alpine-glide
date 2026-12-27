@@ -29,6 +29,10 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 130 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
+**Moguls:** Free Ski and the Medium and Hard mountains have stretches of snow mounds between the jumps. Hills has them all the way down.
+
+**Trees and flags:** lean hard to leave the trail, but hit a tree and you are WASTED. A big enough jump clears them. Flags bend flat when you ski over them, then spring back up.
+
 | In the air | Trick |
 | --- | --- |
 | Swipe both sideways | 360 Spin, or a 720 on the second turn |
@@ -56,11 +60,12 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 - **Free Ski:** an endless run
 - **Trails:** 36 real mountains, 12 each in Easy, Medium and Hard, from Levi to Zermatt to Chamonix. The slopes are the game's own take on each place, not surveyed terrain
-- **Hills:** a slope covered in little mounds of snow. Weave side to side around them and link turns for points
+- **Hills:** a full mogul run, a slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
 - **Skis** and **Flags:** choose your look
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
+- **Quit:** saves and closes the game
 
 In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 
@@ -88,7 +93,7 @@ Needs a Mac with Apple silicon, macOS 14 or later, a trackpad, and the Xcode Com
 ./build.sh          # builds build/Alpine Glide.app
 open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
-"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills, a ski jump and every trick itself
+"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills, a ski jump, a tree crash, a flag and every trick itself
 ```
 
 The trackpad test saves its measurements to `TestResults/latest.json`, and the speed of your throws goes to `TestResults/throws.json`.

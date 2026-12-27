@@ -255,6 +255,42 @@ do {
     }
     Snow.ramp = 0; Snow.curve = 1; Snow.bump = 1; Snow.slope = 0.27
 }
+print("Moguls on trails, and trees")
+do {
+    Snow.ramp = 1.3; Snow.mogul = 0.6; Snow.patches = true
+    let z = stride(from: 0.0, to: -800, by: -0.5).map { $0 }
+    let on = z.filter { Snow.moguls($0) > 0 }
+    check(on.count > 200 && on.count < z.count / 2, String(format: "mounds come in stretches: %.0f m of every 800 m", Double(on.count) / 2))
+    check(on.allSatisfy { let s = Snow.rampAt($0).s; return s > 60 && s < 120 }, "and never on a jump or right where one lands")
+    var worst = 0.0
+    for curve in [0.4, 1.0, 1.7] {
+        Snow.curve = curve; let m = SkiMotion(); m.roam = true; m.restart()
+        for _ in 0..<5400 { m.step(SkiControl(), dt: 1 / 60.0); worst = max(worst, abs(m.x - Snow.pathCenter(m.z))) }
+    }
+    check(worst < 15, String(format: "hands off, the skis stay out of the trees (%.1f m from the middle)", worst))
+    func lean(_ roam: Bool) -> Double {
+        Snow.curve = 1; let m = SkiMotion(); m.roam = roam; m.restart(); var c = SkiControl(), far = 0.0; c.steer = 0.95
+        for _ in 0..<600 { m.step(c, dt: 1 / 60.0); far = max(far, m.x - Snow.pathCenter(m.z)) }; return far
+    }
+    check(lean(true) > 18 && lean(true) < 60 && lean(false) < 20, String(format: "leaning hard leaves the trail: %.0f m, but %.0f m in lessons", lean(true), lean(false)))
+    let s = Sim(); s.jump(); s.move(9, A, B, 6); for _ in 0..<12 { s.frame([]) }
+    let n = s.results.count; s.e.hitTree(s.m); let hit = s.e.result?.wipeout == true
+    for _ in 0..<240 { s.frame([]) }
+    check(hit && !s.m.airborne && s.results.count == n && abs(s.e.flip) < 0.01 && s.m.crash == 0, "a tree in mid-flip is one wipeout, then the skis recover")
+    do {
+        let m = SkiMotion(), e = TrickEngine(); m.roam = true; m.restart(); var c = SkiControl(), t = 0.0; c.steer = 0.95
+        while m.x - Snow.pathCenter(m.z) < 25 && t < 20 { m.step(c, dt: 1 / 60.0); t += 1 / 60.0 }
+        e.hitTree(m); t = 0; while m.returning && t < 20 { m.step(c, dt: 1 / 60.0); t += 1 / 60.0 }
+        check(t < 8 && abs(m.x - Snow.pathCenter(m.z)) < 8.1, String(format: "after a crash 25 m out, back on the trail in %.1f s even while still leaning", t))
+    }
+    Snow.ramp = 0; Snow.mogul = 0; Snow.patches = false; Snow.curve = 1
+}
+print("Bendy flags")
+do {
+    let a = stride(from: 0.0, through: 3.0, by: 0.01).map { BendyPole.angle($0) }
+    check(a[7...39].allSatisfy { $0 > 1.45 }, "flat while the skis pass"); check(a[45...80].contains { $0 < -0.1 }, "whips back past upright")
+    check(abs(a[200]) < 0.02 && BendyPole.angle(5) == 0, "and stands still again within 2 s")
+}
 print("Restart")
 do {
     let s = Sim(); s.jump(); s.move(9, A, B, 6); for _ in 0..<15 { s.frame([]) }

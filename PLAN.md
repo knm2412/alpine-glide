@@ -11,7 +11,7 @@ A skiing game for the MacBook trackpad. Each finger is one ski on a macbook trac
 
 ## Milestones
 1. **Trackpad Lab (passed 9/9 on 2026-12-27).** Prove two-finger tracking, with a guided test and measurements. Includes the first version of the renderer.
-2. **Ski feel (now).** Jumps, tricks with catching, Ski School, 36 mountain trails, Hills (mounds), ski jumps, wipeouts and the start screen added. Tune turning, edging, braking and speed from real test results.
+2. **Ski feel (now).** Jumps, tricks with catching, Ski School, 36 mountain trails, Hills (mounds), ski jumps, trees you can hit, bendy flags, wipeouts and the start screen added. Tune turning, edging, braking and speed from real test results.
 3. **Trails.** Generated runs, the choice at the bottom, and the live transition.
 4. **Menu and Free Ride.** Obstacles, crashes, score.
 5. **Slalom, Tricks, Explore.**

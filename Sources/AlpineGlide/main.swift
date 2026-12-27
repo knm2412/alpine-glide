@@ -27,6 +27,8 @@ func snapshot(_ path: String) throws {
         if i > 10 {
             switch pose {
             case "carve": f[0].pos.x += s; f[1].pos.x += s; f[0].pos.y += s * 0.25; f[1].pos.y -= s * 0.25
+            case "tree": let v = min(max(t - 1.5, 0), 1) * 26; f[0].pos.x += v; f[1].pos.x += v
+            case "flag": let r = Snow.rampAt(w.motion.z), v = flagSteer(w.motion, max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)); f[0].pos.x += v; f[1].pos.x += v
             case "ramp":   // steer for the nearest jump
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
                 let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
@@ -47,6 +49,7 @@ func snapshot(_ path: String) throws {
             if i > frames - 60 { gpu += CACurrentMediaTime() - a }
         }
     }
+    print(String(format: "z %.1f, off trail %.1f, flags hit %d, bend %.2f, crash %.2f, last %@", w.motion.z, w.motion.x - Snow.pathCenter(w.motion.z), w.flagHits, w.flagBend, w.motion.crash, w.lastTrick?.result.title ?? "-"))
     print(String(format: "CPU+GPU %.1f ms/frame at %.2fx, speed %.1f m/s", gpu / 59 * 1000, r.renderScale, w.motion.speed))
     var px = [UInt8](repeating: 0, count: W * H * 4)
     tex.getBytes(&px, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)

@@ -2,11 +2,11 @@ import AppKit
 import SkiInput
 
 enum Page: Int, CaseIterable {
-    case ski, trails, hills, school, skis, flags, stats, settings
-    var title: String { ["Free Ski", "Trails", "Hills", "Ski School", "Skis", "Flags", "Stats", "Settings"][rawValue] }
+    case ski, trails, hills, school, skis, flags, stats, settings, quit
+    var title: String { ["Free Ski", "Trails", "Hills", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
     static let open: [Page] = [.trails, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
@@ -36,20 +36,20 @@ extension HUD {
         if let f = forceHover { focus = f; heat[f] = forceHeat }
         hits = []
 
-        let oh: CGFloat = min(58, (H - 250) / 8 - 8)
+        let oh: CGFloat = min(58, (H - 250) / 9 - 8)
         for p in Page.allCases {
             let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: p.title, attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) mountains" : p == .hills && g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) mountains" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
-        text("Point or use the arrow keys, then click or press Space.  Esc closes a page.  Command-Q quits.", CGPoint(x: 60, y: 26), 12, .medium, dim)
+        text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
-        case .ski, .hills: break
+        case .ski, .hills, .quit: break
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .skis:

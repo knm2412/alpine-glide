@@ -20,7 +20,7 @@ struct U {
     float4 ski[2];   // rel x, z, yaw, edge
     float4 skiDown;  // left, right
     float4 skiPrev[2];
-    float4 hill;     // curve, bumpiness, mound height, ski jump height
+    float4 hill;     // curve, bumpiness, mound height (negative: only in stretches), ski jump height
     float4 peak;     // height, seed, landmark size, volcano
 };
 struct Inst { float4x4 m; float4 color; };
@@ -51,6 +51,12 @@ static float fbm(float2 p, int oct) {
     return s;
 }
 static float pathC(float z, float4 hill) { return hill.x * (10 * sin(z / 90) + 5 * sin(z / 37)); }
+static float mogulH(float z, float4 hill) {      // mound height here; must match Snow.moguls
+    if (hill.z >= 0) return hill.z;
+    float t = -z - 80, k = floor(t / 130), s = t - k * 130;
+    if (k < 0 || fmod(k, 2.0) > 0.5) return 0;
+    return -hill.z * smoothstep(0.0, 1.0, saturate((s - 65) / 6) * saturate((118 - s) / 6));
+}
 static float2 rampUV(float2 w, float4 hill) {      // across and along the nearest ski jump, in metres
     float t = -w.y - 80, k = floor(t / 130);
     return k < 0 ? float2(99) : float2(w.x - pathC(w.y, hill) - 5 * sin(2.4 * k + 0.7), t - k * 130);
@@ -59,9 +65,9 @@ static float baseH(float2 w, float4 hill) {   // must match Snow.bumps in Swift
     float n = hill.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
     float d = max(abs(w.x - pathC(w.y, hill)) - 13, 0.0);
     n += 7 * (1 - exp(-d * d / 400)) + d * 0.1;
-    if (hill.z > 0) {
+    if (hill.z != 0) {
         float cx = w.x - pathC(w.y, hill), c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6);
-        n += hill.z * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
+        n += mogulH(w.y, hill) * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
     }
     if (hill.w > 0) {
         float2 q = rampUV(w, hill); float v = q.y / 9;
@@ -278,11 +284,11 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
                     trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
     }
     float cx = w.x - pathC(w.y, u.hill), piste = smoothstep(12.5, 10.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
-    bool hillRough = u.hill.z > 0;       // mounds are skied-out snow, never groomed
+    float rough = saturate(mogulH(w.y, u.hill) * 3); bool hillRough = rough > 0;       // mounds are skied-out snow, never groomed
     float fresh = smoothstep(0.012, 0.0, abs(trk));
     // Groomer corduroy, faded before it can alias.
     float phase = cx * 2 * PI / 0.075, fw = fwidth(phase);
-    g.x += cos(phase) * 0.30 * piste * fresh * smoothstep(1.6, 0.5, fw) * smoothstep(0.25, 0.5, vn(w / 5 + 3)) * (hillRough ? 0.0 : 1.0);
+    g.x += cos(phase) * 0.30 * piste * fresh * smoothstep(1.6, 0.5, fw) * smoothstep(0.25, 0.5, vn(w / 5 + 3)) * (1 - rough);
     // Grain and soft wind ripples.
     float k = smoothstep(16.0, 2.0, dist);
     g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
@@ -296,7 +302,7 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
     }
     if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
         float c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
-        o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75);
+        o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75 * rough);
     }
     o.b = float4(normalize(float3(-g.x, 1, -g.y)), 0);
     return o;

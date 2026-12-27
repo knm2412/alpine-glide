@@ -51,6 +51,13 @@ final class GameWindow: NSWindow {
     override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
 }
 
+/// Finger offset that steers for the right-hand flag of jump `k`.
+func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
+    let lip = -Snow.rampFirst - k * Snow.rampEvery - Snow.rampLength, to = max(m.z - lip, 3) < 14 ? lip : m.z - 14
+    let off = Snow.pathCenter(to) + Snow.rampSide(k) + 3.7 - m.x
+    return min(max((atan2(off, max(m.z - to, 3)) - m.heading) * 70, -26), 26)
+}
+
 /// Plays the live game by itself (--autoplay): every hill, every lesson, then combos and a wipeout in Free Ski.
 /// Fingers enter exactly where real ones do.
 final class Autoplay {
@@ -83,6 +90,8 @@ final class Autoplay {
             return
         }
         if stop == trails.count + 2 { ramp(now); return }
+        if stop == trails.count + 3 { tree(now); return }
+        if stop == trails.count + 4 { flags(now); return }
         if free >= 0 { if free < combos.count { freeSki(now, dt) }; return }
         guard let s = app.state.school, i >= 0 else { return next() }
         if s.phase == .demo {       // on every other lesson, cut in halfway through the move
@@ -98,6 +107,29 @@ final class Autoplay {
         if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed"); next() }
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
+    private var before = 0, flattest = 0.0
+    /// Skis over the flag beside a ski jump. It must go flat, then stand up again.
+    private func flags(_ now: Double) {
+        let w = app.world, m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)
+        if phase == 0 { before = w.flagHits; flattest = 0; phase = 1 }
+        let x = phase == 1 && clock > 0.5 ? flagSteer(m, k) : 0      // land centred first, so neutral is straight ahead
+        app.touched([Finger(id: 880, pos: .init(46 + x, 37)), Finger(id: 881, pos: .init(76 + x, 37))], at: now)
+        flattest = max(flattest, w.flagBend)
+        if phase == 1 && w.flagHits > before { phase = 2; clock = 0 }
+        if phase == 2 && clock > 3.3 || clock > 40 {
+            say(phase == 2 && flattest > 1.4 && w.flagBend < 0.01, String(format: "Flags: bent %.0f degrees, then %@", flattest * 180 / .pi, w.flagBend < 0.01 ? "stood back up" : "stayed down")); stop = 99; reset()
+        }
+    }
+    /// Leans off the trail until a tree gets in the way, then checks the skis carry on back to the trail.
+    private func tree(_ now: Double) {
+        let w = app.world, m = w.motion, off = abs(m.x - Snow.pathCenter(m.z))
+        let x: Double = phase == 0 ? 26 : 0
+        app.touched([Finger(id: 850 + phase * 10, pos: .init(46 + x * min(clock, 1), 37)), Finger(id: 851 + phase * 10, pos: .init(76 + x * min(clock, 1), 37))], at: now)
+        if phase == 0, let t = w.lastTrick, t.result.title == "Hit a tree" { phase = 1; clock = 0 }
+        if phase == 1 && clock > 9 || clock > 30 {
+            say(phase == 1 && m.crash == 0 && m.speed > 3 && off < 15, String(format: "Trees: %@, then back on the trail %.0f m from the middle at %.0f m/s", phase == 1 ? "crashed" : "never hit one", off, m.speed)); stop += 1; reset(); app.choose(.trail(12))
+        }
+    }
     /// Steers onto a ski jump, throws on it, does a backflip and catches it.
     private func ramp(_ now: Double) {
         let w = app.world, m = w.motion
@@ -106,6 +138,7 @@ final class Autoplay {
         let r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)
         switch phase {
         case 0:
+            if clock < 0.5 { put(0, 12, 800); return }
             let ahead = m.z - 12, off = Snow.pathCenter(ahead) + Snow.rampSide(k) - m.x
             put(min(max((atan2(off, 12) - m.heading) * 60, -26), 26), 12, 800)
             if r.k == k && r.s > 3 && r.s < Snow.rampLength { turn() }
@@ -116,7 +149,7 @@ final class Autoplay {
         case 4: if let q = w.tricks.cue, q.closing > 0.97 { put(0, 37, 830); turn() } else if !m.airborne { turn() }
         default:
             put(0, 37, 830); guard !m.airborne, let t = w.lastTrick else { return }
-            say(t.result.title == "Backflip" && m.offRamp, String(format: "Ski jump: %@ +%d, %.1f s in the air, %.1f m high", t.result.title, t.result.points, m.lastAir?.time ?? 0, m.lastAir?.height ?? 0)); stop = 99; reset()
+            say(t.result.title == "Backflip" && m.offRamp, String(format: "Ski jump: %@ +%d, %.1f s in the air, %.1f m high", t.result.title, t.result.points, m.lastAir?.time ?? 0, m.lastAir?.height ?? 0)); stop += 1; reset(); app.choose(.trail(4))
         }
     }
     private func next() {
@@ -248,6 +281,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         switch h {
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.hills): state.page = nil; ski(.hills); return
+        case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .page(let p): state.page = state.page == p ? nil : p
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
@@ -338,7 +372,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             }
             if case .test = state.mode { state.guided.step(world.tracker, dt: dt); if state.guided.done && !saved { saved = true; save() } }
         }
-        if world.motion.landed != nil { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        if world.motion.landed != nil || world.flagHit { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         guard v.drawableSize.width > 0, let d = v.currentDrawable else { return }
         if let p = pending {
             pending = nil

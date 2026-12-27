@@ -81,9 +81,16 @@ public final class TrickEngine {
     public init() {}
     public func resetScore() { score = 0 }
     public func addScore(_ n: Int) { score += n }
+    private var fell = false        // already wiped out in the air, so the landing scores nothing
+    /// Skied into something solid.
+    public func hitTree(_ m: SkiMotion) {
+        if let q = rot { unwind(q, to: q.done.rounded()) }
+        rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; m.hitTree()
+        score(TrickResult(tricks: [], title: "Hit a tree", points: 0, wipeout: true))
+    }
     /// Drops whatever trick is under way and straightens the skis.
     public func restart() {
-        rot = nil; pose = nil; hold = nil; air = []; twist = []; twistReady = true; base = nil; session = -1
+        fell = false; rot = nil; pose = nil; hold = nil; air = []; twist = []; twistReady = true; base = nil; session = -1
         spin = 0; flip = 0; roll = 0; shove = 0; slide = 0; settle = 0; spread = 0; cross = 0; daffy = 0; press = 0; swipeSpeed = 0
         result = nil; mark = nil; cue = nil
     }
@@ -98,7 +105,7 @@ public final class TrickEngine {
         if both && base == nil { base = c.offset; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
 
         if m.tookOff != nil {
-            finishHold(); air = []; pose = nil
+            finishHold(); air = []; pose = nil; fell = false
             if let q = rot { settle += (1 - q.done) * q.dir; rot = nil }    // a butter cut short by a jump
             base = both ? c.offset : nil
         }
@@ -118,6 +125,7 @@ public final class TrickEngine {
 
     private func inAir(_ c: SkiControl, _ both: Bool, _ fresh: Bool, _ m: SkiMotion, _ dt: Double, _ fdt: Double) {
         press *= exp(-14 * dt); slide *= exp(-14 * dt)
+        if fell { relax(dt); return }
         if var q = rot {
             relax(dt)
             q.done += q.rate * dt; pose(q, q.done * q.dir, by: q.rate * dt * q.dir)
@@ -200,7 +208,8 @@ public final class TrickEngine {
     }
 
     private func land(_ m: SkiMotion) {
-        defer { air = []; pose = nil; rot = nil }
+        defer { air = []; pose = nil; rot = nil; fell = false }
+        if fell { return }
         if rot != nil || pose != nil {
             if let q = rot { unwind(q, to: q.done.rounded()) }
             m.wipeout()
@@ -263,6 +272,8 @@ public final class MogulRun {
     public private(set) var points: Int?        // set for one step when a turn is linked
     private var last = 0, since = 0.0
     public init() {}
+    /// Leaving the mounds ends the chain.
+    public func leave() { streak = 0; last = 0; since = 0; points = nil }
     public func step(_ m: SkiMotion, dt: Double) {
         points = nil; since += dt
         if m.crash > 0 || since > 2.5 { streak = 0; last = 0 }

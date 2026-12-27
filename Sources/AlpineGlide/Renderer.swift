@@ -207,7 +207,7 @@ final class Renderer {
         u.ski0 = w.skiGPU[0]; u.ski1 = w.skiGPU[1]; u.skiDown = w.skiDown
         let sh = F4(Float(prevOrigin.x - o.x), Float(prevOrigin.y - o.y), 0, 0), ps = prevSki ?? w.skiGPU
         u.skiPrev0 = ps[0] + sh; u.skiPrev1 = ps[1] + sh; prevSki = w.skiGPU; prevOrigin = o
-        u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.skiDown.z = w.wasted
+        u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.skiDown.z = w.wasted
         return u
     }
 }
