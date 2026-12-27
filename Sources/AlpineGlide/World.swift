@@ -58,7 +58,7 @@ final class World {
     // MARK: chairlift
     /// Seconds into the ride up to the start of a trail, or nil when skiing.
     private(set) var ride: Double?
-    private(set) var chairs = [[Inst]](repeating: [], count: 11)        // chairs, towers, cable, top station, riders, their heads, then whoever sits next to you: body, upper arm, a waving or peace sign forearm, and head
+    private(set) var chairs = [[Inst]](repeating: [], count: 12)        // chairs, towers, cable, top station, riders, their heads, then whoever sits next to you: body, upper arm, a waving or peace sign forearm, and head; and last the gondolas
     static let rideTime = 9.0, liftX = -17.0, liftFrom = -92.0, liftTo = 4.0
     func startLift() { restart(); ride = 0; gaze = .zero; aim = .zero; held = nil; hello = 0; buddy = Int.random(in: 0..<3) == 0 ? nil : Int.random(in: 0..<32); stepLift(0) }
     /// Two rides in three, someone sits next to you. The number decides the side, the greeting and the clothes. They greet you when you look at them.
@@ -67,7 +67,7 @@ final class World {
     private func sitBeside(_ b: Int, _ c: float4x4, _ dt: Float) {
         let side: Float = b % 2 == 0 ? 1 : -1, peace = b / 2 % 2 == 1, coats: [F3] = [F3(0.02, 0.48, 0.56), F3(0.85, 0.42, 0.02), F3(0.72, 0.04, 0.24), F3(0.80, 0.68, 0.06)], coat = coats[b / 4 % 4], hat = coats[(b / 4 + 1 + b / 16) % 4], tone = Float(b * 7 % 32) / 31
         // Built for the seat on your right, and mirrored for the left.
-        let body = c * basis(F3(side, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(-0.64 * side, -2.43, -0.10)), head = (body * F4(0, 0.78, -0.10, 1)).xyz
+        let body = c * basis(F3(side, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(-0.64 * side, -2.43, gondola ? -0.75 : -0.10)), head = (body * F4(0, 0.78, -0.10, 1)).xyz
         let seen = dot(normalize(head - eye), fwd) > 0.80; hello += ((seen ? 1 : 0) - hello) * easing(seen ? 6 : 3, dt)
         let g = hello * hello * (3 - 2 * hello), beat = sin(time * (peace ? 2.2 : 9)) * g
         chairs[6] = [Inst(m: body, color: F4(coat, 1))]
@@ -78,9 +78,9 @@ final class World {
         chairs[7] = [Inst(m: arm(shoulder, elbow, F3(1, 0, 0), long: length(elbow - shoulder)), color: F4(coat, 1))]
         chairs[peace ? 9 : 8] = [Inst(m: arm(elbow, wrist, normalize(mix(F3(0.2, -1, 0), F3(1, 0, -0.25), t: g)), long: 1), color: F4(coat, 1))]
     }
-    /// Height of the cable, sharing the shape of the hill but none of its bumps, and coming down at the top.
+    /// Height of the cable, sharing the shape of the hill but none of its bumps, and coming down at each end.
     private func cable(_ z: Double) -> Float {
-        let g = [-16.0, -8, 0, 8, 16].reduce(0) { $0 + Double(height(Float(Self.liftX - origin.x), Float(z + $1 - origin.y))) } / 5, k = clamp((z - Self.liftTo + 26) / 26, 0, 1)
+        let g = [-16.0, -8, 0, 8, 16].reduce(0) { $0 + Double(height(Float(Self.liftX - origin.x), Float(z + $1 - origin.y))) } / 5, k = max(clamp((z - Self.liftTo + 26) / 26, 0, 1), clamp((foot + 22 - z) / 22, 0, 1))
         return Float(g + 9.6 - 5.9 * k * k * (3 - 2 * k))
     }
     /// Looking around from the chair: right and up, in radians. Fingers drag the view, which stays where it is left.
@@ -94,41 +94,79 @@ final class World {
         if let h = held, h.session == id { let d = at - h.at; aim += SIMD2(Float(d.x) * 0.045, Float(d.y) * 0.026); aim = simd_clamp(aim, SIMD2(-3.0, -0.95), SIMD2(3.0, 0.85)) }
         held = (id, at)
     }
+    // The lift is one closed loop: up the near cable, round the big wheel at the top, down the far one and round the wheel at the bottom.
+    // Places along it are metres, level with z on the way up.
+    private var liftAt = liftFrom, liftSpeed = 0.0       // where the chair you ride is, also after you get off
+    static let wheel = liftTo + 9, wheelR = 2.0
+    /// The longest trails have gondolas instead of chairs.
+    var gondola: Bool { trail != nil && Snow.shape.length >= 2400 }
+    private var foot = -110.7                            // the bottom wheel
+    private var loop: Double { 2 * (Self.wheel - foot + .pi * Self.wheelR) }
+    /// The loop has to be a whole number of gaps between chairs. Of the lengths that are, takes the one whose bottom station is furthest from the trail.
+    private func placeFoot() {
+        func room(_ z: Double) -> Double { stride(from: -8.0, through: 6, by: 2).map { abs(Snow.pathCenter(z + $0) - Self.liftX - 2) - Snow.edge(z + $0) }.min()! }
+        foot = [260.0, 286, 312, 338].map { Self.wheel + .pi * Self.wheelR - $0 / 2 }.max { room($0) < room($1) }!
+    }
+    /// The lift stays in view, and keeps turning, until you have skied past the bottom of it.
+    private var liftShown: Bool { trail != nil && skyCycle && motion.z > foot - 25 }
+    private func chairAt(_ s: Double, _ sway: Float) -> float4x4 {
+        let half = Double.pi * Self.wheelR, a = clamp((s - Self.wheel) / Self.wheelR, 0, .pi), low = clamp((foot - s) / Self.wheelR, 0, .pi), over = s - Self.wheel - half
+        let z = over > 0 ? Self.wheel - over : s < foot ? foot - Self.wheelR * sin(low) : min(s, Self.wheel) + Self.wheelR * sin(a), x = Self.liftX + Self.wheelR * (1 - cos(a + low))
+        // Turns with the wheel and swings out a little as it goes round.
+        let f = F3(Float(sin(a) - sin(low)), 0, Float(cos(a + low))), side = F3(f.z, 0, -f.x), turn = simd_quatf(angle: sway, axis: side) * simd_quatf(angle: -0.13 * Float(sin(a + low)), axis: f)
+        return basis(turn.act(side), turn.act(F3(0, 1, 0)), turn.act(f), F3(Float(x - origin.x), cable(min(max(z, foot), Self.wheel)), Float(z - origin.y)))
+    }
+    /// For screenshots: looks at one end of the lift from the side.
+    func watchLift(top: Bool, from o: F3) {
+        let z = top ? Self.wheel : foot, hub = F3(Float(Self.liftX + 2 - origin.x), cable(z) - 1.8, Float(z - origin.y))
+        eye = hub + o; fwd = normalize(-o); right = normalize(cross(fwd, F3(0, 1, 0))); up = cross(right, fwd); tanY = tan(50 * .pi / 360); focus = hub
+    }
+    /// Places every chair, the people on them, and the towers. Returns the chair you ride.
+    @discardableResult private func drawLift() -> float4x4 {
+        let grey = F4(0.16, 0.20, 0.25, 1), red = F4(0.60, 0.03, 0.03, 1), X = Self.liftX, cabins = gondola, gap = cabins ? 26.0 : 13.0, top = Self.wheel, first = foot - .pi * Self.wheelR
+        chairs = [[Inst]](repeating: [], count: 12)
+        // One to three people to a chair, all dressed differently, glancing about. They stay on all the way round.
+        func seat(_ n: Int, _ c: float4x4) {
+            var r = RNG((n + 400) &* 7717 &+ (trail ?? 0) &* 131 &+ 5); let many = n == 1 ? 2 : 1 + Int(r.next() * 2.99), skip = Int(r.next() * 2.99)
+            let coats: [F3] = [F3(0.02, 0.22, 0.62), F3(0.85, 0.42, 0.02), F3(0.03, 0.42, 0.26), F3(0.72, 0.04, 0.24), F3(0.80, 0.68, 0.06), F3(0.30, 0.08, 0.50), F3(0.02, 0.48, 0.56), F3(0.70, 0.72, 0.75)]
+            for (i, seat) in [Float(-0.64), 0, 0.64].enumerated() where many == 3 || (many == 2 ? i != skip : i == skip) {
+                let coat = coats[Int(r.next() * 7.99)], hat = coats[Int(r.next() * 7.99)], big = 0.94 + 0.12 * r.next(), beat = r.next() * 6.28, turn = 0.75 * sin(time * 0.45 + beat) * abs(sin(time * 0.21 + beat * 2)), nod = 0.10 * sin(time * 0.7 + beat)
+                let body = c * basis(F3(big, 0, 0), F3(0, big, 0), F3(0, 0, big), F3(seat, -2.43, cabins ? -0.75 : -0.10)); chairs[4].append(Inst(m: body, color: F4(coat, 1)))
+                let q = float4x4(simd_quatf(angle: turn, axis: F3(0, 1, 0)) * simd_quatf(angle: nod, axis: F3(1, 0, 0))), h = body * basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(0, 0.66, -0.10)) * q
+                chairs[5].append(Inst(m: h, color: F4(hat, r.next())))
+            }
+        }
+        let mine = chairAt(liftAt > foot + loop - .pi * Self.wheelR ? liftAt - loop : liftAt, 0.035 * sin(time * 1.3))
+        let paints = [F4(0.60, 0.03, 0.03, 1), F4(0.02, 0.16, 0.50, 1), F4(0.85, 0.50, 0.02, 1), F4(0.02, 0.34, 0.20, 1)], paint = paints[(trail ?? 0) % 4]
+        for n in 0..<Int((loop / gap).rounded()) {      // number 0 is yours, and each keeps its own people all the way round
+            let along = first + (liftAt - first + Double(n) * gap).truncatingRemainder(dividingBy: loop), c = n == 0 ? mine : chairAt(along, 0.03 * sin(time * 1.2 + Float(n) * 2)); chairs[cabins ? 11 : 0].append(Inst(m: c, color: cabins ? paint : red))
+            if n != 0 && (n + 400) % 5 != 2 { seat(n, c) }
+        }
+        func at(_ x: Double, _ z: Double) -> F3 { F3(Float(x - origin.x), cable(z), Float(z - origin.y)) }
+        // Towers keep off the trail where it bends under the cable.
+        chairs[1] = stride(from: Self.liftTo - 24, to: foot + 14, by: -28).filter { abs(X + 2 - Snow.pathCenter($0)) > Snow.edge($0) + 0.5 }.map { Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), at(X + 2, $0)), color: grey) }
+        let dark = F4(0.03, 0.03, 0.035, 1)
+        chairs[2] = [X, X + 4].flatMap { x in stride(from: foot, to: top, by: 4).map { a in let p = at(x, a); return Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), at(x, min(a + 4, top)) - p, p), color: dark) } }
+        let hub = at(X + 2, top), R = Float(Self.wheelR)
+        chairs[2] += (0..<16).map { let a = Float($0) / 16 * .pi, b = Float($0 + 1) / 16 * .pi, p = hub + F3(-cos(a) * R, 0, sin(a) * R), q = hub + F3(-cos(b) * R, 0, sin(b) * R); return Inst(m: basis(normalize(cross(F3(0, 1, 0), q - p)), F3(0, 1, 0), q - p, p), color: dark) }
+        let base = at(X + 2, foot), out: Float = Snow.pathCenter(foot) > X + 2 ? -1 : 1       // the bottom hut stands away from the trail
+        chairs[2] += (0..<16).map { let a = Float($0) / 16 * .pi, b = Float($0 + 1) / 16 * .pi, p = base + F3(-cos(a) * R, 0, -sin(a) * R), q = base + F3(-cos(b) * R, 0, -sin(b) * R); return Inst(m: basis(normalize(cross(F3(0, 1, 0), q - p)), F3(0, 1, 0), q - p, p), color: dark) }
+        chairs[3] = [Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), hub), color: red), Inst(m: basis(F3(out, 0, 0), F3(0, 1, 0), F3(0, 0, -1), base), color: red)]
+        return mine
+    }
+    /// After you get off, the lift picks up speed again and carries on.
+    private func runLift(_ dt: Float) {
+        guard liftShown else { if !chairs[2].isEmpty { chairs = [[Inst]](repeating: [], count: 12) }; return }
+        liftSpeed += (6 - liftSpeed) * Double(easing(0.8, dt)); liftAt += liftSpeed * Double(dt); if liftAt > foot + loop { liftAt -= loop }
+        let c = drawLift(); if let b = buddy { sitBeside(b, c, dt) }
+    }
     private func stepLift(_ dt: Float) {
         look(dt)
         let t = min(ride! + Double(dt), Self.rideTime); ride = t
         if t >= Self.rideTime { restart(); return }
         origin = .zero; spray = []; parts = []; skiDown = .zero
         let k = t / Self.rideTime, z = Self.liftFrom + (Self.liftTo - Self.liftFrom) * (k < 0.8 ? k * 10 / 9 : 1 - pow((1 - k) / 0.2, 2) / 9)      // slows down for the top
-        let grey = F4(0.16, 0.20, 0.25, 1), red = F4(0.60, 0.03, 0.03, 1), X = Float(Self.liftX)
-        func chair(_ x: Float, _ z: Double, _ flip: Float, _ sway: Float) -> float4x4 {
-            let c = cos(sway), n = sin(sway); return basis(F3(flip, 0, 0), F3(0, c, n), F3(0, -n * flip, c * flip), F3(x, cable(z), Float(z)))
-        }
-        let gap = 13.0, mine = chair(X, z, 1, 0.035 * sin(time * 1.3))
-        chairs[0] = (-3...10).filter { $0 != 0 && z + Double($0) * gap < Self.liftTo + 2 }.map { Inst(m: chair(X, z + Double($0) * gap, 1, 0.03 * sin(time * 1.2 + Float($0) * 2)), color: red) } + [Inst(m: mine, color: red)]
-        // Other people: one to three to a chair, all dressed differently, glancing about.
-        chairs[4] = []; chairs[5] = []
-        func seat(_ n: Int, _ c: float4x4) {
-            var r = RNG((n + 400) &* 7717 &+ (trail ?? 0) &* 131 &+ 5); let many = n == 1 ? 2 : 1 + Int(r.next() * 2.99), skip = Int(r.next() * 2.99)
-            let coats: [F3] = [F3(0.02, 0.22, 0.62), F3(0.85, 0.42, 0.02), F3(0.03, 0.42, 0.26), F3(0.72, 0.04, 0.24), F3(0.80, 0.68, 0.06), F3(0.30, 0.08, 0.50), F3(0.02, 0.48, 0.56), F3(0.70, 0.72, 0.75)]
-            for (i, seat) in [Float(-0.64), 0, 0.64].enumerated() where many == 3 || (many == 2 ? i != skip : i == skip) {
-                let coat = coats[Int(r.next() * 7.99)], hat = coats[Int(r.next() * 7.99)], big = 0.94 + 0.12 * r.next(), beat = r.next() * 6.28, turn = 0.75 * sin(time * 0.45 + beat) * abs(sin(time * 0.21 + beat * 2)), nod = 0.10 * sin(time * 0.7 + beat)
-                let body = c * basis(F3(big, 0, 0), F3(0, big, 0), F3(0, 0, big), F3(seat, -2.43, -0.10)); chairs[4].append(Inst(m: body, color: F4(coat, 1)))
-                let q = float4x4(simd_quatf(angle: turn, axis: F3(0, 1, 0)) * simd_quatf(angle: nod, axis: F3(1, 0, 0))); var h = body * basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(0, 0.66, -0.10)); h = h * q
-                chairs[5].append(Inst(m: h, color: F4(hat, r.next())))
-            }
-        }
-        for n in -3...10 where n != 0 && z + Double(n) * gap < Self.liftTo + 2 { seat(n, chair(X, z + Double(n) * gap, 1, 0.03 * sin(time * 1.2 + Float(n) * 2))) }
-        // The other side comes back down, facing you. Two chairs in three have someone riding down.
-        let past = (z - Self.liftFrom).truncatingRemainder(dividingBy: gap), gone = Int((z - Self.liftFrom) / gap)
-        for i in 0...9 {
-            let c = chair(X + 4, Self.liftTo - past - Double(i) * gap, -1, 0), n = i - gone
-            chairs[0].append(Inst(m: c, color: red)); if (n + 300) % 3 != 0 { seat(n + 100, c) }
-        }
-        chairs[1] = stride(from: Self.liftTo - 24, to: Self.liftFrom - 40, by: -28).map { Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(X + 2, cable($0), Float($0))), color: grey) }
-        chairs[2] = [X, X + 4].flatMap { x in stride(from: Self.liftFrom - 40, to: Self.liftTo + 9, by: 4).map { a in
-            let p = F3(x, cable(a), Float(a)), q = F3(x, cable(min(a + 4, Self.liftTo + 9)), Float(min(a + 4, Self.liftTo + 9))); return Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), q - p, p), color: F4(0.03, 0.03, 0.035, 1)) } }
-        chairs[3] = [Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(X + 2, cable(Self.liftTo + 9), Float(Self.liftTo + 9))), color: red)]
+        liftAt = z; liftSpeed = 3; let mine = drawLift()
 
         // Skis hang from the seat, tips up a little, each swinging on its own.
         func at(_ p: F3) -> F3 { (mine * F4(p, 1)).xyz }
@@ -137,10 +175,13 @@ final class World {
             let f = normalize(F3(side * 0.05 + 0.03 * w, 0.10 + 0.05 * w, 1)), r = normalize(cross(f, F3(0, 1, 0))), u = cross(r, f)
             skiMat[s] = basis(r, u, -f, at(F3(side * 0.17, -3.02 + 0.02 * w, 1.02)))
         }
-        eye = at(F3(0, -1.72, -0.12)); focus = F3(X, height(X, Float(z)), Float(z))
+        if gondola {      // your skis ride in the rack outside the door
+            for s in 0..<2 { let r = (mine * F4(0, 0, 1, 0)).xyz, u = (mine * F4(0, 1, 0, 0)).xyz; skiMat[s] = basis(r, cross(-u, r), -u, at(F3(-1.10, -2.10, s == 0 ? 0.12 : -0.08))) }
+        }
+        let X = Float(Self.liftX); eye = at(F3(0, -1.72, gondola ? -0.77 : -0.12)); focus = F3(X, height(X, Float(z)), Float(z))
         let g = gaze.x + 0.05 * sin(time * 0.35), p = min(max(-0.13 + gaze.y, -1.2), 1.0), v = F3(-sin(g) * cos(p), sin(p), cos(g) * cos(p)), r = normalize(cross(v, F3(0, 1, 0)))
         fwd = v; right = r; up = cross(r, v); tanY = tan(70 * .pi / 360)
-        chairs[6] = []; chairs[7] = []; chairs[8] = []; chairs[9] = []; chairs[10] = []; if let b = buddy { sitBeside(b, mine, dt) }
+        if let b = buddy { sitBeside(b, mine, dt) }
     }
 
     // MARK: trails
@@ -149,7 +190,7 @@ final class World {
     static let startLine = 30.0
     /// Metres down the trail, from the start.
     var along: Double { Snow.start - motion.z }
-    func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i }
+    func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i; placeFoot() }
     static func after(_ i: Int) -> Int { (i + 1) % Mountain.all.count }
     private func runTrail(_ dt: Float) {
         finishedNow = false
@@ -179,15 +220,19 @@ final class World {
     private(set) var focusing = false, charge = 1.0, focusGlow: Float = 0
     func toggleFocus() { if focusing { focusing = false } else if charge > 0.08 { focusing = true } }
     /// `dt` is real time, not slowed time.
+    private var onRail = false; private(set) var offRail = false      // in the air after leaving a rail
     func runFocus(_ dt: Double) {
+        let on = motion.rail != nil
+        if onRail && !on { focusing = false; offRail = true }; onRail = on      // focus ends with the rail
+        if on || !motion.airborne { offRail = false }
         if focusing { charge -= dt / 5; if charge <= 0 { charge = 0; focusing = false } } else { charge = min(charge + dt / 40, 1) }
-        focusGlow += ((focusing ? 1 : motion.rail != nil ? 0.55 : 0) - focusGlow) * easing(8, Float(dt)); skiDown.w = focusGlow
+        focusGlow += ((focusing ? 1 : motion.rail != nil ? 0.55 : 0) - focusGlow) * easing(offRail ? 25 : 8, Float(dt)); skiDown.w = focusGlow
     }
     private var polesOut: Float = 0, sink: Float = 0.078
     private(set) var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[Inst]](repeating: [], count: 11); focusing = false; railMix = 0; railTurn = 0
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; focusing = false; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
@@ -232,6 +277,7 @@ final class World {
             for i in spray.indices { spray[i].p += d }
             origin = o
         }
+        runLift(dt)
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading)
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
@@ -419,7 +465,7 @@ final class World {
             for t in row(k) where t.kind != 2 || Self.flagged(k) {
                 let grow = t.kind == 2 ? 1 : min(max((trees - t.rank) * 12, 0), 1); if grow <= 0 { continue }     // trees rise and sink as hills change
                 var m = t.m; let x = Float(Snow.pathCenter(t.z) + (t.kind == 2 ? t.side * (Snow.edge(t.z) - 0.8) : treeSide(t.side, t.z)) - origin.x), z = Float(t.z - origin.y)
-                if ride != nil && t.kind != 2 && abs(Double(x) + origin.x - Self.liftX - 2) < 6 { continue }      // the lift has its own clearing
+                if t.kind != 2 && underLift(Double(x) + origin.x, t.z) { continue }      // the lift has its own clearing
                 m.columns.0 *= grow; m.columns.1 *= grow; m.columns.2 *= grow
                 if t.kind == 2 { m = bend(k * 2 + (t.side > 0 ? 1 : 0)) * m }
                 m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
@@ -468,12 +514,14 @@ final class World {
     }
     private func row(_ k: Int) -> [Prop] { if let r = rows[k] { return r }; let r = makeRow(k); rows[k] = r; return r }
     private var treeSafe: Float = 0         // seconds before a tree can stop the skis again, so one crash never becomes several
+    /// The lift has its own clearing among the trees.
+    private func underLift(_ x: Double, _ z: Double) -> Bool { (ride != nil || liftShown) && z > foot - 7 && abs(x - Self.liftX - 2) < 6 }
     /// Did the last step go through a tree? Trees narrow with height, so a big enough jump clears them.
     private func hitsTree(_ from: SIMD2<Double>) -> Bool {
         guard abs(motion.x - Snow.pathCenter(motion.z)) > Snow.edge(motion.z) else { return false }
         let to = SIMD2(motion.x, motion.z), d = to - from, k = Int(floor(motion.z / 5))
         for t in (k - 1...k + 1).flatMap(row) where t.kind != 2 && trees - t.rank > 0.05 {
-            let c = SIMD2(Snow.pathCenter(t.z) + treeSide(t.side, t.z), t.z), size = Double(length(t.m.columns.0)), radius = 0.95 * size * (1 - motion.clearance / (7.5 * size))
+            let c = SIMD2(Snow.pathCenter(t.z) + treeSide(t.side, t.z), t.z), size = Double(length(t.m.columns.0)); if underLift(c.x, c.y) { continue }; let radius = 0.95 * size * (1 - motion.clearance / (7.5 * size))
             let u = clamp(simd_dot(c - from, d) / max(simd_length_squared(d), 1e-9), 0, 1)
             if radius > 0, simd_distance(from + d * u, c) < radius { return true }
         }

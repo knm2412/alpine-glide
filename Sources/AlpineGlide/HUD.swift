@@ -7,6 +7,7 @@ struct Metrics { var fps = 0.0, gpu = 0.0, hz = 0.0, latency: Double?, p95: Doub
 final class GameState {
     enum Mode { case free, test, lesson(School) }
     var mode = Mode.free, running = false, showPanels = true
+    var paused = false                   // stopped partway down, with the world held still
     enum Run { case free, hills, trail(Int) }
     var run = Run.free, grade = Grade.medium
     var editing = false                  // the ski maker is open
@@ -46,35 +47,39 @@ final class HUD {
         b.lineWidth = 2; b.lineCapStyle = .round; HUD.green.setStroke(); b.stroke()
     }
 
+    var flagPictures: [String: NSImage] = [:]
+    static let grey = NSColor(white: 0.80, alpha: 1)
+    var inset: CGFloat = 0          // room for the notch at the top while skiing
     static let showFPS = true       // temporary: set to false to remove the counter at the top right
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
         let t = w.tracker, W = size.width, H = size.height
         for s in 0..<2 {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
-        defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
-        guard g.running else { if g.title { title(size, g) } else { menu(size, w, g) }; return }
+        defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52 - (g.running ? inset : 0)), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
+        guard g.running else { if g.paused { pauseCard(size, w, g) } else if g.title { title(size, g) } else { menu(size, w, g) }; return }
         if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime)); return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
         wastedScreen(size, w); if w.wasted > 0.3 { return }        // nothing else on screen
         catchRing(size, w, Double(w.time))
-        let top = CGPoint(x: W / 2, y: H - 36), keys: String
+        let T = H - inset
+        let top = CGPoint(x: W / 2, y: T - 36), keys: String
         switch g.mode {
         case .test:
-            if g.showPanels { steps(CGPoint(x: 24, y: H - 24), g.guided) }
+            if g.showPanels { steps(CGPoint(x: 24, y: T - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  menu"
-            if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: H - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: H - 80), 32, .bold) }
-            coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? H - 108 : H - 44), 16)
+            popup(top, w, g); keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  pause"
+            if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
+            coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
-            stack(CGPoint(x: 24, y: w.tricks.score > 0 ? H - 158 : H - 94), w)
+            stack(CGPoint(x: 24, y: w.tricks.score > 0 ? T - 158 : T - 94), w)
         case .lesson(let s):
             lesson(top, s); keys = s.phase == .demo ? "Space  my turn     N  next lesson     C  view     Esc  menu" : "Space  \(s.phase == .done ? "next lesson" : "watch again")     N  next lesson     C  view     Esc  menu"
         }
-        text(keys, CGPoint(x: W - 24, y: H - 28), 11, .medium, dim, align: 1)
+        text(keys, CGPoint(x: W - 24, y: T - 28), 11, .medium, dim, align: 1)
         if g.showPanels || g.school != nil { pad(CGPoint(x: 24, y: 24), t, g.school, Double(w.time)) }
         if g.showPanels && g.school == nil { stats(CGPoint(x: W - 24, y: 24), w, m, numbers: g.profile.numbers == 1) }
     }
@@ -159,24 +164,25 @@ final class HUD {
         guard let i = w.trail else { return }
         let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 330, width: 460, height: 290), x = p.x
         panel(r, 18, 0.80)
-        text(m.run, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
+        text(m.name, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
         text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
         let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
         text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
-        for (k, (key, what)) in [("Space", "Ride the lift to \(n.run)"), ("P", "Ski it again"), ("Esc", "Menu")].enumerated() {
+        for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", "Ski it again"), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
         }
     }
     private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat) {
-        let x = s.width / 2, y = s.height - 96, r = CGRect(x: x - 150, y: y - 58, width: 300, height: 6)
-        text(m.run, CGPoint(x: x, y: y), 46, .black, align: 0.5); let wide = text("\(m.home)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
-        sign(m.grade, CGPoint(x: x + wide / 2 + (m.grade == .extreme ? 28 : 20), y: y - 21))
+        let x = s.width / 2, y = s.height - 96 - inset, r = CGRect(x: x - 150, y: y - 84, width: 300, height: 6)
+        text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); text(m.country, CGPoint(x: x, y: y - 26), 18, .semibold, HUD.grey, align: 0.5)
+        let wide = text("\(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 60), 16, .semibold, align: 0.5)
+        sign(m.grade, CGPoint(x: x + wide / 2 + (m.grade == .extreme ? 28 : 20), y: y - 50))
         NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
         text("Loading" + String(repeating: ".", count: Int(k * 18) % 4), CGPoint(x: x - 38, y: r.minY - 32), 20, .bold)
         text("Slide your fingers to look around", CGPoint(x: x, y: 30), 15, .semibold, dim, align: 0.5)
-        text("Space  skip the lift     Esc  menu", CGPoint(x: s.width - 24, y: s.height - 28), 11, .medium, dim, align: 1)
+        text("Space  skip the lift     Esc  pause", CGPoint(x: s.width - 24, y: s.height - 28 - inset), 11, .medium, dim, align: 1)
         // Fades in from white, and back out at the top.
         let f = max(1 - k * 14, (k - 0.95) * 20, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }
     }
@@ -208,6 +214,19 @@ final class HUD {
             text("\(won ? "+" : "-")\(abs(n.points).formatted())", p, 26, .bold, won ? HUD.green : HUD.loss); text(won ? "Banked" : "Lost", CGPoint(x: p.x, y: p.y - 20), 13, .medium)
         }
     }
+    private func pauseCard(_ s: CGSize, _ w: World, _ g: GameState) {
+        NSColor(srgbRed: 0.02, green: 0.04, blue: 0.09, alpha: 0.55).setFill(); CGRect(origin: .zero, size: s).fill(); warm()
+        let x = s.width / 2, y = s.height / 2 + 150
+        text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
+        var under = "Free Ski"; if case .hills = g.run { under = "Hills" } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
+        text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
+        let list: [(String, MenuHit, NSColor)] = [("Keep skiing", .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
+        for (n, (name, hit, c)) in list.enumerated() {
+            let r = CGRect(x: x - 160, y: y - 120 - CGFloat(n) * 70, width: 320, height: 58)
+            option(r, "pause\(n)", hit, c, selected: false, radius: 13); text(name, CGPoint(x: r.midX, y: r.midY - 14), 23, .bold, align: 0.5)
+        }
+        text("Esc  keep skiing     Arrow keys and Space  choose", CGPoint(x: x, y: y - 306), 13, .medium, dim, align: 0.5)
+    }
     private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
         if w.finished { finishCard(p, w, g); return }
         if w.trail != nil {
@@ -221,7 +240,7 @@ final class HUD {
             if let q = w.turn, w.time - q.time < 1.1 { title(p, q.streak == 1 ? "Linked turn" : "\(q.streak) turns in a row", "+\(q.points)") }
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
-                case .trail(let i): let m = Mountain.all[i]; title(p, m.run, "\(m.home), \(m.length.formatted()) m")
+                case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: title(p, "Hills", "Weave left and right around the mounds")
                 case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
                 }

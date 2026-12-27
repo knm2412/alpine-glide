@@ -362,7 +362,7 @@ do {
 print("Rails")
 do {
     Snow.ramp = 1.0; Snow.curve = 0.3; Snow.slope = 0.22
-    let all = (0..<5).flatMap { k in Snow.rails(near: Snow.lip(Double(k)) - 20) }, one = Dictionary(all.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
+    let all = (0..<14).flatMap { k in Snow.rails(near: Snow.lip(Double(k)) - 20) }, one = Dictionary(all.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
     check(one.count == 5, "all five kinds turn up: \(one.keys.map { $0.name }.sorted())")
     func slideOn(_ r: Rail, aside: Double = 0, balanced: Bool = true, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (out: [TrickResult], on: Double, still: Bool) {
         let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), out: [TrickResult] = [], on = 0.0; c.down = [true, true]; c.session = 1
@@ -378,7 +378,17 @@ do {
     let r = one[.rail]!
     var jolts = 0, high = 0.0; _ = slideOn(r) { m, _ in if m.rail != nil { if m.thump != nil { jolts += 1 }; let t = r.local(m.x, m.z).t; if t > 0 { high = max(high, r.kind.height(t)) } } }
     check(jolts == r.kind.bumps.count && jolts == 2 && high > 0.72, String(format: "every bump is felt: %d, up to %.2f m high", jolts, high))
-    check(slideOn(r, aside: 2).on == 0, "skiing past a rail does nothing")
+    check(slideOn(r, aside: 3).on == 0, "skiing past a rail does nothing")
+    // Coming in across the ramp, from either side and at any point along it.
+    var got = 0, tried = 0
+    for a in [-1.0, -0.7, -0.4, 0.4, 0.7, 1.0] { for t in [-4.5, -3.0, -1.5, -0.5] {
+        let m = SkiMotion(), e = TrickEngine(), p = r.world(t - 4 * cos(a), -4 * sin(a)); var c = SkiControl(), on = 0.0; c.down = [true, true]; c.session = 1; m.place(p, heading: r.bearing + a, speed: 11); tried += 1
+        for _ in 0..<60 { c.steer = m.rail != nil ? clamp(-(m.balance * 0.9 + m.tipping * 0.35), -1, 1) : 0; m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.rail != nil { on += 1 / 60.0 } }
+        if on > 0.6 { got += 1 }
+    } }
+    check(got == tried, "you can get on from an angle: \(got) of \(tried)")
+    let gaps = (0..<6).map { k -> (Double, Double) in let q = Snow.rails(near: Snow.lip(Double(k)) - 60).first { $0.id == k }!; return (Snow.lip(Double(k)) - q.z, q.z - q.kind.length - (Snow.lip(Double(k + 1)) + Snow.rampLength)) }
+    check(gaps.allSatisfy { $0.0 > 85 && $0.1 > 60 }, "room before every rail and after it: \(gaps.map { "\(Int($0.0))/\(Int($0.1))" })")
     let twist = slideOn(one[.kinked]!) { m, c in let t = m.rail == nil ? 0 : min((c.offset[0].y + 1.0), 16); c.offset = [.init(0, t), .init(0, -t)] }
     check(twist.out.count == 1 && twist.out[0].title.contains("Slide"), "twisting the fingers stays on: \(twist.out.map { $0.title })")
     let hop = slideOn(r) { m, c in if m.rail != nil, m.clearance > 0.4 { c.jump = 0.8 } }
@@ -406,10 +416,25 @@ do {
     for _ in 0..<300 { m.step(c, dt: 1 / 60.0) }; let slow = m.speed
     check(slow < 4 && slow > 2, String(format: "fingers resting: held to %.1f m/s", slow))
     for n in 0..<4 { c.session = 2 + n; c.down = [true, true]; for i in 0..<15 { c.offset = [.init(0, 15 - Double(i) * 2.2), .init(0, 15 - Double(i) * 2.2)]; m.step(c, dt: 1 / 60.0) }; c.down = [false, false]; for _ in 0..<10 { m.step(c, dt: 1 / 60.0) } }
-    check(m.speed > slow + 6, String(format: "four pushes: up to %.1f m/s", m.speed))
+    check(m.speed > slow + 3 && m.speed < 11, String(format: "four pushes: up to %.1f m/s", m.speed))
     Snow.slope = 0.0; let flat = SkiMotion(); for _ in 0..<1200 { flat.step(SkiControl(), dt: 1 / 60.0) }
     let stopped = flat.speed; flat.poles.toggle(); c.session = 50; c.down = [true, true]; for i in 0..<15 { c.offset = [.init(0, 15 - Double(i) * 2.2), .init(0, 15 - Double(i) * 2.2)]; flat.step(c, dt: 1 / 60.0) }
-    check(stopped < 0.5 && flat.speed > 2.5, String(format: "from standing on the flat, one push gives %.1f m/s", flat.speed)); Snow.slope = 0.27
+    check(stopped < 0.5 && flat.speed > 1.2 && flat.speed < 2.5, String(format: "from standing on the flat, one push gives %.1f m/s", flat.speed))
+    /// Pushing hard for 25 s, straight down. Returns the dial after 1 s and at the end.
+    func race(_ slope: Double) -> (Double, Double) {
+        Snow.slope = slope; let m = SkiMotion(); m.poles.toggle(); var c = SkiControl(), early = 0.0
+        c.down = [true, true]; c.session = 1; for _ in 0..<300 { m.step(c, dt: 1 / 60.0) }       // held nearly still first
+        for i in 0..<1500 {
+            let k = i % 43; if k == 0 { c.session = 100 + i }; c.down = [k < 15, k < 15]; c.offset = [.init(0, 15 - Double(k) * 2.2), .init(0, 15 - Double(k) * 2.2)]
+            m.step(c, dt: 1 / 60.0); if i == 60 { early = m.shownKPH }
+        }
+        return (early, m.shownKPH)
+    }
+    let easy = race(0.22), medium = race(0.31), hard = race(0.39), steep = race(0.47)
+    check(easy.0 < 80, String(format: "poles start gently: %.0f km/h shown after a second", easy.0))
+    check(easy.1 > 140 && medium.1 > easy.1 && medium.1 > 160 && medium.1 < 185, String(format: "poles help up to about 180: %.0f on an easy slope, %.0f on a medium one", easy.1, medium.1))
+    check(hard.1 < 192, String(format: "a hard slope stops short of 200: %.0f", hard.1))
+    check(steep.1 > 196, String(format: "only steep hills reach 200: %.0f", steep.1)); Snow.slope = 0.27
 }
 print("Restart")
 do {

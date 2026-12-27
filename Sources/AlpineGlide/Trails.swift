@@ -17,9 +17,9 @@ enum Grade: String, CaseIterable { case easy = "Green Circle", medium = "Blue Sq
 
 /// Real ski mountains and runs. How each trail winds is the game's own take, not surveyed terrain.
 struct Mountain {
-    /// The mountain and its country, shown small and grey under the name of the run.
-    var home: String { "\(name), \(place.components(separatedBy: ", ").last!)" }
-    var name: String, place: String, run = "", grade: Grade, terrain: Terrain
+    /// Shown small and grey under the name.
+    var country: String { place.components(separatedBy: ", ").last! }
+    var name: String, place: String, grade: Grade, terrain: Terrain
     var length: Int { Int(terrain.shape.length) }
 
     private static func m(_ n: String, _ p: String, _ g: Grade, _ mood: Int, _ slope: Double, _ curve: Double, _ bump: Double, _ trees: Float, _ height: Float, land: Float = 0, volcano: Bool = false) -> Mountain {
@@ -27,19 +27,9 @@ struct Mountain {
         // Harder trails wind more tightly, are narrower, and go on for longer.
         let k = Double(seed) / 99.7, w = 0.8 + 0.2 * curve, size = 0.9 + 0.25 * k, base = g == .easy ? (18.0, 78.0, 5.0, 42.0, 7.5, 1200.0) : g == .medium ? (24.0, 75.0, 6.5, 40.0, 6.3, 1700.0) : g == .hard ? (27.0, 72.0, 8.0, 38.0, 5.3, 2200.0) : (29.0, 71.0, 9.0, 37.0, 4.8, 2500.0)
         let shape = TrailShape(amp1: base.0 * w * size, len1: base.1 * size, amp2: base.2 * w, len2: base.3, width: base.4, length: base.5 + (k * 50).rounded() * 10, phase: k * 6.28)
-        return Mountain(name: n, place: p, run: runs[n] ?? "", grade: g, terrain: Terrain(mood: mood, slope: slope * 1.12, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 0.45 : g == .hard ? 0.6 : 0.75, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
+        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope * 1.12, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 0.45 : g == .hard ? 0.6 : 0.75, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
     }
     /// A real run or slope area on each mountain.
-    private static let runs = [
-        "Buttermilk": "Homestead Road", "Alpe di Siusi": "Florian", "Levi": "South Slopes", "Geilo": "Bjarne-løypa", "Okemo": "Mountain Road", "Sunshine Village": "Meadow Park",
-        "Cardrona": "Skyline", "Yongpyong": "Rainbow Paradise", "La Plagne": "Arpette", "Hakuba": "Riesen Slalom", "Bansko": "Ski Road", "Perisher": "Front Valley",
-        "Zermatt": "Tuftern", "Niseko": "Holiday", "Vail": "Riva Ridge", "Park City": "Payday", "Lake Louise": "Juniper", "Cortina d'Ampezzo": "Olympia delle Tofane",
-        "Åre": "Lundsrappet", "Valle Nevado": "El Puma", "Val Thorens": "Christine", "Gudauri": "Soliko", "Garmisch": "Kandahar", "Banff Norquay": "Lone Pine",
-        "Jackson Hole": "Corbet's Couloir", "Chamonix": "Verte des Houches", "Kitzbühel": "Streif", "Whistler Blackcomb": "Dave Murray Downhill", "Verbier": "Tortin", "St. Anton": "Karl Schranz",
-        "Big Sky": "Liberty Bowl", "Palisades Tahoe": "KT-22", "Alyeska": "North Face", "Portillo": "Roca Jack", "Whiteface": "Skyward", "Mayrhofen": "Harakiri",
-        "Val d'Isère": "La Face", "Wengen": "Lauberhorn", "Sun Valley": "Exhibition", "Kvitfjell": "Olympiabakken", "Bormio": "Stelvio", "Beaver Creek": "Birds of Prey",
-        "Snowbird": "Great Scott", "Crested Butte": "Rambo", "Taos": "Kachina Peak", "Stowe": "Goat", "Mad River Glen": "Paradise", "Courchevel": "Grand Couloir",
-    ]
     static let all: [Mountain] = [
         m("Buttermilk", "Colorado, USA", .easy, 1, 0.19, 0.6, 0.6, 0.75, 0.95),
         m("Alpe di Siusi", "Dolomites, Italy", .easy, 4, 0.17, 0.4, 0.9, 0.25, 1.10),

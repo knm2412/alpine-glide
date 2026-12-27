@@ -43,8 +43,8 @@ struct Skin {
     ]
     static let shop = all.indices.sorted { all[$0].price < all[$1].price }
 
-    // The player's own design. The other patterns can only be bought.
-    static let custom = 1000
+    // The player's own designs are numbered from `custom`, in the order they were made. `draft` is the one in the ski maker. The other patterns can only be bought.
+    static let custom = 1000, draft = 999, makePrice = 10000
     static let paints: [F3] = [F3(0.90, 0.02, 0.03), F3(1.0, 0.20, 0.01), F3(1.0, 0.48, 0.01), F3(1.0, 0.80, 0.03), F3(0.45, 0.90, 0.03), F3(0.02, 0.50, 0.10), F3(0.03, 0.72, 0.45), F3(0.02, 0.50, 0.55),
                                F3(0.15, 0.72, 0.98), F3(0.01, 0.22, 0.95), F3(0.03, 0.05, 0.35), F3(0.30, 0.05, 0.80), F3(0.70, 0.08, 0.85), F3(0.98, 0.10, 0.45), F3(0.90, 0.90, 0.90), F3(0.06, 0.06, 0.07)]
     static let patterns: [(name: String, id: Float)] = [("Stripes", 0), ("Fade", 1), ("Checks", 2), ("Zigzag", 3), ("Dots", 4), ("Racing", 5), ("Arrows", 9), ("Plain", 13)]
@@ -104,7 +104,7 @@ struct Skin {
         }
     }
 }
-/// Trail flags. `style` is the pattern, plus 10 for a pennant shape.
+/// Trail flags. `style` is the pattern. Add 10 (or 100) for a pennant and 200 for a swallowtail.
 struct Flag {
     var name: String, a: F3, b: F3, style: Float
     static let all: [Flag] = [
@@ -114,7 +114,68 @@ struct Flag {
         Flag(name: "Pennant", a: F3(1.0, 0.50, 0.01), b: F3(0.90, 0.06, 0.02), style: 10),
         Flag(name: "Candy", a: F3(0.95, 0.05, 0.25), b: F3(0.95, 0.05, 0.25), style: 2),
         Flag(name: "Evergreen", a: F3(0.01, 0.35, 0.12), b: F3(0.01, 0.35, 0.12), style: 12),
+        Flag(name: "Switzerland", a: F3(0.82, 0.01, 0.02), b: F3(0.82, 0.01, 0.02), style: 24),
+        Flag(name: "France", a: F3(0.01, 0.05, 0.42), b: F3(0.01, 0.05, 0.42), style: 20),
+        Flag(name: "Italy", a: F3(0.01, 0.32, 0.08), b: F3(0.01, 0.32, 0.08), style: 20),
+        Flag(name: "Germany", a: F3(0.8, 0.02, 0.03), b: F3(0.8, 0.02, 0.03), style: 21),
+        Flag(name: "Austria", a: F3(0.8, 0.02, 0.03), b: F3(0.8, 0.02, 0.03), style: 37),
+        Flag(name: "Japan", a: F3(0.75, 0.01, 0.04), b: F3(0.75, 0.01, 0.04), style: 25),
+        Flag(name: "Sweden", a: F3(0.01, 0.13, 0.45), b: F3(0.01, 0.13, 0.45), style: 22),
+        Flag(name: "Finland", a: F3(0.01, 0.08, 0.4), b: F3(0.01, 0.08, 0.4), style: 23),
+        Flag(name: "Snowflake", a: F3(0.02, 0.22, 0.8), b: F3(0.05, 0.5, 0.85), style: 35),
+        Flag(name: "Superstar", a: F3(0.45, 0.05, 0.8), b: F3(0.95, 0.1, 0.42), style: 26),
+        Flag(name: "Lightning", a: F3(0.02, 0.04, 0.25), b: F3(0.3, 0.03, 0.55), style: 29),
+        Flag(name: "Pirate", a: F3(0.012, 0.012, 0.014), b: F3(0.012, 0.012, 0.014), style: 34),
+        Flag(name: "Smiley", a: F3(0.02, 0.45, 0.75), b: F3(0.95, 0.1, 0.42), style: 32),
+        Flag(name: "Love", a: F3(0.9, 0.02, 0.1), b: F3(0.9, 0.02, 0.1), style: 36),
+        Flag(name: "Rainbow", a: F3(1, 1, 1), b: F3(1, 1, 1), style: 30),
+        Flag(name: "Flame", a: F3(0.85, 0.03, 0.01), b: F3(0.85, 0.03, 0.01), style: 231),
+        Flag(name: "Warning", a: F3(1, 0.45, 0.01), b: F3(0.012, 0.012, 0.014), style: 227),
+        Flag(name: "Bubbles", a: F3(0.02, 0.55, 0.55), b: F3(0.95, 0.1, 0.42), style: 133),
     ]
+    // These two must match flagShape and flagPaint in Shaders.metal. q runs from 0 to 1 across and up the flag.
+    static func shape(_ st: Int, _ q: SIMD2<Float>) -> Bool {
+        if (st >= 10 && st < 20) || (st >= 100 && st < 200) { return abs(q.y - 0.5) <= 0.5 * (1 - q.x) }
+        return st < 200 || q.x < 0.72 + 0.56 * abs(q.y - 0.5)
+    }
+    static func paint(_ st: Int, _ q: SIMD2<Float>, _ c: F3) -> F3 {
+        let k = st < 20 ? st % 10 : st % 100, w = F3(repeating: 0.88), dark = F3(repeating: 0.012), gold = F3(1.0, 0.62, 0.01), red = F3(0.80, 0.02, 0.03)
+        func fract(_ v: Float) -> Float { v - v.rounded(.down) }
+        typealias V = SIMD2<Float>
+        let p = V((q.x - 0.5) * 1.44, q.y - 0.5), r: Float = length(p), t: Float = atan2(p.x, p.y)
+        if k == 1 { return (floor(q.x * 6) + floor(q.y * 4)).truncatingRemainder(dividingBy: 2) > 0.5 ? c : w }
+        if k == 2 { return fract(q.y * 3) > 0.5 ? c : w }
+        if k == 3 { return q.y > q.x ? c : w }
+        if k == 20 { return q.x < 0.3333 ? c : q.x < 0.6667 ? w : red }                                       // three upright bands
+        if k == 21 { return q.y > 0.6667 ? dark : q.y > 0.3333 ? red : gold }
+        if k == 22 || k == 23 { let on = abs(p.x + 0.17) < 0.09 || abs(p.y) < 0.09; return k == 22 ? (on ? gold : c) : (on ? c : w); }      // Nordic cross
+        if k == 24 { return (abs(p.x) < 0.09 && abs(p.y) < 0.30) || (abs(p.y) < 0.09 && abs(p.x) < 0.30) ? w : c }
+        if k == 37 { return abs(p.y) < 0.1667 ? w : c }
+        if k == 25 { return r < 0.29 ? c : w }
+        if k == 26 { let s = abs(fract(t / 1.256637 + 0.5) - 0.5) * 1.256637; return r * (cos(s) + 1.376 * sin(s)) < 0.36 ? w : c; }      // star
+        if k == 27 { return fract((p.x + p.y) * 3.2) > 0.5 ? c : w }
+        if k == 28 { return q.x < 0.62 * (1 - 2 * abs(q.y - 0.5)) ? gold : q.y > 0.5 ? c : w }
+        if k == 29 { let m = p.y > 0 ? 0.42 * p.y - 0.09 : 0.42 * p.y + 0.09, h = p.y > 0 ? 0.02 + 0.12 * (1 - p.y * 0.8) : 0.15 * (1 + p.y / 0.42); return abs(p.y) < 0.42 && abs(p.x - m) < h ? gold : c; }      // lightning
+        if k == 30 { let h: Float = q.y * 5.0; let v = F3(cos(h), cos(h - 2.094), cos(h + 2.094)) * 0.5 + 0.5; return v * v; }
+        if k == 31 { return mix(gold, c, t: simd_smoothstep(0.15, 0.85, q.x + 0.10 * sin(q.y * 19))) }
+        if k == 32 {      // smiley
+            if length(V(abs(p.x) - 0.12, p.y - 0.10)) < 0.045 || (abs(length(p - V(0, 0.02)) - 0.23) < 0.028 && p.y < -0.06) { return dark }
+            return r < 0.38 ? gold : c
+        }
+        if k == 33 { return length(V(fract(q.x * 4), fract(q.y * 3)) - 0.5) < 0.30 ? w : c }
+        if k == 34 {      // skull and crossbones
+            let s = p - V(0, 0.07)
+            if length(V(abs(s.x) - 0.075, s.y + 0.01)) < 0.045 || (abs(s.x) < 0.018 && abs(s.y + 0.10) < 0.022) { return dark }
+            if length(s) < 0.19 || (abs(s.x) < 0.10 && s.y < 0 && s.y > -0.23) { return w }
+            return abs(p.x) < 0.42 && abs(abs(p.x) * 0.45 - abs(p.y + 0.20)) < 0.032 ? w : c
+        }
+        if k == 35 {      // snowflake
+            let s = abs(fract(t / 1.047198 + 0.5) - 0.5) * 1.047198, x = r * sin(s), y = r * cos(s)
+            return y < 0.40 && (x < 0.022 || (abs(y - 0.20 - x * 0.7) < 0.026 && x < 0.10) || (abs(y - 0.30 - x * 0.7) < 0.024 && x < 0.07)) ? w : c
+        }
+        if k == 36 { let x = p.x / 0.30, y = (p.y + 0.02) / 0.30, v = x * x + y * y - 1; return v * v * v - x * x * y * y * y < 0 ? c : w; }
+        return c
+    }
 }
 
 /// Everything saved between sessions.
@@ -129,16 +190,24 @@ struct Profile: Codable {
     mutating func earn(_ points: Int) { spare += points; coins += spare / Self.pointsPerCoin; spare %= Self.pointsPerCoin }
     /// Wears the skis, buying them first if they can be afforded. Returns how many coins are missing.
     mutating func choose(skin i: Int) -> Int {
-        if i != Skin.custom && !owned.contains(i) {
+        if i < Skin.custom && !owned.contains(i) {
             guard coins >= Skin.all[i].price else { return Skin.all[i].price - coins }
             coins -= Skin.all[i].price; owned.insert(i)
         }
         skin = i; return 0
     }
-    var mine = [9, 3, 6]          // the player's own skis: left colour, right colour, pattern
+    var mine = [9, 3, 6]          // the skis in the ski maker: left colour, right colour, pattern
+    var made: [[Int]] = []        // saved designs
+    /// Pays for the design in the ski maker and keeps it. Returns how many coins are missing.
+    mutating func saveDesign() -> Int {
+        if let i = made.firstIndex(of: mine) { skin = Skin.custom + i; return 0 }        // never charged twice for the same skis
+        guard coins >= Skin.makePrice else { return Skin.makePrice - coins }
+        coins -= Skin.makePrice; made.append(mine); skin = Skin.custom + made.count - 1; return 0
+    }
     func design(_ i: Int) -> Skin {
         if Skin.all.indices.contains(i) { return Skin.all[i] }
-        return Skin(name: "Your own", left: Skin.paints[mine[0]], right: Skin.paints[mine[1]], pattern: Skin.patterns[mine[2]].id)
+        let n = i - Skin.custom, d = made.indices.contains(n) ? made[n] : mine
+        return Skin(name: i == Skin.draft ? "Make your own" : "Custom \(n + 1)", left: Skin.paints[d[0]], right: Skin.paints[d[1]], pattern: Skin.patterns[d[2]].id)
     }
     var times: [String: Double] = [:]          // best time on each mountain
 
@@ -163,7 +232,10 @@ struct Profile: Codable {
         if let x = d.data(forKey: "profile"), var saved = try? JSONSerialization.jsonObject(with: x) as? [String: Any],
            let fresh = try? JSONEncoder().encode(Profile()), let base = try? JSONSerialization.jsonObject(with: fresh) as? [String: Any] {
             saved.merge(base) { old, _ in old }      // settings added since the last save get their defaults
-            if let y = try? JSONSerialization.data(withJSONObject: saved), var p = try? JSONDecoder().decode(Profile.self, from: y) { if p.skin != Skin.custom { p.owned.insert(p.skin) }; return p }      // skis chosen before the shop opened are kept
+            if let y = try? JSONSerialization.data(withJSONObject: saved), var p = try? JSONDecoder().decode(Profile.self, from: y) {
+                if p.skin >= Skin.custom && p.made.isEmpty { p.made = [p.mine]; p.skin = Skin.custom }      // skis made while it was free are kept
+                if p.skin < Skin.custom { p.owned.insert(p.skin) }; return p
+            }      // skis chosen before the shop opened are kept
         }
         var p = Profile(); p.learned = Set(d.stringArray(forKey: "learned") ?? []); return p
     }

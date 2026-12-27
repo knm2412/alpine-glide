@@ -14,12 +14,13 @@ func snapshot(_ path: String) throws {
     w.skyCycle = opt("--lesson") == nil
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
-    if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); w.setSkin(g.profile.design(g.profile.skin))
+    if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
+    if args.contains("--paused") { g.running = false; g.paused = true }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
@@ -53,8 +54,10 @@ func snapshot(_ path: String) throws {
             }
         }
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
+        if let q = opt("--hop").flatMap({ Double($0) }), i == Int(q * 60) { w.restart() }      // gets off the lift early
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
+        if let q = opt("--watch") { let o = (opt("--from") ?? "9,2,-9").split(separator: ",").map { Float($0)! }; w.watchLift(top: q == "top", from: F3(o[0], o[1], o[2])) }
         if i > frames - 130 {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)
             if i > frames - 60 { gpu += CACurrentMediaTime() - a }
@@ -81,6 +84,7 @@ func snapshot(_ path: String) throws {
     let ctx = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
     if !args.contains("--nohud") {
         ctx.scaleBy(x: 2, y: 2); NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        if args.contains("--notch") { NSColor.black.setFill(); CGRect(x: W / 4 - 90, y: H / 2 - 32, width: 180, height: 32).fill() }
         hud.draw(CGSize(width: W / 2, height: H / 2), w, g, Metrics())
     }
     let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!); try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))

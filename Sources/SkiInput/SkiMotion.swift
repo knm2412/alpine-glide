@@ -64,12 +64,12 @@ public enum Snow {
         let cx = x - pathCenter(z), e = min(max((edge(z) - 1.5 - abs(cx)) / 2, 0), 1), c = 0.5 + 0.5 * cos(.pi * cx / 4.6) * cos(.pi * z / 14)
         return c * c * (3 - 2 * c) * e * e * (3 - 2 * e)
     }
-    /// Ski jumps: one every 130 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
-    public static let rampEvery = 130.0, rampFirst = 80.0, rampLength = 9.0
+    /// Ski jumps: one every 190 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
+    public static let rampEvery = 190.0, rampFirst = 80.0, rampLength = 9.0
     /// Which jump this is, and how far along it, in metres. The lip is at `rampLength`.
     public static func rampAt(_ z: Double) -> (k: Double, s: Double) { 
         let (q, s) = place(z), t = s - rampFirst, k = floor(t / rampEvery)
-        return (rampFirst + k * rampEvery + 125 < q.length ? k : -1, t - k * rampEvery)       // none near a finish
+        return (rampFirst + k * rampEvery + 135 < q.length ? k : -1, t - k * rampEvery)       // none near a finish
     }
     /// Where the lip of jump `k` is on this trail.
     public static func lip(_ k: Double) -> Double { start - rampFirst - k * rampEvery - rampLength }
@@ -188,8 +188,9 @@ public final class SkiMotion {
     private func mount() {
         var drop: Double?
         for r in Snow.rails(near: z) {
-            let (t, side) = r.local(x, z); guard r.id != slipped, abs(side) < (airborne ? Rail.width(r.kind, small: r.small) + 0.45 : Rail.mouth), abs(heading - r.bearing) < 0.8 else { continue }
-            if !airborne { guard t > -Rail.wedge, t < -Rail.wedge + 2.6 else { continue } } else {
+            let (t, side) = r.local(x, z); guard r.id != slipped, abs(side) < (airborne ? Rail.width(r.kind, small: r.small) + 0.6 : Rail.mouth + 0.5), abs(heading - r.bearing) < 1.25 else { continue }
+            if !airborne { guard t > -Rail.wedge, t < 0.4 else { continue }      // from the front or the side, anywhere on its ramp
+                } else {
                 guard t > 0, t < r.kind.length - 1, climb < 0, y < r.top(t) + 0.03, y > r.top(t) - 0.7 else { continue }
                 drop = y; landed = max(-climb, 0); lastAir = (airTime, peak); airborne = false; climb = 0
             }

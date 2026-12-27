@@ -11,7 +11,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, leave, enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -51,26 +51,26 @@ extension HUD {
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .skis:
-            if g.editing { makerPage(a, g.profile); break }
-            let n = Skin.all.count, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
-            grid(a, count: n + 1, cols: 7, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
-                 picked: Skin.shop.firstIndex(of: g.profile.skin) ?? n, hit: { $0 == n ? .make(true) : .skin(Skin.shop[$0]) }) { r, i in
-                let id = i == n ? Skin.custom : Skin.shop[i], k = g.profile.design(id), wide = min((r.height - 50) / 2, 30)
+            if g.editing { makerPage(a, g); break }
+            let list = Skin.shop + g.profile.made.indices.map { Skin.custom + $0 }, n = list.count, cols = max(7, (n + 5) / 5), rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
+            grid(a, count: n + 1, cols: cols, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
+                 picked: list.firstIndex(of: g.profile.skin) ?? -1, hit: { $0 == n ? .make(true) : .skin(list[$0]) }) { r, i in
+                let id = i == n ? Skin.draft : list[i], k = g.profile.design(id), wide = min((r.height - 50) / 2, 30)
                 for side in [0, 1] {
                     NSGraphicsContext.saveGraphicsState()
                     let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
                     self.skiPicture(k, side, small: true).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
                     NSGraphicsContext.restoreGraphicsState()
                 }
-                let owned = i == n || g.profile.owned.contains(id)
+                let owned = i < n && (id >= Skin.custom || g.profile.owned.contains(id))
                 self.text(i == n ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + (owned ? 14 : 22)), 13, .semibold, align: 0.5)
-                if !owned { self.coins(k.price, CGPoint(x: r.midX, y: r.minY + 6), 12, align: 0.5) }
+                if !owned { self.coins(i == n ? Skin.makePrice : k.price, CGPoint(x: r.midX, y: r.minY + 6), 12, align: 0.5) }
             }
         case .flags:
-            grid(a, count: Flag.all.count, cols: 3, h: 130, title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
-                let f = Flag.all[i]
-                for (n, c) in [f.a, f.b].enumerated() { self.flagArt(CGPoint(x: r.midX - 66 + CGFloat(n) * 76, y: r.minY + 40), display(c), f.style) }
-                self.text(f.name, CGPoint(x: r.midX, y: r.minY + 13), 15, .semibold, align: 0.5)
+            grid(a, count: Flag.all.count, cols: 6, h: min((a.height - 44) / 4 - 12, 124), title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
+                let f = Flag.all[i], k = min((r.width - 20) / 133, (r.height - 40) / 74)
+                for (n, c) in [f.a, f.b].enumerated() { self.flagArt(CGPoint(x: r.midX + (CGFloat(n) * 76 - 66) * k, y: r.maxY - 8 - 74 * k), c, f.style, k) }
+                self.text(f.name, CGPoint(x: r.midX, y: r.minY + 9), 14, .semibold, align: 0.5)
             }
         case .stats: statsPage(a, g.profile)
         case .settings: settingsPage(a, g)
@@ -175,7 +175,7 @@ extension HUD {
         let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
     }
     /// Colour builds up in whatever is pointed at, and drains from the rest. Hits from the last frame decide what that is.
-    private func warm() {
+    func warm() {
         let now = CACurrentMediaTime(), dt = min(now - lastMenu, 0.05); lastMenu = now
         if let m = mouse { focus = hits.first { $0.rect.contains(m) }?.id }
         for id in Set(heat.keys).union(focus.map { [$0] } ?? []) {
@@ -189,7 +189,7 @@ extension HUD {
     func leaveScreen() { hits = []; heat = [:]; focus = nil }
 
     // MARK: colour bleed
-    private func option(_ r: CGRect, _ id: String, _ hit: MenuHit, _ color: NSColor, selected: Bool, radius: CGFloat = 10) {
+    func option(_ r: CGRect, _ id: String, _ hit: MenuHit, _ color: NSColor, selected: Bool, radius: CGFloat = 10) {
         let shape = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
         NSColor(srgbRed: 0.05, green: 0.08, blue: 0.14, alpha: 0.72).setFill(); shape.fill()
         if selected { color.withAlphaComponent(0.42).setFill(); shape.fill() }
@@ -262,8 +262,8 @@ extension HUD {
             display((m.horizon * 0.5 + m.sunCol * 0.16) * e * tone).setFill(); b.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
-        text(h.run, CGPoint(x: r.minX + 12, y: r.minY + 24), h.run.count > 16 ? 13 : 15, .bold)
-        text(h.home, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 0.78, alpha: 1))
+        text(h.name, CGPoint(x: r.minX + 12, y: r.minY + 24), h.name.count > 16 ? 13 : 15, .bold)
+        text(h.country, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 0.78, alpha: 1))
         text(best.map(HUD.clock) ?? "\(h.length.formatted()) m", CGPoint(x: r.maxX - 12, y: r.minY + 26), 12, .semibold, best == nil ? NSColor(white: 1, alpha: 0.85) : HUD.green, align: 1)
     }
     func sign(_ g: Grade, _ c: CGPoint) {
@@ -279,8 +279,8 @@ extension HUD {
         b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
     }
     /// Paint a pair of your own. Every click shows at once on the skis.
-    private func makerPage(_ a: CGRect, _ p: Profile) {
-        let k = p.design(Skin.custom), tall = min(a.height - 20, 540), wide = tall * 0.205, x = a.minX + wide * 2 + 74, color = Page.skis.color
+    private func makerPage(_ a: CGRect, _ g: GameState) {
+        let p = g.profile, k = p.design(Skin.draft), tall = min(a.height - 20, 540), wide = tall * 0.205, x = a.minX + wide * 2 + 74, color = Page.skis.color
         for side in [0, 1] { skiPicture(k, side).draw(in: CGRect(x: a.minX + CGFloat(side) * (wide + 14), y: a.maxY - tall, width: wide, height: tall)) }
         text("Make your own", CGPoint(x: x, y: a.maxY - 30), 26, .bold)
         let q: CGFloat = min((a.maxX - x - 7 * 8) / 8, 50); var y = a.maxY - 48
@@ -301,22 +301,28 @@ extension HUD {
         }
         y -= 2 * 48 + 12
         let r = CGRect(x: x, y: y - 46, width: w * 2 + 8, height: 46)
-        option(r, "made", .make(false), color, selected: false); text("Done", CGPoint(x: r.midX, y: r.midY - 12), 19, .bold, align: 0.5)
-        text("The wildest patterns", CGPoint(x: r.maxX + 16, y: r.midY + 1), 12, .medium, dim)
-        text("are only in the shop", CGPoint(x: r.maxX + 16, y: r.midY - 16), 12, .medium, dim)
+        let had = p.made.contains(p.mine)
+        option(r, "made", .save, color, selected: false)
+        if had { text("Wear it", CGPoint(x: r.midX, y: r.midY - 12), 19, .bold, align: 0.5) } else { text("Save", CGPoint(x: r.minX + 22, y: r.midY - 12), 19, .bold); coins(Skin.makePrice, CGPoint(x: r.maxX - 22, y: r.midY - 10), 17, align: 1) }
+        let b = CGRect(x: r.maxX + 8, y: r.minY, width: w, height: 46)
+        option(b, "unmade", .make(false), color, selected: false); text("Back", CGPoint(x: b.midX, y: b.midY - 12), 19, .bold, align: 0.5)
+        let short = Skin.makePrice - p.coins
+        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it" : "Saving adds it to your skis for good", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
     }
-    private func flagArt(_ p: CGPoint, _ c: NSColor, _ style: Float) {
-        NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74).fill()
-        let r = CGRect(x: p.x + 3, y: p.y + 36, width: 54, height: 36), b = NSBezierPath()
-        if style >= 10 { b.move(to: CGPoint(x: r.minX, y: r.maxY)); b.line(to: CGPoint(x: r.maxX, y: r.midY)); b.line(to: r.origin); b.close() } else { b.appendRect(r) }
-        NSGraphicsContext.saveGraphicsState(); b.addClip()
-        switch Int(style) % 10 {
-        case 0: c.setFill(); r.fill()
-        case 1: NSColor.white.setFill(); r.fill(); c.setFill(); for i in 0..<6 { for j in 0..<4 where (i + j) % 2 == 0 { CGRect(x: r.minX + CGFloat(i) * 9, y: r.minY + CGFloat(j) * 9, width: 9, height: 9).fill() } }
-        case 2: NSColor.white.setFill(); r.fill(); c.setFill(); for j in 0..<3 { CGRect(x: r.minX, y: r.minY + CGFloat(j) * 12 + 6, width: r.width, height: 6).fill() }
-        default: NSColor.white.setFill(); r.fill(); c.setFill(); let d = NSBezierPath(); d.move(to: CGPoint(x: r.minX, y: r.maxY)); d.line(to: CGPoint(x: r.maxX, y: r.maxY)); d.line(to: r.origin); d.close(); d.fill()
+    private func flagArt(_ p: CGPoint, _ c: F3, _ style: Float, _ k: CGFloat) {
+        NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74 * k).fill()
+        let key = "\(style)\(c)"
+        if flagPictures[key] == nil {
+            let w = 162, h = 108; var px = [UInt8](repeating: 0, count: w * h * 4)
+            for y in 0..<h { for x in 0..<w {
+                let q = SIMD2((Float(x) + 0.5) / Float(w), 1 - (Float(y) + 0.5) / Float(h)); guard Flag.shape(Int(style), q) else { continue }
+                let v = Flag.paint(Int(style), q, c), o = (y * w + x) * 4
+                for n in 0..<3 { px[o + n] = UInt8(pow(min(max(v[n], 0), 1), 1 / 2.2) * 255) }; px[o + 3] = 255
+            } }
+            let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: CGDataProvider(data: Data(px) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+            flagPictures[key] = NSImage(cgImage: cg, size: NSSize(width: w, height: h))
         }
-        NSGraphicsContext.restoreGraphicsState()
+        flagPictures[key]!.draw(in: CGRect(x: p.x + 3, y: p.y + 74 * k - 36 * k, width: 54 * k, height: 36 * k))
     }
     private func schoolPage(_ a: CGRect, _ g: GameState, _ w: World) {
         let cols = 7, gap: CGFloat = 10, cw = min((a.width + gap) / CGFloat(cols) - gap, 140), k = (cw - 16) / 121, ch = 74 * k + 42

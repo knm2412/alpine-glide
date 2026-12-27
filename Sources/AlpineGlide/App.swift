@@ -12,7 +12,8 @@ final class TrackpadView: NSView {
     }
     required init?(coder: NSCoder) { fatalError() }
     override var acceptsFirstResponder: Bool { true }
-    override func draw(_ r: NSRect) { app.hud.draw(bounds.size, app.world, app.state, app.metrics) }
+    override func draw(_ r: NSRect) { app.hud.inset = window?.screen.map { $0.safeAreaInsets.top > 0 && window!.frame.maxY > $0.frame.maxY - 1 ? $0.safeAreaInsets.top + 14 : 0 } ?? 0
+        app.hud.draw(bounds.size, app.world, app.state, app.metrics) }
 
     private func send(_ e: NSEvent) {
         let on = e.touches(matching: .touching, in: self)
@@ -119,8 +120,12 @@ final class Autoplay {
     private func shop() {
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
-        app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); let k = s.profile.design(s.profile.skin), own = s.profile.skin == Skin.custom && k.left == Skin.paints[4] && k.pattern == 13
-        app.choose(.make(false)); let back = !s.editing && s.page == .skis; app.choose(.home)
+        app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); s.profile.made = []; s.profile.coins = 9999; app.choose(.save)
+        let poor = s.editing && s.short == 1 && s.profile.made.isEmpty; s.profile.coins = 20500; app.choose(.save)
+        let k = s.profile.design(s.profile.skin); app.choose(.make(true)); app.choose(.mine(0, 5)); app.choose(.save); let two = s.profile.skin == Skin.custom + 1 && s.profile.coins == 500
+        app.choose(.make(true)); app.choose(.save); app.choose(.skin(Skin.custom))
+        let own = poor && two && s.profile.coins == 500 && s.profile.made.count == 2 && s.profile.skin == Skin.custom && k.left == Skin.paints[4] && k.pattern == 13
+        app.choose(.make(true)); app.choose(.make(false)); let back = !s.editing && s.page == .skis; app.choose(.home)
         say(bought && refused && own && back && s.title && s.page == nil, "Shop: buying, too few coins, own skis, close button"); s.profile = was; app.choose(.enter)
     }
     private func ride(_ now: Double) {
@@ -130,17 +135,28 @@ final class Autoplay {
             rode = true; clock = 0; app.touched([Finger(id: 650, pos: .init(40 + min(t * 6, 40), 37))], at: now); turned = max(turned, Double(w.gaze.x)); return
         }
         if turned >= 0 && rode { say(turned > 1, String(format: "Lift: one finger turns the view by %.1f radians", turned)); turned = -1 }
-        let x = clock > 0.5 ? trailSteer(m) : 0
+        // Pauses once partway down: nothing may move until it carries on.
+        if app.state.paused {
+            if now - pausedAt > 1 { say(m.z == pausedZ.0 && w.trailTime == pausedZ.1 && !app.state.running, "Pause: everything held still for a second"); app.choose(.resume); slowest = 999; clock = 0.1; pauseDone = app.state.running && !app.state.paused }; return
+        }
+        if phase == 1 && !pauseDone && w.along > 60 && !m.airborne { pausedAt = now; pausedZ = (m.z, w.trailTime); app.pause(); return }
+        // Slides one rail with focus on. It must go off, at full speed, as soon as the rail ends.
+        var x = clock > 0.5 ? trailSteer(m) : 0
+        if m.rail != nil && focusStep == 0 { w.toggleFocus(); focusStep = w.focusing ? 1 : 0 }
+        if focusStep == 1 && m.rail == nil { focusStep = 2; railEnd = now }
+        if focusStep == 2 && now - railEnd > 0.35 { say(!w.focusing && w.focusGlow < 0.05 && app.pace > 0.9, String(format: "Rail: focus over %.2f s after it ends", now - railEnd)); focusStep = 3 }
+        if focusStep == 0 && !m.airborne, let g = Snow.rails(near: m.z).map({ ($0, $0.local(m.x, m.z)) }).first(where: { $0.1.t > -60 && $0.1.t < -1 }) { x = min(max((atan2(-g.1.side, 9) + g.0.bearing - m.heading) * 110, -26), 26) }
         app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
         if phase == 1 && w.finished && m.speed < 1 {
             let q = Mountain.all[first]
-            say(slowest > 50 && app.state.profile.times[q.name] != nil, String(format: "Trail: %@ (%@), %d m finished in %.1f s", q.name, q.run, q.length, w.trailTime))
+            say(slowest > 50 && app.state.profile.times[q.name] != nil, String(format: "Trail: %@ (%@), %d m finished in %.1f s", q.name, q.name, q.length, w.trailTime))
             app.keepGoing(); reset(); phase = 2; rode = false
         } else if phase == 1 && clock > 420 { say(false, String(format: "Trail: not finished, %.0f m down at %.0f m/s", w.along, m.speed)); finish() }
         if phase == 2 && clock > 12 {
             say(rode && w.trail == World.after(first) && !w.finished && w.along > 60 && slowest > 50, String(format: "Took the lift up %@: %.0f m down after 12 s", Mountain.all[w.trail ?? 0].name, w.along)); finish()
         }
     }
+    private var pausedAt = 0.0, pausedZ = (0.0, 0.0), pauseDone = false, focusStep = 0, railEnd = 0.0
     private var rode = false, before = 0, flattest = 0.0
     /// Skis over the flag beside a ski jump. It must go flat, then stand up again.
     private func flags(_ now: Double) {
@@ -276,7 +292,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func start(_ m: GameState.Mode) {
         guard NSApp.isActive || isAutoplaying else { return }
-        state.mode = m; state.running = true; state.title = false; world.menuPage = nil; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
+        state.mode = m; state.running = true; state.paused = false; state.title = false; world.menuPage = nil; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
         world.tricks.resetScore(); world.tricks.enabled = true; world.firstPerson = state.profile.view == 1
         if case .test = m { state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false }
         if case .free = m {} else { world.setTerrain(.school); world.skyCycle = false }
@@ -298,17 +314,26 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         world.tricks.bank(); tally(); guard let i = world.trail.map(World.after) else { return }
         state.profile.trail = i; saveProfile(); ski(.trail(i))
     }
-    private func pause() {
+    /// Esc while skiing: everything holds still until you carry on. Lessons and the trackpad test go straight to the menu.
+    func pause() {
         guard state.running else { return }
+        guard case .free = state.mode, !world.finished else { leave(); return }
+        state.running = false; state.paused = true; hud.leaveScreen(); hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveProfile()
+    }
+    private func resume() { guard state.paused else { return }; state.paused = false; state.running = true; hud.leaveScreen(); world.tracker.releaseAll(); setLock(true) }
+    /// Back to the menu, for good.
+    private func leave() {
+        state.paused = false; hud.leaveScreen()
         if world.motion.crash == 0 { world.tricks.bank(); tally() }       // leaving on your feet keeps what you earned
         if world.ride != nil { restart() }
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
+    private(set) var pace = 1.0         // how fast time is meant to run
     private var quality = -1
     private func applyProfile() {
         let p = state.profile, w = world
-        w.setSkin(p.design(p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
+        w.setSkin(p.design(state.editing ? Skin.draft : p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
         if p.quality != quality { quality = p.quality; renderer.renderScale = min(p.maxScale, 0.65) }      // it finds its own level from here
     }
     private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
@@ -324,6 +349,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private func goHome() { state.page = nil; state.editing = false; state.title = true; world.menuPage = false; hud.openTitle(); saveProfile() }
     func choose(_ h: MenuHit) {
         switch h {
+        case .resume: resume(); return
+        case .again: resume(); restart(); return
+        case .leave: leave(); return
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.hills): state.page = nil; ski(.hills); return
@@ -335,8 +363,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
-        case .make(let on): state.editing = on; state.short = 0; if on { state.profile.skin = Skin.custom }; hud.leaveScreen()
-        case .mine(let part, let v): state.profile.mine[part] = v; state.profile.skin = Skin.custom
+        case .make(let on): state.editing = on; state.short = 0; hud.leaveScreen()
+        case .save: state.short = state.profile.saveDesign(); if state.short == 0 { state.editing = false; hud.leaveScreen() }
+        case .mine(let part, let v): state.profile.mine[part] = v; state.short = 0
         case .flag(let i): state.profile.flag = i
         case .setting(let i, let k): state.profile[keyPath: Profile.settings[i].key] = k
         }
@@ -356,7 +385,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func key(_ e: NSEvent) {
         if isAutoplaying { return }
-        if e.keyCode == 53 { if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
+        if e.keyCode == 53 { if state.paused { resume() } else if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
         if k == "t" { world.nextSky(); return }
         guard state.running else {
@@ -365,9 +394,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             case 124: hud.moveFocus(1, 0)
             case 125: hud.moveFocus(0, -1)
             case 126: hud.moveFocus(0, 1)
-            case 48 where state.title: hud.moveFocus(0, -1)
+            case 48 where state.title || state.paused: hud.moveFocus(0, -1)
             case 48: hud.mouse = nil; let p = Page.open[((state.page.flatMap { Page.open.firstIndex(of: $0) } ?? -1) + 1) % Page.open.count]; state.page = p; world.menuPage = true; hud.focus = "page\(p.rawValue)"
-            default: if go { if let f = hud.focus, let h = hud.hits.first(where: { $0.id == f }) { choose(h.hit) } else { choose(state.title ? .enter : .page(.ski)) } }
+            default: if go { if let f = hud.focus, let h = hud.hits.first(where: { $0.id == f }) { choose(h.hit) } else { choose(state.paused ? .resume : state.title ? .enter : .page(.ski)) } }
             }
             return
         }
@@ -405,11 +434,12 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         // Rate while fingers are moving; the trackpad goes quiet when they are still.
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         autoplay?.step(now: now, dt: dt)
+        if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : state.school != nil ? 0.5 : state.profile.airTime
+        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
-        let pace = world.focusing ? min(slow, 0.4) : slow
-        timeScale += (pace - timeScale) * (1 - exp(-dt * 10))
+        let wanted = world.focusing ? min(slow, 0.4) : slow
+        pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))
         let gdt = dt * timeScale
         let c: SkiControl, demoing = state.school?.phase == .demo
         if state.running, let s = state.school {

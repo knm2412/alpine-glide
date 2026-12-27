@@ -22,7 +22,7 @@ public struct Rail {
             }
         }
     }
-    public static let wedge = 5.0, mouth = 1.3       // the snow ramp at the front: how long, and half as wide
+    public static let wedge = 5.0, mouth = 1.8       // the snow ramp at the front: how long, and half as wide
     /// Small rails are narrow and tippy, and worth more. Big ones are wide and steady.
     public var small: Bool
     public var name: String { (small ? "Small " : "Big ") + kind.name }
@@ -44,20 +44,20 @@ public struct Rail {
 
 extension Snow {
     public static var park = true
-    /// Two rails after each jump that has no mounds behind it.
+    /// One rail after each jump that has no mounds behind it, with room to land first, line it up, and get ready for the next jump.
     public static func rails(near z: Double) -> [Rail] {
         guard park, ramp > 0.5 else { return [] }
         let here = floor((start - z - rampFirst) / rampEvery); var out: [Rail] = []
         for k in stride(from: max(here - 1, 0), through: here + 2, by: 1) where rampAt(lip(k) + 1).k == k && (mogul < 0.05 || k.truncatingRemainder(dividingBy: 2) == 1) {
-            for j in 0..<2 {
-                let n = (mogul < 0.05 ? Int(k) : Int(k) / 2) * 2 + j, kind = Rail.Kind(rawValue: n % 5)!
-                let rz = start - rampFirst - k * rampEvery - (j == 0 ? 54 : 91), b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length)
+            do {
+                let n = mogul < 0.05 ? Int(k) : Int(k) / 2, kind = Rail.Kind(rawValue: n % 5)!
+                let rz = start - rampFirst - k * rampEvery - 100, b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length)
                 let rx = pathCenter(rz) + min(4, max(shape.width - 5.5, 0)) * sin(1.9 * Double(n) + 2), ex = rx + kind.length * sin(b), ez = rz - kind.length * cos(b)
                 let from = smooth(rx, rz) + slope * rz, to = smooth(ex, ez) + slope * ez
                 // Stand on legs tall enough for any hump of snow underneath.
                 let hump = (1..<8).map { i -> Double in let q = Double(i) / 8, z = rz + (ez - rz) * q; return smooth(rx + (ex - rx) * q, z) + slope * z - (from + (to - from) * q) }.max()!, lift = max(hump - 0.12, 0)
                 let fx = rx - Rail.wedge * sin(b), fz = rz + Rail.wedge * cos(b)       // the ramp starts on the real snow, however tall the legs are
-                out.append(Rail(small: n % 2 == 1, id: Int(k) * 2 + j, kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift, foot: smooth(fx, fz) + slope * fz))
+                out.append(Rail(small: n % 2 == 1, id: Int(k), kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift, foot: smooth(fx, fz) + slope * fz))
             }
         }
         return out
@@ -70,7 +70,7 @@ public final class Poles {
     public private(set) var reach = [0.0, 0.0]      // -1 pushed right back ... +1 reaching forward
     public private(set) var planted = [false, false]
     public private(set) var pushing = 0.0           // seconds since the last push, counted down from 0.6
-    public static let slow = 3.2, fastest = 11.0
+    public static let slow = 3.2, fastest = 17.0
     private var last: [SIMD2<Double>]?, session = -1
 
     public init() {}
@@ -79,6 +79,8 @@ public final class Poles {
     func step(_ c: SkiControl, speed: Double, pull: Double, dt: Double) -> Double {
         guard out else { return speed }
         if c.session != session { session = c.session; last = nil }
+        // A push helps less the faster you go, and stops helping near 180 km/h on the dial. Only a steep hill lets you push on to 200.
+        let top = Self.fastest + 2.4 * clamp((Snow.slope - 0.40) / 0.06, 0, 1)
         var v = speed; pushing = max(pushing - dt, 0)
         for s in 0..<2 {
             planted[s] = c.down[s]
@@ -86,7 +88,7 @@ public final class Poles {
             reach[s] += (y - reach[s]) * (1 - exp(-(c.down[s] ? 30 : 9) * dt))
             if c.down[s], let l = last {
                 let back = l[s].y - c.offset[s].y
-                if back / dt > 70 { pushing = 0.6; if v < Self.fastest { v += back * 0.075 } }
+                if back / dt > 70 { pushing = 0.6; if v < top { v += back * 0.024 * (1 - pow(v / top, 5)) } }
             }
         }
         last = c.down[0] && c.down[1] ? c.offset : nil

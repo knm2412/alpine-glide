@@ -65,7 +65,7 @@ static Spot spot(float z, Hill H) {             // must match Snow.place and pat
     o.c = o.k * (a.x * sin(o.s / a.y + b.z) + a.z * sin(o.s / a.w + 2 * b.z)); o.w = mix(13.0, b.x, o.k); return o;
 }
 static float2 rampAt(Spot q, Hill H) {          // which ski jump, and metres along it
-    float t = q.s - 80, k = floor(t / 130); return float2(80 + k * 130 + 125 < H.b[q.i].y ? k : -1, t - k * 130);
+    float t = q.s - 80, k = floor(t / 190); return float2(80 + k * 190 + 135 < H.b[q.i].y ? k : -1, t - k * 190);
 }
 static float mogulH(Spot q, Hill H) {
     if (H.h.z >= 0) return H.h.z;
@@ -174,6 +174,48 @@ static float trackAt(texture2d<float> t, float2 rel, constant U &u) {
 struct VO { float4 clip [[position]]; float3 p; float3 n; float3 local; float4 color; float mat [[flat]]; float param; };
 struct GB { float4 a [[color(0)]]; float4 b [[color(1)]]; };   // albedo+rough, normal+material
 
+// Trail flags. Must match Flag.shape and Flag.paint in Profile.swift. q runs from 0 to 1 across and up the flag.
+static bool flagShape(int st, float2 q) {
+    if ((st >= 10 && st < 20) || (st >= 100 && st < 200)) return abs(q.y - 0.5) <= 0.5 * (1 - q.x);      // pennant
+    return st < 200 || q.x < 0.72 + 0.56 * abs(q.y - 0.5);                                               // swallowtail
+}
+static float3 flagPaint(int st, float2 q, float3 c) {
+    int k = st < 20 ? st % 10 : st % 100; float3 w = float3(0.88), dark = float3(0.012), gold = float3(1.0, 0.62, 0.01), red = float3(0.80, 0.02, 0.03);
+    float2 p = float2((q.x - 0.5) * 1.44, q.y - 0.5); float r = length(p), t = atan2(p.x, p.y);
+    if (k == 1) return fmod(floor(q.x * 6) + floor(q.y * 4), 2.0) > 0.5 ? c : w;
+    if (k == 2) return fract(q.y * 3) > 0.5 ? c : w;
+    if (k == 3) return q.y > q.x ? c : w;
+    if (k == 20) return q.x < 0.3333 ? c : q.x < 0.6667 ? w : red;                                       // three upright bands
+    if (k == 21) return q.y > 0.6667 ? dark : q.y > 0.3333 ? red : gold;
+    if (k == 22 || k == 23) { bool on = abs(p.x + 0.17) < 0.09 || abs(p.y) < 0.09; return k == 22 ? (on ? gold : c) : (on ? c : w); }      // Nordic cross
+    if (k == 24) return (abs(p.x) < 0.09 && abs(p.y) < 0.30) || (abs(p.y) < 0.09 && abs(p.x) < 0.30) ? w : c;
+    if (k == 37) return abs(p.y) < 0.1667 ? w : c;
+    if (k == 25) return r < 0.29 ? c : w;
+    if (k == 26) { float s = abs(fract(t / 1.256637 + 0.5) - 0.5) * 1.256637; return r * (cos(s) + 1.376 * sin(s)) < 0.36 ? w : c; }      // star
+    if (k == 27) return fract((p.x + p.y) * 3.2) > 0.5 ? c : w;
+    if (k == 28) return q.x < 0.62 * (1 - 2 * abs(q.y - 0.5)) ? gold : q.y > 0.5 ? c : w;
+    if (k == 29) { float m = p.y > 0 ? 0.42 * p.y - 0.09 : 0.42 * p.y + 0.09, h = p.y > 0 ? 0.02 + 0.12 * (1 - p.y * 0.8) : 0.15 * (1 + p.y / 0.42); return abs(p.y) < 0.42 && abs(p.x - m) < h ? gold : c; }      // lightning
+    if (k == 30) { float h = q.y * 5.0; float3 v = float3(cos(h), cos(h - 2.094), cos(h + 2.094)) * 0.5 + 0.5; return v * v; }
+    if (k == 31) return mix(gold, c, smoothstep(0.15, 0.85, q.x + 0.10 * sin(q.y * 19)));
+    if (k == 32) {      // smiley
+        if (length(float2(abs(p.x) - 0.12, p.y - 0.10)) < 0.045 || (abs(length(p - float2(0, 0.02)) - 0.23) < 0.028 && p.y < -0.06)) return dark;
+        return r < 0.38 ? gold : c;
+    }
+    if (k == 33) return length(fract(float2(q.x * 4, q.y * 3)) - 0.5) < 0.30 ? w : c;
+    if (k == 34) {      // skull and crossbones
+        float2 s = p - float2(0, 0.07);
+        if (length(float2(abs(s.x) - 0.075, s.y + 0.01)) < 0.045 || (abs(s.x) < 0.018 && abs(s.y + 0.10) < 0.022)) return dark;
+        if (length(s) < 0.19 || (abs(s.x) < 0.10 && s.y < 0 && s.y > -0.23)) return w;
+        return abs(p.x) < 0.42 && abs(abs(p.x) * 0.45 - abs(p.y + 0.20)) < 0.032 ? w : c;
+    }
+    if (k == 35) {      // snowflake
+        float s = abs(fract(t / 1.047198 + 0.5) - 0.5) * 1.047198, x = r * sin(s), y = r * cos(s);
+        return y < 0.40 && (x < 0.022 || (abs(y - 0.20 - x * 0.7) < 0.026 && x < 0.10) || (abs(y - 0.30 - x * 0.7) < 0.024 && x < 0.07)) ? w : c;
+    }
+    if (k == 36) { float x = p.x / 0.30, y = (p.y + 0.02) / 0.30, v = x * x + y * y - 1; return v * v * v - x * x * y * y * y < 0 ? c : w; }
+    return c;
+}
+
 vertex VO meshV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Vert *v [[buffer(0)]],
                 const device Inst *in [[buffer(1)]], constant U &u [[buffer(2)]]) {
     VO o; Vert q = v[vid]; Inst k = in[iid];
@@ -269,10 +311,9 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     } else if (m == 7) { a = float3(0.055, 0.036, 0.024); rough = 0.95; }
     else if (m == 8) { a = float3(0.75); rough = 0.3; }
     else if (m == 9) {                                                              // trail flag
-        float2 q = float2((i.local.x - 0.03) / 0.78, (i.local.y - 1.0) / 0.54); int st = int(i.color.w + 0.5), pat = st % 10;
-        if (st >= 10 && abs(q.y - 0.5) > 0.5 * (1 - q.x)) discard_fragment();
-        float g = pat == 1 ? fmod(floor(q.x * 6) + floor(q.y * 4), 2.0) : pat == 2 ? step(0.5, fract(q.y * 3)) : pat == 3 ? step(q.x, q.y) : 1.0;
-        a = mix(float3(0.88), i.color.rgb, g); rough = 0.7;
+        float2 q = float2((i.local.x - 0.03) / 0.78, (i.local.y - 1.0) / 0.54); int st = int(i.color.w + 0.5);
+        if (!flagShape(st, q)) discard_fragment();
+        a = flagPaint(st, q, i.color.rgb); rough = 0.7;
     } else if (m == 10) { a = i.color.rgb; rough = 0.5; }                            // gate banner
     else if (m == 11) { a = float3(fmod(floor(i.local.x / 0.3 + 100) + floor(i.local.y / 0.3 + 100), 2.0) * 0.86 + 0.02); rough = 0.5; }
     else if (m == 12) { a = float3(0.90, 0.93, 0.97); rough = 0.85; id = 0; }          // packed snow
@@ -281,7 +322,7 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         if (q == 0) t = 0, panel = 1;
         float creases = vn(i.local.xy * 38 + i.local.z * 21) + 0.5 * vn(i.local.yz * 90);
         n = bumped(n, i.p, near * (0.0075 * pow(q, 0.45) + 0.0032 * creases * (1.3 - q)));
-        a = mix(i.color.rgb, i.color.rgb * 0.16 + 0.012, panel) * (0.62 + 0.38 * pow(q, 0.35)) * (0.94 + 0.12 * vn(i.local.xy * 900 + i.local.z * 700) * near); rough = 0.62;
+        a = mix(i.color.rgb, i.color.rgb * 0.34 + 0.008, panel) * (0.62 + 0.38 * pow(q, 0.35)) * (0.94 + 0.12 * vn(i.local.xy * 900 + i.local.z * 700) * near); rough = 0.62;
     } else if (m == 14) {                                                            // skin, warmer on the nose and cheeks
         a = mix(float3(0.66, 0.38, 0.27), float3(0.13, 0.055, 0.032), i.color.w); float warm = smoothstep(0.055, 0.015, abs(i.local.y - 0.055)) * smoothstep(0.06, 0.11, i.local.z);
         a = mix(a, a * float3(1.12, 0.74, 0.70), 0.65 * warm); a = mix(a, a * float3(0.72, 0.36, 0.36), saturate(i.param)); rough = 0.50;
@@ -291,6 +332,10 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     else if (m == 17) {                                                              // trousers
         float near = smoothstep(9.0, 3.0, length(u.cam.xyz - i.p)), folds = vn(float2(i.param * 34, i.local.x * 30)) + 0.5 * vn(i.local.yz * 70);
         n = bumped(n, i.p, near * 0.0055 * folds); a = mix(float3(0.035, 0.040, 0.052), i.color.rgb, 0.05) * (0.75 + 0.35 * folds); rough = 0.75;
+    } else if (m == 19) {                                                            // knitted neck warmer, gathered in soft folds
+        float near = smoothstep(9.0, 3.0, length(u.cam.xyz - i.p)), a0 = atan2(i.local.x, i.local.z), fold = sin(i.param * 210 + 2.2 * sin(a0 * 2.5) + 3 * vn(i.local.xy * 22)), knit = sin(i.local.y * 2600) * sin(a0 * 190);
+        n = bumped(n, i.p, near * (0.0016 * fold + 0.0002 * knit)); float band = smoothstep(0.004, 0.003, abs(abs(i.local.y - 0.022) - 0.010));
+        a = mix(i.color.rgb * 0.22 + 0.015, float3(0.75), band * 0.8) * (0.86 + 0.14 * fold); rough = 0.85;
     } else if (m == 18) {                                                            // helmet: glossy, with a darker stripe over the top
         a = mix(i.color.rgb, i.color.rgb * 0.12 + 0.01, smoothstep(0.0135, 0.0125, abs(i.local.x)) * step(0.16, i.local.y)); rough = 0.20;
     }

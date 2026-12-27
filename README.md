@@ -15,7 +15,7 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 | One forward, one back | Stagger your stance |
 | Lift one | That ski comes off the snow |
 | Throw both forward and off | Jump. Faster throws go higher |
-| Double-tap with two fingers, or press R | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow |
+| Double-tap with two fingers, or press R | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow. Pushes help less as you speed up and stop near 180 km/h, and only the steepest trails reach 200 |
 
 Wherever your two fingers land becomes "straight ahead". Gravity supplies the speed.
 
@@ -32,11 +32,11 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 - **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
 - **Poses:** hold the shape, then bring your fingers back before you land.
 
-**Ski jumps:** Free Ski and Trails have a snow ramp every 130 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
+**Ski jumps:** Free Ski and Trails have a snow ramp every 190 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
-**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. Ski up the snow ramp and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
+**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. There is one after most jumps, with room to land and line it up. Ski onto its snow ramp from the front or at an angle and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
 
-**Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have.
+**Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have. It switches off by itself when you leave a rail.
 
 **Moguls:** Free Ski and every mountain above Green Circle have stretches of snow mounds between the jumps. Hills has them all the way down.
 
@@ -67,18 +67,18 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top, or a gondola on trails of 2,400 m and longer. The lift is one loop: chairs go round the wheel at each end and keep running after you get off. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 ## Start screen
 
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
 
 - **Free Ski:** an endless run
-- **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, each named after a run there. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
+- **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
-- **Skis:** 34 designs to buy with coins, and a maker for painting your own pair, free. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
-- **Flags:** choose your look
+- **Skis:** 34 designs to buy with coins, and a maker for painting your own. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
+- **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
 - **Quit:** saves and closes the game
@@ -98,7 +98,7 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | T | Change the sky now |
 | H | Hide or show the panels |
 | P | Ski the trail again from the top |
-| Esc | Start screen, and release the pointer |
+| Esc | Pause while skiing, with choices to keep skiing, start again or go to the menu. Goes back a screen everywhere else |
 | Command-Q | Quit |
 
 While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.
