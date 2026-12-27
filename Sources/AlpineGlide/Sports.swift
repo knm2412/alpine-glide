@@ -34,7 +34,7 @@ struct WingSite {
         w("Queenstown", "New Zealand", 4, 0.50, 18, 2200, 0.10, 1.1, 44), w("Riksgränsen", "Sweden", 8, 0.50, 20, 2300, 0.00, 0.8, 58),
         w("Girdwood", "Alaska, USA", 2, 0.52, 22, 2400, 0.45, 1.2, 63), w("Chamonix", "France", 1, 0.55, 25, 2600, 0.15, 1.5, 79),
     ]
-    static let targets = ["Valfréjus": 777, "Gudauri": 1045, "Las Leñas": 1320, "Verbier": 1174, "Queenstown": 1307, "Riksgränsen": 1133, "Girdwood": 1093, "Chamonix": 878]
+    static let targets = ["Valfréjus": 1403, "Gudauri": 1789, "Las Leñas": 2028, "Verbier": 1517, "Queenstown": 1375, "Riksgränsen": 1300, "Girdwood": 1084, "Chamonix": 871]
 }
 
 extension World {
@@ -53,12 +53,12 @@ extension World {
         } else if let s = wingSite { let w = WingRun(s.line); wing = w; motion.flier = w; viewPitch = -0.35; crowd = [] }
     }
 
-    func stepSport(_ c: SkiControl, _ dt: Float) {
+    func stepSport(_ c: SkiControl, _ dt: Float, _ fingerDt: Double? = nil) {
         guard let flier = motion.flier, dt > 0 else { return }
         sportFell = false; let from = SIMD2(motion.x, motion.z), before = motion.crash
         motion.step(c, dt: Double(dt))
         if let w = wing {
-            finishedNow = false; treeSafe = max(treeSafe - dt, 0)
+            stunts(w, c, Double(dt), fingerDt); finishedNow = false; treeSafe = max(treeSafe - dt, 0)
             if !finished {
                 if along > Self.startLine { trailTime += Double(dt) }
                 if along >= Snow.shape.length { finished = true; finishedNow = true }
@@ -76,16 +76,34 @@ extension World {
         _ = flier; pose(c, dt)
     }
 
+    /// Tricks under the parachute. A jump frees the fingers for them, and steering comes back once both fingers rest on the pad.
+    private func stunts(_ w: WingRun, _ c: SkiControl, _ dt: Double, _ fingerDt: Double?) {
+        if w.fallen { if tricks.busy || tricks.enabled { tricks.restart() }; tricks.enabled = false; stuntRest = 0; return }
+        let on = w.stunt != nil; tricks.enabled = on; tricks.step(c, motion, dt: dt, fingerDt: fingerDt)
+        if let k = tricks.mark { lastMark = (k, time) }
+        func pay() { if let r = tricks.result, r.tricks != [.jump] { if r.wipeout { w.hit(motion); treeSafe = 4 } else { w.award(r.points, r.title) } } }
+        if on { pay() }; guard on, !w.fallen else { return }
+        let calm = c.down[0] && c.down[1] && !tricks.busy; stuntRest = calm ? stuntRest + (fingerDt ?? dt) : 0
+        if !motion.airborne || calm && tricks.caught || stuntRest > 0.45 || !tricks.busy && w.stunt! > 2.2 { tricks.finishAir(motion); pay(); w.endStunt(); stuntRest = 0; tracker.recenter() }
+    }
+
     private func pose(_ c: SkiControl, _ dt: Float) {
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading), clear = Float(motion.clearance), air = motion.airborne
         let F = F3(sin(yaw), 0, -cos(yaw)), R = F3(cos(yaw), 0, sin(yaw)); focus = F3(x, height(x, z), z)
         let pitch = Float(jumper?.pitch ?? wing?.pitch ?? 0), bank = Float(jumper != nil ? (jumper!.lean.x * 0.5) : (wing?.bank ?? 0)), open = Float(jumper?.open ?? 0)
         let crash = Float(motion.crash / 1.4), wreck = crash * crash, tumble = jumper?.lost == true && air ? Float(motion.airTime) * 5 : 0
-        let P = focus + F3(0, clear + 0.02, 0), long: Float = jumper != nil ? 1.38 : 1
+        let P = focus + F3(0, clear + 0.02, 0), long: Float = jumper != nil ? (board ? 1.12 : 1.38) : 1
         let split = Float(jumper != nil && (jumper!.telemark || jumper!.phase == .landed) ? clamp(c.offset[0].y - c.offset[1].y, -30, 30) * 0.012 : 0)
-        for s in 0..<2 {
-            let side: Float = s == 0 ? -1 : 1, off = c.offset[s]
-            let wide = jumper != nil ? 0.17 + open * 0.10 : 0.17 + (air ? 0 : Float(clamp(off.x, -30, 30)) * side * 0.003), y = yaw + side * (open * 0.24 + wreck * 1.4) + (wing != nil ? bank * 0.15 : 0)
+        let Y0 = F3(0, 1, 0), hub = P + Y0 * 2.6, turning = wing != nil && !wing!.fallen
+        let whole = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: R) * simd_quatf(angle: Float(tricks.cork) * 2 * .pi, axis: normalize(F + F3(0, -1.1, 0))) * simd_quatf(angle: board ? Float(tricks.roll) * 2 * .pi : 0, axis: F)
+        let rig: simd_quatf? = turning ? whole : nil; stuntTurn = rig ?? simd_quatf(angle: 0, axis: Y0)
+        func grabY(_ side: Float) -> Float { board ? Float(tricks.spread) * 0.55 + Float(tricks.daffy) * 1.35 : side * (Float(tricks.spread) * 0.50 - Float(tricks.cross) * 0.62) }
+        func grabP(_ side: Float) -> Float { board ? Float(tricks.cross) * 0.14 - Float(tricks.spread) * 0.42 : -side * Float(tricks.daffy) * 0.75 }
+        func grabE(_ side: Float) -> Float { board ? Float(tricks.spread) * 0.75 - Float(tricks.cross) * 0.60 : 0 }
+        func y0(_ v: Float) -> Float { v }
+        for s in 0..<(board ? 1 : 2) {
+            let side: Float = board ? 0 : s == 0 ? -1 : 1, off = c.offset[s]
+            let wide = jumper != nil ? 0.17 + open * 0.10 : 0.17 + (air ? 0 : Float(clamp(off.x, -30, 30)) * side * 0.003), y = yaw + (board ? open * 0.22 + wreck * 1.4 : side * (open * 0.24 + wreck * 1.4)) + (wing != nil ? bank * 0.15 : 0)
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y)); var p = P + R * (side * (wide + wreck * 0.5)) + F * (split * -side)
             var f: F3, up: F3
             if air { f = normalize(f0 * cos(pitch + tumble) + F3(0, sin(pitch + tumble), 0)); up = normalize(cross(r0, f)) }
@@ -94,8 +112,16 @@ extension World {
                 f = normalize(F3(f0.x, (ha - hb) / 1.3, f0.z)); up = normalize(cross(r0, f))
             }
             let e = air ? bank * 0.8 - side * open * 0.45 : bank * 0.6, r = normalize(cross(f, up)), rr = r * cos(e) - up * sin(e), uu = up * cos(e) + r * sin(e)
+            if let q = rig {      // tricks: the skis turn about themselves, then everything turns together
+                let own = simd_quatf(angle: -Float(tricks.shove) * 2 * .pi, axis: uu) * simd_quatf(angle: board ? 0 : Float(tricks.roll) * 2 * .pi, axis: f)
+                let y = simd_quatf(angle: -Float(tricks.spin) * 2 * .pi - grabY(side), axis: up) * simd_quatf(angle: grabP(side), axis: r) * simd_quatf(angle: grabE(side), axis: f)
+                p += Y0 * (Float(tricks.spread) * 0.34 + Float(tricks.cross) * 0.26) * (board ? 1 : 0.3) + Y0 * (abs(sin(Float(tricks.shove) * .pi)) * (s == 1 ? 0.26 : 0))
+                p = P + simd_quatf(angle: -Float(tricks.spin) * 2 * .pi, axis: Y0).act(p - P); p = hub + q.act(p - hub)
+                let t = q * y * own; skiMat[s] = basis(t.act(rr), t.act(uu), t.act(-f), p); skiGPU[s] = F4(p.x, p.z, y0(yaw), e); skiDown[s] = clear < 0.03 ? 1 : 0; continue
+            }
             skiMat[s] = basis(rr, uu, -f * long, p); skiGPU[s] = F4(p.x, p.z, y, e); skiDown[s] = clear < 0.03 && (jumper?.phase == .landed || jumper?.phase == .done || wing != nil) ? 1 : 0
         }
+        oneBoard()
         if let p = motion.tookOff, jumper != nil { burst(60 + Int(80 * p), 1.4, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 70), 1.4 + Float(v) * 0.5, F, R); dipV -= Float(v) * 0.42 }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
@@ -111,7 +137,7 @@ extension World {
             let down = w.fallen ? Float(1 - motion.crash / 1.4) * 1.1 : 0, tip = -0.05 + Float(w.pitch) * 0.55 + 0.10 * Float(w.brake) - down      // it surges ahead in a dive and hangs back under brake
             let q = simd_quatf(angle: -wingRoll, axis: -F) * simd_quatf(angle: tip, axis: R), sway = 0.02 * sin(time * 2.1)
             let u = simd_quatf(angle: sway, axis: F).act(q.act(F3(0, 1, 0))), f = q.act(F), r = normalize(cross(f, u)), hue = [F3(0.86, 0.10, 0.04), F3(0.02, 0.32, 0.78), F3(0.90, 0.42, 0.01), F3(0.42, 0.05, 0.55)][Int(s.terrain.peak.y) % 4]
-            sportParts[0] = [Inst(m: basis(r, u, -f, P), color: F4(hue, 1))]
+            sportParts[0] = [Inst(m: basis(stuntTurn.act(r), stuntTurn.act(u), stuntTurn.act(-f), P + F3(0, 2.6, 0) - stuntTurn.act(F3(0, 2.6, 0))), color: F4(hue, 1))]
             for (i, g) in s.line.rings.enumerated() {
                 let Z = Snow.start - g.s; guard Z < motion.z + 12, Z > motion.z - 460 else { continue }
                 let X = Snow.pathCenter(Z) + g.x, px = Float(X - origin.x), pz = Float(Z - origin.y), b = Float(Snow.bearing(Z)), k = Float(RingLine.radius)
@@ -177,11 +203,22 @@ final class SportBot {
             let m = w.motion, n = g.marks.firstIndex(of: .ahead).map { s.line.rings[$0] }, Z = n.map { Snow.start - $0.s } ?? m.z - 40, X = Snow.pathCenter(Z) + (n?.x ?? 0), d = max(m.z - Z, 6)
             let H = Snow.bumps(X, Z) + Snow.slope * Z + (n?.up ?? 3) - 1.2, y = Snow.bumps(m.x, m.z) + Snow.slope * m.z + m.clearance
             let turn = atan2(X - m.x, d) - m.heading, tilt = atan2(H - y, d) - g.path
-            seen.append(SIMD2(clamp(turn * 150, -26, 26), clamp(-tilt * 55, -15, 15))); o = seen.removeFirst()
+            seen.append(SIMD2(clamp(turn * 110, -22, 22), clamp(-tilt * 34, -6, 11))); o = seen.removeFirst()
         }
         return [Finger(id: id, pos: SIMD2(46, 37) + o + SIMD2(0, split)), Finger(id: id + 1, pos: SIMD2(76, 37) + o - SIMD2(0, split))]
     }
     private var last: SIMD2<Double>?
+
+    /// Throw, one swipe, let go and catch, starting `at` seconds in. Nil when the pilot should steer.
+    func stunt(_ w: World, at: Double, swipe: SIMD2<Double>) -> [Finger]? {
+        let q = t - at; guard q > 0, swiped < 99 else { return nil }; t += 1 / 60
+        func put(_ p: SIMD2<Double>, _ id: Int) -> [Finger] { [Finger(id: id, pos: SIMD2(46, 37) + p), Finger(id: id + 1, pos: SIMD2(76, 37) + p)] }
+        if q < 0.4 { return put(SIMD2(0, -22), 500) }; if q < 0.5 { return put(SIMD2(0, -22 + (q - 0.4) * 550), 500) }
+        if q < 0.7 { return [] }; if q < 0.8 { return put(swipe * ((q - 0.7) * 10 - 0.5), 510) }
+        if swiped == 0 { if let c = w.tricks.cue, c.closing > 0.97 { swiped = 1; done = q } ; return swiped == 1 ? put(.zero, 520) : [] }
+        if q > done + 0.8 { swiped = 99; id = 520 }; return put(.zero, 520)
+    }
+    private var swiped = 0, done = 0.0
 }
 
 extension MeshBuilder {

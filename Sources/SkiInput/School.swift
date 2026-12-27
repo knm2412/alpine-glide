@@ -32,8 +32,27 @@ public struct Lesson {
             l(.treFlip, .flick, (46, 37), (76, 37), (46, 57), (76, 17), "In the air, twist quickly and let go", "Let go right away. Holding the twist makes it a Daffy"),
         ]
     }()
+    /// The snowboard list has the same finger moves in the same order.
+    public static let boards: [Lesson] = {
+        let words: [Trick: (String, String)] = [
+            .eurocarve: ("Lift one finger", "The board lies right over on its edge. Hold it for a second"),
+            .powerslide: ("Twist slowly, left forward and right back, and hold", "The board goes sideways. Swap directions to face the other way"),
+            .method: ("In the air, spread your fingers apart", "The board is pulled up behind you. Bring your fingers back before you land"),
+            .indy: ("In the air, pinch your fingers together", "Start wide, pinch, then open again before you land"),
+            .shifty: ("In the air, one finger forward, one back", "The board turns sideways and back. Bring your fingers back before you land"),
+            .misty: ("In the air, flick both fingers forward and left", "A front flip and a spin at the same time"),
+            .barrel: ("In the air, flick both fingers forward and right", "The board rolls over sideways, edge over edge"),
+            .rodeo: ("In the air, flick both fingers back and to one side", "A backflip and a spin at the same time"),
+            .cork: ("In the air, twist quickly and let go", "A tilted spin. Holding the twist makes it a Shifty"),
+        ]
+        return all.map { l in
+            let t = l.trick.onBoard, w = words[t] ?? (l.how, l.tip)
+            return Lesson(trick: t, how: w.0, tip: w.1, move: l.move, from: l.from, to: l.to)
+        }
+    }()
+    public static func list(board: Bool) -> [Lesson] { board ? boards : all }
     private static let throwFrom2 = ((46.0, 14.0), (76.0, 14.0))
-    public static func of(_ t: Trick) -> Lesson { all.first { $0.trick == t }! }
+    public static func of(_ t: Trick) -> Lesson { (all + boards).first { $0.trick == t }! }
 }
 
 /// Runs a lesson: a demo with scripted fingers, then the player's turn.

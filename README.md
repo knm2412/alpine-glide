@@ -73,11 +73,37 @@ At the top you slide off the chair and down to the start. Other skiers get off a
 
 **Time to beat:** every trail has one, shown on its card, on the lift and next to the clock. Each came from a single run by a computer skier, not a person. `--targets` runs them all again and prints the times.
 
+## Snowboard
+Pick **Skis** or **Snowboard** at the top of the menu. A snowboard steers exactly like the skis and wears the same skins, so anything you own works on both. The left colour goes on the nose and the right colour on the tail.
+
+The finger moves are the same too, but some of them do snowboard tricks:
+
+| Move | Skis | Snowboard |
+|---|---|---|
+| Lift one finger | One-Ski Glide | Eurocarve |
+| Spread your fingers in the air | Spread Eagle | Method Grab |
+| Pinch in the air | Iron Cross | Indy Grab |
+| One forward, one back in the air | Daffy | Shifty |
+| Flick forward and left | Kickflip | Misty Flip |
+| Flick forward and right | Heelflip | Barrel Roll |
+| Flick back and to one side | Shove-It | Rodeo Flip |
+| Twist quickly and let go | Tre Flip | Cork |
+
 ## Ski Jumping
-Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica. Press Space or slide both fingers forward to go, and pull back to tuck. Throw both fingers off at the red line, put them back down, and keep the dot in the middle. For a telemark landing, put one finger ahead of the other. Five judges mark each jump, and the highest and lowest marks do not count. The distance to beat is the K point.
+Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica.
+
+1. Press Space to go. Pulling back on the ramp makes you faster.
+2. Throw both fingers forward when the bar turns green. Time slows down for it, and you still take off if you miss it.
+3. Put your fingers back down and follow the words above the dot to keep your balance.
+4. Push one finger forward just before you land for more style points.
 
 ## Speed Flying
-Skis and a small parachute, on eight steep courses with cliffs. Pull both fingers back to lift off and slow down, push forward to dive, and slide sideways to turn. Rings score more in a row, and so does skimming close to the snow. The scores to beat came from one flight each by a computer pilot. `--sports` runs every hill and course again.
+A small parachute, eight courses, and rings to fly through. Skimming close to the snow scores too.
+
+- **Climb or dive:** pull both fingers back or push them forward
+- **Turn:** slide both fingers sideways
+- **Jump:** throw both fingers forward and off, from the snow or in mid-air
+- **Tricks:** after a jump, swipe, let go, and catch it as usual. Steering comes back as soon as you catch it. Landing in the middle of a trick is a wipeout.
 
 ## Start screen
 

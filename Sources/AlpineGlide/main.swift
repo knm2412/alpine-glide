@@ -16,7 +16,7 @@ func snapshot(_ path: String) throws {
     w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot()
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
-    if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
+    if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
@@ -45,6 +45,7 @@ func snapshot(_ path: String) throws {
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
                 let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
             case "look": let v = Double(opt("--turn") ?? "0")! * min(t / 1.5, 1), u = Double(opt("--tilt") ?? "0")! * min(t / 1.5, 1); for n in 0..<2 { f[n].pos += .init(v, u) }; if args.contains("--one") { f.removeLast() }
+            case "brakeR": let k = min(t, 1); f[0].pos.x += 12 * k - 11 * min(max(t - 1, 0), 1); f[1].pos.x += 12 * k + 11 * min(max(t - 1, 0), 1)
             case "wedge": f[0].pos.x -= 11; f[1].pos.x += 11
             case "stagger": f[0].pos.y += 14; f[1].pos.y -= 14
             case "jump":   // throw 0.12 s long, --ago seconds before the picture is taken
@@ -55,7 +56,7 @@ func snapshot(_ path: String) throws {
             default: break
             }
         }
-        if w.sport != nil { f = bot.fingers(w) }
+        if w.sport != nil { f = opt("--stunt").flatMap { n in let q = n.split(separator: ",").map { Double($0)! }; return bot.stunt(w, at: 3, swipe: SIMD2(q[0], q[1])) } ?? bot.fingers(w); if let r = w.tricks.result { print("trick:", r.title, r.points, r.wipeout) }; if i == frames - 1, let g = w.wing { print("wing: tricks \(g.tricked), crash \(w.motion.crash), stunt \(g.stunt as Any), flip \(w.tricks.flip)") } }
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
         if let q = opt("--hop").flatMap({ Double($0) }), i == Int(q * 60) { w.restart() }      // gets off the lift early
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)

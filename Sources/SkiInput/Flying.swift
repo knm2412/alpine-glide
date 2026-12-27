@@ -71,6 +71,8 @@ public final class JumpRun: Flier {
     public var seed = 0.0
     public init(_ h: JumpHill) { hill = h }
 
+    /// How well the jumper springs off alone when nobody throws.
+    static let unaided = 0.35
     /// Seconds until the lip.
     public private(set) var toLip = 99.0
     public func go() { if phase == .gate { phase = .running } }
@@ -82,7 +84,7 @@ public final class JumpRun: Flier {
         vx += ax * dt; vy += ay * dt
     }
     /// How good a push is, thrown `t` seconds before the lip. Best just before it.
-    public static func timing(_ t: Double, power: Double) -> Double { let d = (t - 0.07) / (t > 0.07 ? 0.20 : 0.13); return exp(-d * d) * (0.65 + 0.35 * power) }
+    public static func timing(_ t: Double, power: Double) -> Double { let d = (t - 0.07) / (t > 0.07 ? 0.34 : 0.20); return exp(-d * d) * (0.65 + 0.35 * power) }
 
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
         m.tookOff = nil; m.landed = nil; m.thump = nil; time += dt; since += dt
@@ -96,15 +98,15 @@ public final class JumpRun: Flier {
             m.speed = JumpHill.roll(m.speed, slope, 0.0015 - 0.0010 * tuck, dt)
             let on = m.speed / (1 + slope * slope).squareRoot() * dt; m.z -= on; m.distance += m.speed * dt; pitch = -atan(slope)
             toLip = (hill.lip - s - on) / max(m.speed, 1); m.edge += (clamp(c.steer, -1, 1) * 0.15 - m.edge) * 6 * dt
-            if let p = c.jump, toLip < 0.8, early == nil { early = (Self.timing(toLip, power: p), toLip) }
+            if let p = c.jump, toLip < 1.3, early == nil { early = (max(Self.timing(toLip, power: p), 0.5), toLip) }      // any throw near the lip is a fair one
             if toLip <= 0 {
-                y = -hill.drop(hill.lip - 0.001); (vx, vy) = Self.leave(m.speed, early?.q ?? 0); takeoff = early.map { ($0.q, $0.t) }; kicked = early != nil
+                y = -hill.drop(hill.lip - 0.001); (vx, vy) = Self.leave(m.speed, early?.q ?? Self.unaided); takeoff = early.map { ($0.q, $0.t) }; kicked = early != nil
                 phase = .flying; since = 0; m.airborne = true; m.airTime = 0; m.peak = 0; m.tookOff = early?.q ?? 0; toLip = 0; m.edge = 0
                 tipping = SIMD2(sin(seed * 5.1) > 0 ? 0.25 : -0.25, sin(seed * 3.3) > 0 ? 0.2 : -0.2)
             }
         case .flying:
             // A push a moment too late still gives a little.
-            if !kicked, since < 0.25, let p = c.jump { kicked = true; let q = Self.timing(-since, power: p); vy += 2.4 * q; takeoff = (q, -since) }
+            if !kicked, since < 0.25, let p = c.jump { kicked = true; let q = max(Self.timing(-since, power: p), 0.5); vy += 2.4 * (q - Self.unaided); takeoff = (q, -since) }
             if !kicked && since >= 0.25 { kicked = true; takeoff = (0, -9) }
             balance(c, fingers, both, dt)
             let r = lost ? 1.35 : (lean.x * lean.x + lean.y * lean.y).squareRoot(); wobble += min(r, 1) * dt
@@ -113,7 +115,7 @@ public final class JumpRun: Flier {
             open += ((since > 0.35 && !lost ? 1 : 0) - open) * (1 - exp(-3.5 * dt))
             let at = Snow.start - m.z, floor = -hill.drop(at); m.clearance = max(y - floor, 0); m.peak = max(m.peak, m.clearance); metres = hill.metres(at)
             pitch += (atan2(vy, vx) + 0.30 + lean.y * -0.35 - pitch) * (1 - exp(-6 * dt)); m.climb = vy + hill.slope(at) * vx
-            if both && m.clearance < 6 && m.climb < 0 && abs(c.offset[0].y - c.offset[1].y) > 10 { telemark = true }
+            if both && m.clearance < 9 && m.climb < 0 && abs(c.offset[0].y - c.offset[1].y) > 7 { telemark = true }
             if y <= floor { touchdown(m, at) }
         case .landed:
             // Down the rest of the hill, then a long slide to a stop.
@@ -131,9 +133,9 @@ public final class JumpRun: Flier {
         guard !lost else { lean += tipping * dt; return }
         let settling = ease((since - 0.35) / 0.9), t = time + seed * 7      // time to put the fingers back first
         let gx = sin(t * 1.9 + seed) + 0.6 * sin(t * 3.7), gy = sin(t * 1.5 + 2 * seed) + 0.6 * sin(t * 3.1 + 1)
-        let gust = SIMD2<Double>(gx * 0.62, gy * 0.62)
+        let gust = SIMD2<Double>(gx * 0.30, gy * 0.30)
         let push = both ? SIMD2(clamp(f.x / 22, -1, 1), clamp(f.y / 22, -1, 1)) : SIMD2(0.0, 0.0)
-        let over: SIMD2<Double> = (lean * 2.6 + gust) * settling, turn: SIMD2<Double> = push * 9 - tipping * 2
+        let over: SIMD2<Double> = (lean * 1.0 + gust) * settling, turn: SIMD2<Double> = push * 8 - tipping * 2.8
         tipping += (over + turn) * dt; lean += tipping * dt
         if (lean.x * lean.x + lean.y * lean.y) >= 1 { lost = true }
     }
@@ -141,7 +143,7 @@ public final class JumpRun: Flier {
         let slope = hill.slope(s), n = (1 + slope * slope).squareRoot(), hit = -(vy + slope * vx) / n, along = (vx - slope * vy) / n
         var r = Result(); r.metres = (metres * 2).rounded() / 2
         let off = (lean.x * lean.x + lean.y * lean.y).squareRoot(), rough = wobble / max(since, 0.1)
-        r.fell = lost || off > 0.85 || hit > 9.5; r.telemark = telemark && !r.fell
+        r.fell = lost || off > 0.95 || hit > 11; r.telemark = telemark && !r.fell
         for j in 0..<5 {      // five judges, who never quite agree
             let mind = sin(seed * 12.9 + Double(j) * 78.2) * 0.55
             r.judges.append(clamp(((20 - rough * 5 - max(hit - 4, 0) * 0.35 - (r.telemark ? 0 : 2.5) - (r.fell ? 8 : 0) + mind) * 2).rounded() / 2, 0, 20))
@@ -179,39 +181,54 @@ public final class WingRun: Flier {
     public var hits: Int { marks.filter { $0 == .hit }.count }
     public init(_ l: RingLine) { line = l; marks = l.rings.map { _ in .ahead } }
 
+    /// After a jump the wing looks after itself and the fingers are free for tricks. Seconds since that began, or nil.
+    public private(set) var stunt: Double?
+    public private(set) var wait = 0.0            // seconds until the next jump is ready
+    public private(set) var tricked = 0           // points from tricks
+    public static let rest = 1.2
+    public func endStunt() { stunt = nil }
+    public func award(_ points: Int, _ name: String) { score += points; tricked += points; news = (name, points) }
+
     static let lift = 0.0206, drag = 0.0082        // left alone it flies at 21 m/s and glides 2.5 m for each metre it drops
     private func ground(_ x: Double, _ z: Double) -> Double { Snow.bumps(x, z) + Snow.slope * z }
     /// Hit a tree or the snow too hard: dropped back over the middle of the course, already flying.
     public func recover(_ m: SkiMotion) {
         fallen = false; m.x = Snow.pathCenter(m.z); m.heading = Snow.bearing(m.z); y = ground(m.x, m.z) + 9; v = 14; path = -0.35; bank = 0; grounded = false; m.airborne = true; m.clearance = 9; m.speed = 14; still = 0
     }
-    public func hit(_ m: SkiMotion) { fallen = true; m.crash = 1.4; streak = 0; skim = 0; m.speed *= 0.2; v = 0 }
+    public func hit(_ m: SkiMotion) { fallen = true; stunt = nil; m.crash = 1.4; streak = 0; skim = 0; m.speed *= 0.2; v = 0 }
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
         m.tookOff = nil; m.landed = nil; m.thump = nil; news = nil
-        if !started { started = true; y = ground(m.x, m.z); v = max(m.speed, 11) }
+        if !started { started = true; y = ground(m.x, m.z); v = max(m.speed, 14) }
         if fallen {
             m.crash = max(m.crash - dt, 0); y = max(y - 9 * dt, ground(m.x, m.z)); m.clearance = y - ground(m.x, m.z); m.speed *= exp(-4 * dt)
             if m.crash == 0 { recover(m) }; return
         }
         let from = (x: m.x, y: y, z: m.z), over = Snow.start - m.z > Snow.shape.length
-        let pull = c.down[0] || c.down[1] ? clamp(-(c.offset[0].y + c.offset[1].y) / 2 / 16, -1, 1) : 0
-        brake += ((over ? 0.4 : pull) - brake) * (1 - exp(-9 * dt))
-        let turn = over ? 0 : clamp(c.steer * 1.15, -1, 1); bank += (turn * 0.95 - bank) * (1 - exp(-5 * dt))
+        wait = max(wait - dt, 0); if stunt != nil { stunt! += dt }
+        let free = stunt != nil, pull = !free && (c.down[0] || c.down[1]) ? clamp(-(c.offset[0].y + c.offset[1].y) / 2 / 11, -1, 1) : 0
+        brake += ((over ? 0.4 : pull) - brake) * (1 - exp(-13 * dt))
+        let turn = over || free ? 0 : clamp(c.steer * 1.8, -1, 1); bank += (turn * 1.05 - bank) * (1 - exp(-9 * dt))
         // Pulling back adds lift and a lot of drag, pushing forward takes both away.
-        let up = brake > 0 ? 1 + 0.65 * brake : 1 + 0.72 * brake, slow = brake > 0 ? 1 + 1.5 * brake : 1 + 0.10 * brake
-        let L = min(Self.lift * up * v * v, 30), D = Self.drag * slow * v * v * (grounded ? 0.6 : 1)
+        let up = free ? 1.25 : brake > 0 ? 1 + 2.0 * brake : 1 + 0.72 * brake, slow = brake > 0 ? 1 + 1.0 * brake : 1 + 0.10 * brake
+        let L = min(Self.lift * up * v * (brake > 0 ? v + (max(v, 21) - v) * brake : v), 34), D = Self.drag * slow * v * v * (grounded ? 0.6 : 1)
         let easy = -atan(Self.drag * slow / (Self.lift * up))      // where this much brake settles
         v += (-9.81 * sin(path) - D) * dt
-        path += ((L * cos(bank) - 9.81 * cos(path)) / max(v, 5) - (grounded ? 0 : (path - easy) * 0.9)) * dt; path = clamp(path, -1.35, 0.8)
+        path += ((L * cos(bank) - 9.81 * cos(path)) / max(v, 5) - (grounded ? 0 : (path - easy) * (free ? 0.7 : brake > 0 ? 0.9 - 0.5 * brake : 0.9))) * dt; path = clamp(path, -1.35, 0.8)
+        // Throwing both fingers off jumps, from the snow or in mid-air.
+        if let p = c.jump, wait == 0, !over {
+            let along = max(v * cos(path), 8), rise = max(v * sin(path), grounded ? -4 : -2) + 8.5 + 4.5 * p
+            v = (along * along + rise * rise).squareRoot(); path = atan2(rise, along); if grounded { y += 0.15 }
+            grounded = false; stunt = 0; wait = Self.rest; m.tookOff = max(p, 0.3); m.airTime = 0; m.peak = 0
+        }
         // Under the wing the skis bank round. On the snow they carve as well.
-        m.heading += (L * sin(bank) / max(v, 6) / max(cos(path), 0.4) * 1.7 + (grounded ? turn * 0.75 : 0) - m.heading * 0.10) * dt
+        m.heading += (L * sin(bank) / max(v, 6) / max(cos(path), 0.4) * 2.5 + (grounded ? turn * 1.4 : 0) - m.heading * 0.10) * dt
         let off = m.x - Snow.pathCenter(m.z), rim = Snow.edge(m.z) + 8; if abs(off) > rim { m.heading -= (off > 0 ? 1 : -1) * min(abs(off) - rim, 8) * 0.22 * dt }     // wind off the ridges pushes back
         m.heading = clamp(m.heading, -1.2, 1.2)
         let flat = v * cos(path) * dt; m.x += sin(m.heading) * flat; m.z -= cos(m.heading) * flat; y += v * sin(path) * dt; m.distance += v * dt
         let g = ground(m.x, m.z), was = grounded
         if y <= g {
             let rise = flat > 1e-6 ? atan2(g - ground(from.x, from.z), flat) : path, hit = v * sin(rise - path)
-            if !was { if hit > 10.5 { y = g; self.hit(m); m.airborne = false; m.clearance = 0; return }; m.landed = min(hit * 0.5, 4) }
+            if !was { if hit > 13 { y = g; self.hit(m); m.airborne = false; m.clearance = 0; return }; m.landed = min(hit * 0.5, 4) }
             v = max(v * cos(min(abs(rise - path), 1.2)), 3); path = rise; y = g; grounded = true
             v = max(v - (0.25 + (over ? 6 : 0)) * dt, over ? 0 : 3)
         } else if y - g > 0.12 { if was { m.tookOff = 0.3 }; grounded = false }

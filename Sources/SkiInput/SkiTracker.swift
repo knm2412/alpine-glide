@@ -52,8 +52,8 @@ public struct Release: Codable {
 public final class SkiTracker {
     public static let left = 0, right = 1
     public static let steerRange = 28.0, wedgeRange = 26.0, staggerRange = 28.0   // mm for full input
-    public static let throwMin = 120.0, throwMax = 650.0   // mm/s forward for the smallest and biggest jump
-    static let throwGap = 0.12                             // both fingers must leave within this many seconds
+    public static let throwMin = 90.0, throwMax = 650.0   // mm/s forward for the smallest and biggest jump
+    static let throwGap = 0.16                             // both fingers must leave within this many seconds
 
     public var steerScale = 1.0      // above 1 turns more for the same finger movement
     public var padSize = SIMD2<Double>(122, 74)

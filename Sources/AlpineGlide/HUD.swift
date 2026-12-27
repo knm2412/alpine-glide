@@ -30,6 +30,9 @@ final class HUD {
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
     var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
     var skiPictures: [String: NSImage] = [:]
+    var coachWay = 0
+    var board = false        // wording and pictures for a snowboard
+    func gear(_ skis: String, _ snowboard: String) -> String { board ? snowboard : skis }
     private var airShown: Float = -10
     private var trail: [[CGPoint]] = [[], []]
     let dim = NSColor(white: 1, alpha: 0.72)
@@ -54,6 +57,7 @@ final class HUD {
     var inset: CGFloat = 0          // room for the notch at the top while skiing
     static let showFPS = true       // temporary: set to false to remove the counter at the top right
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
+        board = g.profile.ride == 1
         let t = w.tracker, W = size.width, H = size.height
         for s in 0..<2 {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
@@ -75,7 +79,7 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: T - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  pause"
+            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  pause"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil && !w.motion.onRamp { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
@@ -86,6 +90,19 @@ final class HUD {
         text(keys, CGPoint(x: W - 24, y: T - 28), 11, .medium, dim, align: 1)
         if g.showPanels || g.school != nil { pad(CGPoint(x: 24, y: 24), t, g.school, Double(w.time)) }
         if g.showPanels && g.school == nil { stats(CGPoint(x: W - 24, y: 24), w, m, numbers: g.profile.numbers == 1) }
+    }
+
+    /// Hills: which way the next gap between the mounds is, until a few turns have been linked.
+    private func coach(_ s: CGSize, _ w: World) {
+        guard w.moguls.best < 6, !w.motion.airborne, w.motion.crash == 0 else { return }
+        let m = w.motion, x = s.width / 2, y = s.height * 0.40
+        if w.time - w.restartedAt < 4 { title(CGPoint(x: x, y: y + 90), "Turn left, then right, then left", "Slide both fingers sideways and follow the arrows between the mounds. Every linked turn scores"); return }
+        func high(_ side: Double) -> Double { [5.0, 7, 9].reduce(0) { $0 + Snow.mound(m.x + sin(m.heading) * $1 + side * 2.3, m.z - cos(m.heading) * $1) } }
+        let l = high(-1), r = high(1); if abs(l - r) > 0.25 { coachWay = l < r ? -1 : 1 }; guard coachWay != 0 else { return }
+        let c = coachWay < 0 ? color(0) : color(1), k = CGFloat(coachWay), b = NSBezierPath(), o = CGPoint(x: x + k * 90, y: y + 16)
+        b.move(to: CGPoint(x: o.x + k * 46, y: o.y)); b.line(to: CGPoint(x: o.x, y: o.y + 30)); b.line(to: CGPoint(x: o.x, y: o.y + 12)); b.line(to: CGPoint(x: o.x - k * 40, y: o.y + 12)); b.line(to: CGPoint(x: o.x - k * 40, y: o.y - 12)); b.line(to: CGPoint(x: o.x, y: o.y - 12)); b.line(to: CGPoint(x: o.x, y: o.y - 30)); b.close()
+        c.setFill(); b.fill(); NSColor.white.setStroke(); b.lineWidth = 3; b.stroke()
+        text(coachWay < 0 ? "Left" : "Right", CGPoint(x: x - k * 30, y: y), 28, .black, align: 0.5)
     }
 
     // MARK: finger guide
@@ -140,7 +157,7 @@ final class HUD {
     private func lesson(_ p: CGPoint, _ s: School) {
         let l = s.lesson, air = l.trick.inAir && l.trick != .jump
         switch s.phase {
-        case .demo: title(p, l.trick.name, "Watch the skis and the dots. " + l.how)
+        case .demo: title(p, l.trick.name, "Watch the \(gear("skis", "board")) and the dots. " + l.how)
         case .done: title(p, "\(l.trick.name) learned", "Press Space for the next lesson")
         case .practice:
             let next = s.showCatch ? (l.move == .hold ? "3. Bring your fingers back before you land" : "3. Let go, then put both fingers down when the ring turns green") : s.showThrow ? (air ? "1. Throw both fingers forward and off" : l.how) : air ? "2. Fingers back down, then follow the dots" : l.how
@@ -174,7 +191,7 @@ final class HUD {
         text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
         let d = w.trailTime - m.target
         text(d < 0 ? String(format: "You beat the target by %.1f s", -d) : String(format: "%.1f s off the target of %@", d, HUD.clock(m.target)), CGPoint(x: x, y: r.maxY - 172), 16, .bold, d < 0 ? HUD.green : HUD.gold, align: 0.5)
-        for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", "Ski it again"), ("Esc", "Menu")].enumerated() {
+        for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", gear("Ski it again", "Ride it again")), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
         }
@@ -230,14 +247,14 @@ final class HUD {
         }
         let x = s.width / 2, y = s.height / 2 + 185
         text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
-        var under = "Free Ski"; if case .hills = g.run { under = "Hills" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
+        var under = gear("Free Ski", "Free Ride"); if case .hills = g.run { under = "Hills" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
         text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
-        let list: [(String, MenuHit, NSColor)] = [("Keep skiing", .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
+        let list: [(String, MenuHit, NSColor)] = [(gear("Keep skiing", "Keep riding"), .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
         for (n, (name, hit, c)) in list.enumerated() {
             let r = CGRect(x: x - 160, y: y - 120 - CGFloat(n) * 70, width: 320, height: 58)
             option(r, "pause\(n)", hit, c, selected: false, radius: 13); text(name, CGPoint(x: r.midX, y: r.midY - 14), 23, .bold, align: 0.5)
         }
-        text("Esc  keep skiing     Arrow keys and Space  choose", CGPoint(x: x, y: y - 376), 13, .medium, dim, align: 0.5)
+        text("Esc  keep \(gear("skiing", "riding"))     Arrow keys and Space  choose", CGPoint(x: x, y: y - 376), 13, .medium, dim, align: 0.5)
     }
     private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
         if w.finished { finishCard(p, w, g); return }
@@ -255,9 +272,9 @@ final class HUD {
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
-                case .hills: title(p, "Hills", "Weave left and right around the mounds")
+                case .hills: break
                 case .jump, .wing: break
-                case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
+                case .free: title(p, gear("Free Ski", "Free Ride"), "Throw your fingers on a ramp for bigger air")
                 }
             }
             return

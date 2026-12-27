@@ -1,5 +1,6 @@
 import Foundation
 import simd
+import SkiInput
 
 /// Ski graphics: colours for the left and right ski, and a shader pattern.
 struct Skin {
@@ -104,6 +105,13 @@ struct Skin {
         }
     }
 }
+extension Skin {
+    /// The same graphic on a snowboard: left colour at the nose, right colour at the tail. Must match boardPaint in Shaders.metal.
+    func boardPaint(_ x: Float, _ z: Float) -> (g: Float, c: F3) {
+        let p = Int(pattern), ends = [0, 1, 6, 16, 22].contains(p), full = ends || p == 10 || p == 11
+        return Skin.paint(pattern, x / 2.4, ends ? -abs(z) * 1.13 : full ? z * 1.13 : z / 2.4, z + x * 0.5 < 0 ? left : right)
+    }
+}
 /// Trail flags. `style` is the pattern. Add 10 (or 100) for a pennant and 200 for a swallowtail.
 struct Flag {
     var name: String, a: F3, b: F3, style: Float
@@ -181,6 +189,8 @@ struct Flag {
 /// Everything saved between sessions.
 struct Profile: Codable {
     var trail = 12, skin = 0, flag = 0
+    var ride = 0                  // 0 skis, 1 snowboard. Both wear the same skins.
+    var lessons: [Lesson] { Lesson.list(board: ride == 1) }
     var steering = 1, jump = 1, catching = 0, slowmo = 1, view = 0, quality = 1, numbers = 0, sound = 1
     var learned: Set<String> = []
     var best = 0, topSpeed = 0.0, longestAir = 0.0, distance = 0.0, caught = 0, wipeouts = 0, bestHills = 0

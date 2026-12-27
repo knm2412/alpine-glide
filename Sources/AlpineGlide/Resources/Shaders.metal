@@ -30,6 +30,7 @@ struct U {
     float4 skiPrev[2];
     Hill hill;
     float4 peak;     // height, seed, landmark size, volcano
+    float4 second;   // the other colour of a snowboard
 };
 struct Inst { float4x4 m; float4 color; };
 struct Vert { float4 pos; float4 nrm; };   // pos.w material, nrm.w parameter
@@ -158,13 +159,14 @@ kernel void trackUpdate(texture2d<float, access::read> src [[texture(0)]],
         float2 q = now - S.xy; float c = cos(S.z), s = sin(S.z);
         float across = q.x * c + q.y * s, along = q.x * s - q.y * c;
         float al = along > 0 ? smoothstep(0.93, 0.86, along) : smoothstep(0.80, 0.70, -along);     // cut right up to the bent tip
-        float w = 0.056;
+        bool wide = u.skiDown[i] > 1.5; float w = wide ? 0.142 : 0.056;      // a snowboard is rounded at both ends
+        if (wide) al = smoothstep(0.78, 0.68, abs(along));
         float inside = smoothstep(w + 0.055, w - 0.004, abs(across)) * al;
         float tilt = clamp(across * tan(S.w * 0.9), -0.05, 0.07);
         float cut = inside * (0.088 + 1.3 * tilt);
         d = max(d, cut);
         float side = across * sign(S.w + 1e-4);
-        float berm = exp(-pow((abs(across) - 0.150) / 0.042, 2)) * al * (0.018 + 0.05 * abs(S.w) * step(side, 0.0));
+        float berm = exp(-pow((abs(across) - w - 0.094) / 0.042, 2)) * al * (0.018 + 0.05 * abs(S.w) * step(side, 0.0));
         berm *= 0.8 + 0.4 * vn((now + u.origin.xy) * 14);
         if (d < 0.004) d = min(d, -berm);
         }
@@ -289,6 +291,11 @@ static float4 skiPaint(int pat, float x, float z, float3 c) {
     else g = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z)) * step(z, 0.05);
     return float4(c, g);
 }
+// A snowboard wears the same graphics, scaled up: one colour at the nose, the other at the tail. Must match Skin.boardPaint.
+static float4 boardPaint(int pat, float x, float z, float3 a, float3 b) {
+    bool ends = pat == 0 || pat == 1 || pat == 6 || pat == 16 || pat == 22, full = ends || pat == 10 || pat == 11;
+    return skiPaint(pat, x / 2.4, ends ? -abs(z) * 1.13 : full ? z * 1.13 : z / 2.4, z + x * 0.5 < 0 ? a : b);
+}
 // Tilts a normal to follow a small height map, in metres.
 static float3 bumped(float3 n, float3 p, float h) {
     float3 dx = dfdx(p), dy = dfdy(p), a = cross(dy, n), b = cross(n, dx); float d = dot(dx, a);
@@ -307,6 +314,13 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         a = max(a, fade * step(z, -0.60));
         a = mix(a, paint.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
         a = mix(a, float3(0.85), step(abs(z - 0.49), 0.006) + step(abs(abs(x) - 0.034), 0.0012) * step(abs(z), 0.62));
+    } else if (m == 22) {                       // snowboard topsheet
+        float z = i.local.z, x = i.local.x, e = abs(z); id = 2; rough = 0.10; float3 base = float3(0.012, 0.016, 0.026);
+        float4 paint = boardPaint(int(i.color.w + 0.5), x, z, i.color.rgb, u.second.rgb);
+        a = mix(base, paint.rgb, saturate(paint.w));
+        a = max(a, mix(base, paint.rgb, smoothstep(0.58, 0.76, e)));
+        a = mix(a, float3(0.85), saturate(step(abs(x), 0.112) * step(0.1095, abs(x)) * step(e, 0.52) + step(abs(z + x * 0.5), 0.0035) * step(0.05, length(i.color.rgb - u.second.rgb))));
+    } else if (m == 23) { a = i.color.rgb; rough = 0.35;                              // coloured binding parts
     } else if (m == 3) { a = float3(0.62, 0.64, 0.68); rough = 0.22; id = 3; }     // steel edge
     else if (m == 4) { float z = i.local.z; a = mix(float3(0.02), i.color.rgb, step(abs(fract(z * 1.6 + 0.5) - 0.5), 0.36)); rough = 0.25; }
     else if (m == 5) { a = float3(0.022, 0.024, 0.03); rough = 0.38; }             // binding plastic

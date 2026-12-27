@@ -94,8 +94,8 @@ final class Autoplay {
             if w.jumper?.phase == .done { let r = w.jumper!.result!; say(!r.fell && r.metres > 70 && app.state.profile.jumps["Seefeld"] != nil && app.state.profile.spare + app.state.profile.coins * 25 > mark0, String(format: "Jumped %.1f m for %.1f points, saved and paid", r.metres, r.points)); reset(); bot = SportBot(); app.choose(.wing(2)); sportStep = 2 }
             else if clock > 40 { say(false, "Jump never ended"); finish() }
         case 2:
-            app.touched(bot.fingers(w, dt: dt), at: now)
-            if clock > 18 { say(w.wing != nil && w.along > 200 && w.wing!.score > 0 && w.motion.crash == 0, String(format: "Flew %.0f m, %d rings", w.along, w.wing?.hits ?? 0)); reset(); app.pause(); mark0 = Int(w.along * 100); sportStep = 3 }
+            app.touched(bot.stunt(w, at: 4, swipe: SIMD2(0, -26)) ?? bot.fingers(w, dt: dt), at: now)
+            if clock > 18 { say(w.wing!.tricked > 0, "Did a trick under the parachute: +\(w.wing!.tricked)"); say(w.wing != nil && w.along > 200 && w.wing!.score > 0 && w.motion.crash == 0, String(format: "Flew %.0f m, %d rings", w.along, w.wing?.hits ?? 0)); reset(); app.pause(); mark0 = Int(w.along * 100); sportStep = 3 }
         case 3: if clock > 1 { say(app.state.paused && Int(w.along * 100) == mark0, "Pause holds the flight still"); app.choose(.resume); app.choose(.leave); say(w.sport == nil && Snow.jump == nil && Snow.steps == 0 && !app.state.running, "Back in the menu"); app.choose(.trail(12)); w.restart(); reset(); sportStep = 4 }
         default: if clock > 2 { say(w.motion.flier == nil && w.tricks.enabled && w.motion.distance > 5, "Trails still work afterwards"); finish() }
         }
@@ -228,7 +228,7 @@ final class Autoplay {
     private func next() {
         i += 1; player = nil; reset()
         if let n = opt("--to").flatMap({ Int($0) }), i > n { finish(); return }
-        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.choose(.page(.ski)); Snow.ramp = 0; return }
+        guard i < app.state.profile.lessons.count else { free = 0; app.world.firstPerson = false; app.choose(.page(.ski)); Snow.ramp = 0; return }
         app.openLesson(i); app.world.firstPerson = i % 4 == 3
     }
     private func freeSki(_ now: Double, _ dt: Double) {
@@ -271,7 +271,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         do { renderer = try Renderer() } catch {
             let a = NSAlert(); a.messageText = "Alpine Glide could not start its graphics"; a.informativeText = "\(error)"; a.runModal(); NSApp.terminate(nil); return
         }
-        state.profile = Profile.load(); applyProfile(); world.setTerrain(.school); world.menuPage = false
+        state.profile = Profile.load(); if CommandLine.arguments.contains("--board") { state.profile.ride = 1 }; applyProfile(); world.setTerrain(.school); world.menuPage = false
         world.setMood(Int.random(in: 0..<2) == 0 ? 0 : 4)
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
@@ -354,18 +354,23 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
+    /// Time eases off for the take-off and the balancing on a jumping hill, and for tricks under the parachute.
+    private var sportPace: Double {
+        if let j = world.jumper { return j.phase == .running && j.toLip < 0.9 ? 0.55 : j.phase == .flying ? 0.8 : 1 }
+        return world.wing?.stunt != nil ? max(state.profile.airTime, 0.6) : 1
+    }
     private(set) var pace = 1.0         // how fast time is meant to run
     private var quality = -1
     private func applyProfile() {
         let p = state.profile, w = world
-        w.setSkin(p.design(state.editing ? Skin.draft : p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
+        w.board = p.ride == 1; w.setSkin(p.design(state.editing ? Skin.draft : p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
         if p.quality != quality { quality = p.quality; renderer.renderScale = min(p.maxScale, 0.65) }      // it finds its own level from here
     }
     private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
     /// Ends the demo and hands over with a fresh start.
     func myTurn(_ s: School) { s.skipDemo(); restart() }
-    func openLesson(_ i: Int) { state.lesson = i; state.page = .school; start(.lesson(School(Lesson.all[i]))); if state.running { restart() } }
-    private func nextLesson() { openLesson((state.lesson + 1) % Lesson.all.count) }
+    func openLesson(_ i: Int) { state.lesson = i; state.page = .school; start(.lesson(School(state.profile.lessons[i]))); if state.running { restart() } }
+    private func nextLesson() { openLesson((state.lesson + 1) % state.profile.lessons.count) }
     func click(_ p: CGPoint) {
         guard !isAutoplaying, !state.running, let h = hud.hits.last(where: { $0.rect.contains(p) }) else { return }
         choose(h.hit)
@@ -392,6 +397,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
         case .make(let on): state.editing = on; state.short = 0; hud.leaveScreen()
+        case .gear(let i): state.profile.ride = i
         case .save: state.short = state.profile.saveDesign(); if state.short == 0 { state.editing = false; hud.leaveScreen() }
         case .mine(let part, let v): state.profile.mine[part] = v; state.short = 0
         case .flag(let i): state.profile.flag = i
@@ -470,7 +476,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         autoplay?.step(now: now, dt: dt)
         if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
+        let slow = world.motion.crash == 0 && state.running && world.sport != nil ? sportPace : world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
         let wanted = world.focusing ? min(slow, 0.4) : slow
         pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))

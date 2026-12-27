@@ -82,6 +82,66 @@ struct MeshBuilder {
         return m.v
     }
 
+    /// Half the width of a snowboard, `z` metres from its middle, and how far the end has curled up.
+    static func boardShape(_ z: Float) -> (w: Float, y: Float) {
+        let k = abs(z) / 0.60, e = max((abs(z) - 0.60) / 0.18, 0), r = max((abs(z) - 0.55) / 0.23, 0)
+        return ((0.125 + 0.023 * min(k * k, 1)) * sqrt(max(1 - e * e, 0)), 0.085 * r * r)
+    }
+    /// A 1.56 m twin-tip snowboard with two strap bindings, feet turned out like a duck. Its nose points to -z.
+    static func board() -> [Vert] {
+        var m = MeshBuilder(); let n = 88
+        let zs = (0...n).map { i -> Float in -0.78 * cos(Float(i) / Float(n) * .pi) }      // closer together at the round ends
+        func th(_ z: Float) -> Float { 0.007 + 0.004 * max(0, 1 - pow(abs(z) / 0.55, 2)) }
+        func nrm(_ z: Float) -> F3 { let s = (boardShape(z + 0.002).y + th(z + 0.002) - boardShape(z - 0.002).y - th(z - 0.002)) / 0.004; return normalize(F3(0, 1, -s)) }
+        for i in 0..<n {
+            let a = zs[i], b = zs[i + 1], A = boardShape(a), B = boardShape(b), na = nrm(a), nb = nrm(b)
+            func q(_ z: Float, _ x: Float, _ y: Float, _ nn: F3, _ mat: Float) -> Vert { Vert(pos: F4(x, boardShape(z).y + y, z, mat), nrm: F4(nn, 0)) }
+            let xs: [Float] = [-1, -0.93, 0, 0.93, 1], ys: [Float] = [-0.003, 0, 0.0008, 0, -0.003], tx: [Float] = [-0.6, -0.06, 0, 0.06, 0.6]
+            for k in 0..<4 {
+                func c(_ z: Float, _ w: Float, _ nn: F3, _ k: Int) -> Vert { q(z, xs[k] * w, th(z) + ys[k], normalize(nn + F3(tx[k], 0, 0)), 22) }
+                let p = [c(a, A.w, na, k), c(a, A.w, na, k + 1), c(b, B.w, nb, k + 1), c(b, B.w, nb, k)]
+                m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+            }
+            for s: Float in [-1, 1] {      // steel edge below, sidewall above, following the curve of the outline
+                let N = normalize(F3(s * (b - a), 0, -(B.w - A.w)))
+                for (y0, ta, tb, mat) in [(Float(0), Float(0.003), Float(0.003), Float(3)), (0.003, th(a) - 0.003, th(b) - 0.003, 5)] {
+                    let p = [q(a, s * A.w, y0, N, mat), q(b, s * B.w, y0, N, mat), q(b, s * B.w, tb, N, mat), q(a, s * A.w, ta, N, mat)]
+                    m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+                }
+            }
+            let D = F3(0, -1, 0), p = [q(a, -A.w, 0, D, 4), q(a, A.w, 0, D, 4), q(b, B.w, 0, D, 4), q(b, -B.w, 0, D, 4)]
+            m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+        }
+        for s: Float in [-1, 1] {
+            // Built with the toe towards +x, then turned and set down.
+            var b = MeshBuilder()
+            b.box(F3(0.005, 0.018, 0), F3(0.118, 0.007, 0.050), 5, taper: 0.95)                               // baseplate
+            b.box(F3(0.088, 0.028, 0), F3(0.032, 0.005, 0.045), 23, taper: 0.9)                               // toe pad
+            b.box(F3(-0.060, 0.028, 0), F3(0.045, 0.005, 0.040), 23, taper: 0.9)
+            for k: Float in [-1, 1] { b.box(F3(-0.045, 0.042, k * 0.052), F3(0.070, 0.022, 0.005), 5, taper: 0.8) }    // side rails
+            for i in 0..<8 {       // a curved highback behind the heel, leaning forward a little
+                let g0 = (Float(i) / 8 - 0.5) * 2.3, g1 = (Float(i + 1) / 8 - 0.5) * 2.3
+                func at(_ g: Float, _ h: Float, _ r: Float) -> F3 { F3(-0.060 - cos(g) * (0.056 + r) + h * 0.16, 0.030 + h * (1 - 0.16 * abs(g)), sin(g) * (0.054 + r) * (1 - h * 0.9)) }
+                let nn = normalize(F3(-cos((g0 + g1) / 2), 0.12, sin((g0 + g1) / 2)))
+                b.quad([at(g0, 0, 0), at(g1, 0, 0), at(g1, 0.20, 0), at(g0, 0.20, 0)], nn, 5)
+                b.quad([at(g0, 0.045, 0.004), at(g1, 0.045, 0.004), at(g1, 0.165, 0.004), at(g0, 0.165, 0.004)], nn, 23)
+                b.quad([at(g0, 0.20, 0), at(g1, 0.20, 0), at(g1, 0.20, 0.004), at(g0, 0.20, 0.004)], F3(0, 1, 0), 5)
+            }
+            for (x, h, half, mat) in [(Float(-0.012), Float(0.112), Float(0.024), Float(5)), (0.078, 0.070, 0.017, 5)] {      // padded ankle and toe straps
+                for i in 0..<10 {
+                    func at(_ i: Int, _ x: Float, _ o: Float) -> F3 { let g = Float(i) / 10 * .pi; return F3(x + 0.022 * sin(g), 0.030 + sin(g) * (h - 0.030 + o), -cos(g) * (0.055 + o)) }
+                    let g = (Float(i) + 0.5) / 10 * .pi, nn = normalize(F3(0, sin(g), -cos(g)))
+                    b.quad([at(i, x - half, 0), at(i, x + half, 0), at(i + 1, x + half, 0), at(i + 1, x - half, 0)], nn, mat)
+                    b.quad([at(i, x - half * 0.45, 0.004), at(i, x + half * 0.45, 0.004), at(i + 1, x + half * 0.45, 0.004), at(i + 1, x - half * 0.45, 0.004)], nn, 23)
+                }
+                b.box(F3(x + 0.010, h * 0.62, 0.062), F3(half * 0.7, 0.014, 0.006), 3, taper: 0.8)             // ratchet
+            }
+            let turn = simd_quatf(angle: s * 0.26, axis: F3(0, 1, 0)), o = F3(-0.004, 0, s * 0.27)
+            m.v += b.v.map { Vert(pos: F4(turn.act($0.pos.xyz) + o, $0.pos.w), nrm: F4(turn.act($0.nrm.xyz), $0.nrm.w)) }
+        }
+        return m.v
+    }
+
     /// Conifer built from drooping branch tiers. nrm.w runs 0 at the trunk to 1 at the branch tip.
     /// `light` leaves out the undersides of the branches, for shadows and distant trees. The outline is the same.
     static func tree(seed: Int, light: Bool = false) -> [Vert] {

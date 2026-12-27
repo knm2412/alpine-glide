@@ -19,7 +19,10 @@ final class World {
     var origin = SIMD2<Double>(0, 0)
     var skiMat = [float4x4](repeating: matrix_identity_float4x4, count: 2)
     var skiGPU = [F4](repeating: .zero, count: 2)       // rel x, z, yaw, edge
-    var skiDown = F4(1, 1, 0, 0)
+    var skiDown = F4(1, 1, 0, 0)                        // 2 is a snowboard, which leaves one wide groove
+    /// One snowboard instead of two skis. It rides the same; only its looks and the tricks differ.
+    var board = false { didSet { tricks.board = board; if board != oldValue { laid = 0; lift = [0, 0]; blend = [.zero, .zero] } } }
+    var laid: Float = 0, brakeWay: Float = 1            // eurocarve lean, and which way the board slides to brake
     var focus = F3.zero
     var eye = F3.zero, right = F3(1, 0, 0), up = F3(0, 1, 0), fwd = F3(0, 0, -1), tanY: Float = 0.6
     var parts: [Part] = []
@@ -58,6 +61,7 @@ final class World {
     }
     /// Ski jumping or speed flying, when not simply skiing. See Sports.swift.
     var sport: Sport?, jumper: JumpRun?, wing: WingRun?, sportParts: [[Inst]] = [[], []], sportFell = false
+    var stuntRest = 0.0, stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0))
     var camBack: Float = 0, camHigh: Float = 0, wingRoll: Float = 0, viewPitch: Float = 0, crowd: [(x: Double, z: Double, tone: Int)] = [], ringNews: (text: String, points: Int, time: Float)?
     // MARK: chairlift
     /// Seconds into the ride up to the start of a trail, or nil when skiing.
@@ -251,6 +255,10 @@ final class World {
             let f = normalize(F3(side * 0.05 + 0.03 * w, 0.10 + 0.05 * w, 1)), r = normalize(cross(f, F3(0, 1, 0))), u = cross(r, f)
             skiMat[s] = basis(r, u, -f, at(F3(side * 0.17, -3.02 + 0.02 * w, 1.02)))
         }
+        if board {      // hangs from one boot, turned a little across the seat
+            let w = sin(time * 1.3), f = normalize(F3(0.42 + 0.05 * w, 0.08 + 0.05 * w, 1)), r = normalize(cross(f, F3(0.10, 1, 0))), u = cross(r, f)
+            skiMat[0] = basis(r, u, -f, at(F3(0.10, -3.02 + 0.02 * w, 0.95)))
+        }
         if gondola {      // your skis ride in the rack outside the door
             for s in 0..<2 { let r = (mine * F4(0, 0, 1, 0)).xyz, u = (mine * F4(0, 1, 0, 0)).xyz; skiMat[s] = basis(r, cross(-u, r), -u, at(F3(-1.10, -2.10, s == 0 ? 0.12 : -0.08))) }
         }
@@ -310,7 +318,7 @@ final class World {
     var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; rollOff = 0; sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; rollOff = 0; stuntRest = 0; stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0)); sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
@@ -335,7 +343,7 @@ final class World {
         var c = input; if finished && !motion.airborne { c.steer = 0; c.wedge = 1; c.jump = nil }       // pull up after the finish
         time += dt; moodT = min(moodT + dt / 3, 1)
         if ride != nil { stepLift(dt); return }
-        if sport != nil { stepSport(c, dt); return }
+        if sport != nil { stepSport(c, dt, fingerDt); return }
         if offAt != nil && dt > 0 { c = SkiControl(); c.down = [true, true]; c.steer = motion.heading > 0.2 && motion.heading < 2.9 ? -0.5 : 0 }
         if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.roam = skyCycle
@@ -385,25 +393,31 @@ final class World {
         let yawS = yaw + Float(tricks.spin) * 2 * .pi, SR = F3(cos(yawS), 0, sin(yawS)), SF = F3(sin(yawS), 0, -cos(yawS))
         let spread = Float(tricks.spread), cross_ = Float(tricks.cross), daffy = Float(tricks.daffy), press = Float(tricks.press)
         let crash = Float(motion.crash / 1.4), wreck = crash * crash        // skis thrown apart in a wipeout
-        let pivot = focus + F3(0, clear + 0.45, 0), flip = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: SR)
+        let pivot = focus + F3(0, clear + 0.45, 0), flip = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: SR) * simd_quatf(angle: Float(tricks.cork) * 2 * .pi, axis: normalize(SF + F3(0, -1.1, 0)))
         let logs = simd_smoothstep(0, 0.80, rollOff) * 4 * .pi, tumble = simd_quatf(angle: -logs, axis: SR), belly = focus + F3(0, clear + 0.16, 0)
         let roll = Float(tricks.roll) * 2 * .pi, shove = Float(tricks.shove) * 2 * .pi, slide = Float(tricks.slide)
-        for s in 0..<2 {
-            let side: Float = s == 0 ? -1 : 1, off = c.offset[s] + blend[s]
-            shown[s] = off; blend[s] *= Double(exp(-9 * dt))
+        // A snowboard goes through the same steps once, in the middle, with a few moves of its own added.
+        if board && abs(edge) > 0.12 { brakeWay += ((edge > 0 ? 1 : -1) - brakeWay) * easing(wedge > 0.1 ? 0 : 10, dt) }
+        let one: Float = board && !air && c.down[0] != c.down[1] ? (c.down[1] ? -1 : 1) : 0; laid += (one - laid) * easing(10, dt)
+        let brake = board ? wedge * brakeWay : 0, turnMore = brake * 1.10 + spread * 0.55 + daffy * 1.35 + laid * 0.18, edgeMore = brake * 0.42 + laid * 0.80 + spread * 0.75 - cross_ * 0.60
+        let up1 = board ? spread * 0.34 + cross_ * 0.26 + abs(laid) * 0.10 : 0, nose1 = board ? cross_ * 0.14 - spread * 0.42 : 0
+        for s in 0..<(board ? 1 : 2) {
+            let side: Float = board ? 0 : s == 0 ? -1 : 1, off = board ? (c.offset[0] + c.offset[1] + blend[0] + blend[1]) / 2 : c.offset[s] + blend[s]
+            if board { shown[1] = c.offset[1] + blend[1]; blend[1] *= Double(exp(-9 * dt)) }
+            shown[s] = c.offset[s] + blend[s]; blend[s] *= Double(exp(-9 * dt))
             // A single lifted finger raises that ski. With no fingers down both skis just glide.
-            let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
+            let raised: Float = !board && !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
             let sq = 1 - railMix       // on a rail the skis come together over the middle
             let lat = side * mixf(0.17, 0.15, sq) + Float(clamp(off.x, -50, 50)) * 0.011 * sq, fore = Float(clamp(off.y, -40, 40)) * 0.012 * sq
-            let y = yawS + slide * 1.30 * sq + railTurn * 1.42 + edge * 0.16 * sq - side * wedge * 0.30 * sq + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 * sq - side * wedge * 0.38 * sq + side * wreck * 0.5 + slide * 0.40 * sq
+            let y = yawS + (board ? turnMore * sq : 0) + slide * 1.30 * sq + railTurn * 1.42 + edge * 0.16 * sq - side * wedge * 0.30 * sq + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = (board ? edgeMore * sq : 0) + edge * 0.72 * sq - side * wedge * 0.38 * sq + side * wreck * 0.5 + slide * 0.40 * sq
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
             let apart = normalize(mix(SR, r0, t: railMix))      // one ski in front of the other when sideways
             var p = F3(x, 0, z) + apart * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
-            p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 - dot(f0, SR) * tipped * 0.42, f0.z))
+            p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0) + up1
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 + nose1 - dot(f0, SR) * tipped * 0.42, f0.z))
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
@@ -421,6 +435,7 @@ final class World {
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
+        oneBoard()
         posePoles(yaw, clear, dt)
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
@@ -430,6 +445,9 @@ final class World {
         updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
     }
+
+    /// The second ski follows the board, so anything that looks at both still finds the middle.
+    func oneBoard() { if board { skiMat[1] = skiMat[0]; skiGPU[1] = skiGPU[0]; skiDown[0] *= 2; skiDown[1] = 0 } }
 
     /// Poles stand either side of the skis and follow the fingers. They rise out of the snow when taken out.
     func posePoles(_ yaw: Float, _ clear: Float, _ dt: Float) {
@@ -461,7 +479,7 @@ final class World {
     func burst(_ n: Int, _ power: Float, _ F: F3, _ R: F3) {
         for i in 0..<n where spray.count < 5000 {
             let g = rng.next() * 6.283, k = rng.next()
-            var p = (skiMat[i % 2] * F4((rng.next() - 0.5) * 0.12, 0, -0.8 + rng.next() * 1.6, 1)).xyz; p.y = height(p.x, p.z) + 0.02
+            var p = (skiMat[i % 2] * F4((rng.next() - 0.5) * (board ? 0.30 : 0.12), 0, -0.8 + rng.next() * 1.6, 1)).xyz; p.y = height(p.x, p.z) + 0.02
             let v = F * Float(motion.speed) * (0.35 + 0.35 * rng.next()) + (R * cos(g) + F * sin(g)) * power * (0.4 + 0.9 * k)
             spray.append(P(p: p, v: v + F3(0, power * (0.3 + 0.8 * rng.next()) - Float(motion.speed) * 0.14, 0), age: 0, life: 0.45 + 0.8 * rng.next(), size: 0.010 + 0.040 * k * k))
         }
@@ -471,13 +489,13 @@ final class World {
         let v = Float(motion.speed)
         for s in 0..<2 where skiDown[s] > 0 {
             let power = min(abs(edge) * 1.1 + wedge * 0.9 + 0.30, 1.4) * min(v / 12, 1.8)
-            emit += power * 1300 * dt
+            emit += power * (board ? 2600 : 1300) * dt
             while emit > 1 {
                 emit -= 1; guard spray.count < 5000 else { continue }
                 let m = skiMat[s], along = -0.75 + rng.next() * 1.35
                 let straight = abs(edge) < 0.2 && wedge < 0.2      // running straight, powder parts to both sides
-                let out: Float = straight ? (rng.next() < 0.5 ? -1 : 1) : wedge > abs(edge) ? (s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
-                let p = (m * F4(-out * 0.04, 0.0, along, 1)).xyz
+                let out: Float = straight ? (rng.next() < 0.5 ? -1 : 1) : wedge > abs(edge) ? (board ? (rng.next() < 0.5 ? -1 : 1) : s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
+                let p = (m * F4(-out * (board ? 0.12 : 0.04), 0.0, along, 1)).xyz
                 let j = F3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5), k = rng.next()
                 let vel = F * v * (0.25 + 0.4 * k) + R * out * (0.6 + 2.6 * power * rng.next()) + F3(0, 0.3 + 2.4 * power * k * rng.next() - v * 0.14, 0) + j * 1.0
                 spray.append(P(p: p, v: vel, age: 0, life: 0.45 + 1.0 * rng.next(), size: 0.010 + 0.048 * k * k * min(power, 1)))

@@ -11,7 +11,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -26,6 +26,7 @@ extension HUD {
             .draw(in: CGRect(origin: .zero, size: s), angle: 0)
         NSAttributedString(string: "Alpine Glide", attributes: [.font: NSFont.systemFont(ofSize: 58, weight: .black, width: .expanded), .foregroundColor: NSColor.white, .kern: -1.5])
             .draw(at: CGPoint(x: 60, y: H - 116))
+        gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
 
         warm()
         let oh: CGFloat = min(58, (H - 240) / 11 - 8)
@@ -38,9 +39,9 @@ extension HUD {
         for p in Page.allCases {
             let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
-            let t = NSAttributedString(string: p.title, attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
+            let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.trick.rawValue) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -54,13 +55,14 @@ extension HUD {
         case .skis:
             if g.editing { makerPage(a, g); break }
             let list = Skin.shop + g.profile.made.indices.map { Skin.custom + $0 }, n = list.count, cols = max(7, (n + 5) / 5), rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
-            grid(a, count: n + 1, cols: cols, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
+            grid(a, count: n + 1, cols: cols, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "\(gear("Your skis", "Your snowboards")). \(rate)", color: page.color, id: "skin",
                  picked: list.firstIndex(of: g.profile.skin) ?? -1, hit: { $0 == n ? .make(true) : .skin(list[$0]) }) { r, i in
                 let id = i == n ? Skin.draft : list[i], k = g.profile.design(id), wide = min((r.height - 50) / 2, 30)
-                for side in [0, 1] {
+                for side in (self.board ? [2] : [0, 1]) as [Int] {
                     NSGraphicsContext.saveGraphicsState()
-                    let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
-                    self.skiPicture(k, side, small: true).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
+                    let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (side == 2 ? 1 : CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
+                    let wide = side == 2 ? wide * 1.35 : wide
+                    (side == 2 ? self.boardPicture(k, small: true) : self.skiPicture(k, side, small: true)).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
                     NSGraphicsContext.restoreGraphicsState()
                 }
                 let owned = i < n && (id >= Skin.custom || g.profile.owned.contains(id))
@@ -79,7 +81,7 @@ extension HUD {
     }
 
     // MARK: title
-    /// The very first screen. The "li" of Glide is the pair of skis you own. They stand straight, then drop outwards and bounce.
+    /// The very first screen. The "l" of Alpine is the snowboard and the "li" of Glide is the pair of skis you own. They stand straight, then drop outwards and bounce.
     func title(_ s: CGSize, _ g: GameState) {
         let W = s.width, H = s.height, deep = NSColor(srgbRed: 0.10, green: 0.03, blue: 0.26, alpha: 1), teal = NSColor(srgbRed: 0.00, green: 0.32, blue: 0.40, alpha: 1)
         NSGradient(colors: [teal.withAlphaComponent(0.72), deep.withAlphaComponent(0.66), deep.withAlphaComponent(0.42)], atLocations: [0, 0.55, 1], colorSpace: .sRGB)!.draw(in: CGRect(origin: .zero, size: s), angle: 90)
@@ -87,9 +89,16 @@ extension HUD {
         let size = min(W * 0.127, H * 0.25), sh = NSShadow(); sh.shadowColor = NSColor(srgbRed: 0.03, green: 0.01, blue: 0.10, alpha: 0.65); sh.shadowBlurRadius = 22
         let font = NSFont.systemFont(ofSize: size, weight: .black, width: .expanded)
         func word(_ t: String) -> NSAttributedString { NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: -size * 0.02, .shadow: sh]) }
-        let a = word("Alpine G"), b = word("de"), gap = size * 0.80, x = (W - a.size().width - gap - b.size().width) / 2, y = H * 0.50, base = y - font.descender
-        a.draw(at: CGPoint(x: x, y: y)); b.draw(at: CGPoint(x: x + a.size().width + gap, y: y))
+        let first = word("A"), a = word("pine G"), b = word("de"), gap = size * 0.80, slot = size * 0.31, x0 = (W - first.size().width - slot - a.size().width - gap - b.size().width) / 2, x = x0 + first.size().width + slot, y = H * 0.50, base = y - font.descender
+        first.draw(at: CGPoint(x: x0, y: y)); a.draw(at: CGPoint(x: x, y: y)); b.draw(at: CGPoint(x: x + a.size().width + gap, y: y))
         let time = forceTitle ?? CACurrentMediaTime() - titleAt, lean = CGFloat(Self.fall(time - 3)), hit = time - Self.throwAt - Self.flight, tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
+        do {        // the board stands up as the "l", and rocks when the skis drop
+            let k = time - 3.4, rock = k > 0 ? CGFloat(3 * exp(-2.6 * k) * sin(11 * k)) : 0
+            NSGraphicsContext.saveGraphicsState()
+            let m = NSAffineTransform(); m.translateX(by: x - slot * 0.54, yBy: base - size * 0.02); m.rotate(byDegrees: rock); m.concat(); sh.set()
+            boardPicture(g.profile.design(g.profile.skin)).draw(in: CGRect(x: -wide * 0.52, y: 0, width: wide * 1.04, height: tall))
+            NSGraphicsContext.restoreGraphicsState()
+        }
         for side in [0, 1] {
             let k: CGFloat = side == 0 ? -1 : 1, knock = side == 0 ? hit : hit - Self.hop       // each ski shivers when the snowball lands on it
             let lean = lean + (knock > 0 ? CGFloat(3.5 * exp(-5 * knock) * sin(20 * knock)) * k : 0)
@@ -175,6 +184,52 @@ extension HUD {
         let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
         let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
     }
+    /// The snowboard from above with its nose up. Must match material 22 in Shaders.metal.
+    func boardPicture(_ k: Skin, small: Bool = false) -> NSImage {
+        let key = "board \(k.left) \(k.right) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
+        let dark = F3(0.012, 0.016, 0.026), w = small ? 66 : 150, h = small ? 340 : 772; var px = [UInt8](repeating: 0, count: w * h * 4)
+        func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
+        let split = length(k.left - k.right) > 0.05
+        for j in 0..<h { for i in 0..<w {
+            let z = (Float(j) + 0.5) / Float(h) * 1.57 - 0.785, x = ((Float(i) + 0.5) / Float(w) - 0.5) * 0.305, half = MeshBuilder.boardShape(z).w, e = abs(z)
+            // At the round ends the outline runs across, so measure towards it both ways.
+            let room = e > 0.60 ? min(half - abs(x), (0.78 - e) + 0.18 * (1 - sqrt(max(1 - x * x / 0.0219, 0))) * -1) : half - abs(x)
+            let cover = min(max(room / 0.0021 + 0.5, 0), 1); if cover <= 0 || half <= 0 { continue }
+            let (g, tint) = k.boardPaint(x, z); var c = mix(dark, tint, t: min(g, 1)); c = max(c, mix(dark, tint, t: step(0.58, 0.76, e)))
+            if abs(abs(x) - 0.111) < 0.0018 && e < 0.52 || split && abs(z + x * 0.5) < 0.004 { c = F3(repeating: 0.85) }
+            if room < 0.0055 { c = F3(0.62, 0.64, 0.68) }                      // steel edge
+            // Two strap bindings with the feet turned out.
+            for s: Float in [-1, 1] {
+                let a = s * 0.26, dx = x + 0.004, dz = z - s * 0.27, u = dx * cos(a) - dz * sin(a), v = dx * sin(a) + dz * cos(a), tone = z + x * 0.5 < 0 ? k.left : k.left
+                func block(_ uc: Float, _ hu: Float, _ hv: Float, _ t: F3) { if abs(u - uc) < hu && abs(v) < hv { c = t * (v < -hv + 0.007 ? 1.7 : 1) + (v < -hv + 0.007 ? 0.03 : 0) } }
+                block(0.005, 0.118, 0.052, F3(repeating: 0.022)); block(0.090, 0.028, 0.042, tone * 0.8); block(-0.055, 0.040, 0.038, tone * 0.8)
+                block(-0.102, 0.020, 0.058, F3(repeating: 0.012)); block(-0.106, 0.008, 0.046, tone)
+                block(-0.004, 0.026, 0.062, F3(repeating: 0.03)); block(-0.004, 0.012, 0.055, tone); block(0.088, 0.017, 0.060, F3(repeating: 0.03)); block(0.088, 0.008, 0.052, tone)
+            }
+            let q = x / max(half, 0.001), shine = exp(-pow((q + 0.45) / 0.13, 2)) * 0.13, bend = e > 0.60 ? 1 - 0.35 * exp(-pow((e - 0.645) / 0.030, 2)) + 0.18 * step(0.69, 0.75, e) : 1
+            c = c * (1.06 - 0.30 * q * q * q * q) * bend + shine
+            let o = (j * w + i) * 4; for n in 0..<3 { px[o + n] = UInt8(min(pow(min(max(c[n], 0), 1), 1 / 2.2), 1) * 255 * cover) }; px[o + 3] = UInt8(255 * cover)
+        } }
+        let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: CGDataProvider(data: Data(px) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
+    }
+    /// Skis or snowboard, each shown lying down in the skin you wear.
+    private func gearButton(_ r: CGRect, _ g: GameState) {
+        let k = g.profile.design(g.profile.skin), half = (r.width - 8) / 2
+        for (i, name) in ["Skis", "Snowboard"].enumerated() {
+            let b = CGRect(x: r.minX + CGFloat(i) * (half + 8), y: r.minY, width: half, height: r.height), on = g.profile.ride == i
+            option(b, "gear\(i)", .gear(i), NSColor(srgbRed: 0.05, green: 0.50, blue: 0.85, alpha: 1), selected: on, radius: 14)
+            for side in (i == 1 ? [2] : [0, 1]) as [Int] {
+                let wide: CGFloat = side == 2 ? 18 : 11, long: CGFloat = side == 2 ? 88 : 96
+                NSGraphicsContext.saveGraphicsState()
+                let m = NSAffineTransform(); m.translateX(by: b.midX - long / 2, yBy: side == 2 ? b.maxY - 17 : b.maxY - 11 - CGFloat(side) * 11); m.rotate(byDegrees: -90); m.concat()
+                (side == 2 ? boardPicture(k, small: true) : skiPicture(k, side, small: true)).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: long))
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            text(name, CGPoint(x: b.midX, y: b.minY + 6), 14, .bold, on ? .white : NSColor(white: 1, alpha: 0.85), align: 0.5)
+        }
+    }
+    func name(_ p: Page) -> String { board ? [.ski: "Free Ride", .skis: "Snowboards", .school: "Board School"][p] ?? p.title : p.title }
     /// Colour builds up in whatever is pointed at, and drains from the rest. Hits from the last frame decide what that is.
     func warm() {
         let now = CACurrentMediaTime(), dt = min(now - lastMenu, 0.05); lastMenu = now
@@ -284,10 +339,12 @@ extension HUD {
     /// Paint a pair of your own. Every click shows at once on the skis.
     private func makerPage(_ a: CGRect, _ g: GameState) {
         let p = g.profile, k = p.design(Skin.draft), tall = min(a.height - 20, 540), wide = tall * 0.205, x = a.minX + wide * 2 + 74, color = Page.skis.color
-        for side in [0, 1] { skiPicture(k, side).draw(in: CGRect(x: a.minX + CGFloat(side) * (wide + 14), y: a.maxY - tall, width: wide, height: tall)) }
+        if board { boardPicture(k).draw(in: CGRect(x: a.minX + wide * 0.5 + 7, y: a.maxY - tall, width: tall * 0.194, height: tall)) }
+        else { for side in [0, 1] { skiPicture(k, side).draw(in: CGRect(x: a.minX + CGFloat(side) * (wide + 14), y: a.maxY - tall, width: wide, height: tall)) } }
         text("Make your own", CGPoint(x: x, y: a.maxY - 30), 26, .bold)
         let q: CGFloat = min((a.maxX - x - 7 * 8) / 8, 50); var y = a.maxY - 48
-        for (part, name) in ["Left ski", "Right ski"].enumerated() {
+        let parts: [String] = board ? ["Nose", "Tail"] : ["Left ski", "Right ski"]
+        for (part, name) in parts.enumerated() {
             y -= 24; text(name, CGPoint(x: x, y: y), 15, .semibold); y -= 6
             for (i, c) in Skin.paints.enumerated() {
                 let r = CGRect(x: x + CGFloat(i % 8) * (q + 8), y: y - q - CGFloat(i / 8) * (q + 8), width: q, height: q), id = "paint\(part)-\(i)", on = p.mine[part] == i, d: CGFloat = on ? 7 : 5 - 4 * (heat[id] ?? 0)
@@ -310,7 +367,7 @@ extension HUD {
         let b = CGRect(x: r.maxX + 8, y: r.minY, width: w, height: 46)
         option(b, "unmade", .make(false), color, selected: false); text("Back", CGPoint(x: b.midX, y: b.midY - 12), 19, .bold, align: 0.5)
         let short = Skin.makePrice - p.coins
-        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it" : "Saving adds it to your skis for good", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
+        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
     }
     private func flagArt(_ p: CGPoint, _ c: F3, _ style: Float, _ k: CGFloat) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74 * k).fill()
@@ -328,13 +385,13 @@ extension HUD {
         flagPictures[key]!.draw(in: CGRect(x: p.x + 3, y: p.y + 74 * k - 36 * k, width: 54 * k, height: 36 * k))
     }
     private func schoolPage(_ a: CGRect, _ g: GameState, _ w: World) {
-        let cols = 7, gap: CGFloat = 10, cw = min((a.width + gap) / CGFloat(cols) - gap, 140), k = (cw - 16) / 121, ch = 74 * k + 42
+        let lessons = g.profile.lessons, cols = 7, gap: CGFloat = 10, cw = min((a.width + gap) / CGFloat(cols) - gap, 140), k = (cw - 16) / 121, ch = 74 * k + 42
         var y = a.maxY
         for group in Trick.Group.allCases {
-            let title = group.rawValue, list = Lesson.all.indices.filter { Lesson.all[$0].trick.group == group }
+            let title = group.rawValue, list = lessons.indices.filter { lessons[$0].trick.group == group }; if list.isEmpty { continue }
             text(title, CGPoint(x: a.minX, y: y - 22), 20, .bold); y -= 32
             for (n, i) in list.enumerated() {
-                let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: y - ch - CGFloat(n / cols) * (ch + gap), width: cw, height: ch), l = Lesson.all[i], id = "lesson\(i)"
+                let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: y - ch - CGFloat(n / cols) * (ch + gap), width: cw, height: ch), l = lessons[i], id = "lesson\(i)"
                 option(r, id, .lesson(i), Page.school.color, selected: false, radius: 12)
                 let p = CGRect(x: r.midX - 121 * k / 2, y: r.maxY - 9 - 74 * k, width: 121 * k, height: 74 * k)
                 NSColor(white: 0, alpha: 0.35).setFill(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).fill()
@@ -347,12 +404,12 @@ extension HUD {
             y -= CGFloat((list.count + cols - 1) / cols) * (ch + gap) + 14
         }
         let i = focus.flatMap { $0.hasPrefix("lesson") ? Int($0.dropFirst(6)) : nil }
-        text(i.map { Lesson.all[$0].how } ?? "Pick a trick to see how it is done", CGPoint(x: a.minX, y: y - 14), 16, .semibold)
+        text(i.map { lessons[$0].how } ?? "Pick a trick to see how it is done", CGPoint(x: a.minX, y: y - 14), 16, .semibold)
     }
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
         let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
-                     ("Distance skied", d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
+                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)

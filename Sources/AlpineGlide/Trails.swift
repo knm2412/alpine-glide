@@ -9,7 +9,7 @@ struct Terrain {
     var peak = F4(1, 0, 0, 0)       // height, seed, landmark peak size, 0 sharp pyramid or 1 volcano
     static let school = Terrain()          // plain snow, for lessons and the menu
     static let freeSki = Terrain(mogul: 0.6, ramp: 1.4, patches: true)
-    static let hills = Terrain(mood: 0, slope: 0.36, curve: 0.45, bump: 0.5, mogul: 0.8, trees: 0.5, peak: F4(0.8, 9, 0, 0))
+    static let hills = Terrain(mood: 0, slope: 0.36, curve: 0.45, bump: 0.5, mogul: 0.62, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 
 /// Trail ratings as they appear on North American trail signs.

@@ -8,7 +8,7 @@ import SkiInput
 struct Uniforms {
     var viewProj = float4x4(), shadowNear = float4x4(), shadowFar = float4x4()
     var cam = F4(), right = F4(), up = F4(), fwd = F4(), sunDir = F4(), sunCol = F4(), zenith = F4(), horizon = F4()
-    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4(), ta0 = F4(), ta1 = F4(), tb0 = F4(), tb1 = F4(), form = F4(), marks = F4(), pieces = (F4(), F4(), F4(), F4(), F4(), F4(), F4(), F4()), peak = F4()
+    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4(), ta0 = F4(), ta1 = F4(), tb0 = F4(), tb1 = F4(), form = F4(), marks = F4(), pieces = (F4(), F4(), F4(), F4(), F4(), F4(), F4(), F4()), peak = F4(), second = F4()
 }
 
 final class Renderer {
@@ -53,7 +53,7 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.railRamp(), MeshBuilder.chair(fine: false), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation(), MeshBuilder.rider(), MeshBuilder.riderHead(), MeshBuilder.rider(greeter: true), MeshBuilder.upperArm(), MeshBuilder.forearm(peace: false), MeshBuilder.forearm(peace: true), MeshBuilder.riderHead(fine: true), MeshBuilder.gondola(), MeshBuilder.chair(fine: true), MeshBuilder.chairBar(), MeshBuilder.rider(standing: true), MeshBuilder.gondola(door: true), MeshBuilder.liftHut(), MeshBuilder.wing(), MeshBuilder.ring()]
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.railRamp(), MeshBuilder.chair(fine: false), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation(), MeshBuilder.rider(), MeshBuilder.riderHead(), MeshBuilder.rider(greeter: true), MeshBuilder.upperArm(), MeshBuilder.forearm(peace: false), MeshBuilder.forearm(peace: true), MeshBuilder.riderHead(fine: true), MeshBuilder.gondola(), MeshBuilder.chair(fine: true), MeshBuilder.chairBar(), MeshBuilder.rider(standing: true), MeshBuilder.gondola(door: true), MeshBuilder.liftHut(), MeshBuilder.wing(), MeshBuilder.ring(), MeshBuilder.board()]
         func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
@@ -119,7 +119,7 @@ final class Renderer {
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
-        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails() + w.chairs + w.sportParts
+        let instances = w.scenery() + [w.board ? [] : (0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails() + w.chairs + w.sportParts + [w.board ? [Inst(m: w.skiMat[0], color: w.skiColors[0])] : []]
         let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
         let UL = MemoryLayout<Uniforms>.stride
         // Trees are the heaviest thing here, so draw only those that can be seen or can cast a shadow in view.
@@ -240,7 +240,7 @@ final class Renderer {
             u.marks = F4(Float(j.kAt), Float(j.sizeAt), 0, 0); let p = j.pieces.map { F4(Float($0.s), Float($0.drop), Float($0.slope), Float($0.bend)) }
             u.pieces = (p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
         }
-        u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.skiDown.z = w.wasted
+        u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.second = w.skiColors[1]; u.skiDown.z = w.wasted
         return u
     }
 }

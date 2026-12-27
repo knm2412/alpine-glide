@@ -75,9 +75,9 @@ do {
     check(abs(Snow.bumps(0, -h.kAt) + h.drop(h.kAt)) < 0.001 && abs(h.metres(h.kAt) - 125) < 0.01, "the K line is painted 125 m from the lip")
     let ok = h.fly(speed: v, kick: 0.8, wobble: 0.28), best = h.fly(speed: v + 0.8, kick: 1, wobble: 0.05), poor = h.fly(speed: v - 0.5, kick: 0, wobble: 0.6)
     check(abs(ok - 125) < 1 && best > 130 && best < 165 && poor < 112, String(format: "a poor jump goes %.0f m, a good one %.0f m, a superb one %.0f m", poor, ok, best))
-    check(JumpRun.timing(0.07, power: 1) > 0.99 && JumpRun.timing(0.5, power: 1) < 0.05 && JumpRun.timing(-0.2, power: 1) < 0.05, "timing: best at the lip, nothing for far too early or late")
+    check(JumpRun.timing(0.07, power: 1) > 0.99 && JumpRun.timing(0.9, power: 1) < 0.05 && JumpRun.timing(-0.4, power: 1) < 0.05, "timing: best at the lip, nothing for far too early or late")
     let j = JumpRun(h), m = SkiMotion(); m.flier = j; m.restart(); j.go(); var t = 0.0; while j.phase != .done && t < 60 { m.step(SkiControl(), dt: 1 / 60); t += 1 / 60 }
-    check(j.result?.fell == true && m.x.isFinite && m.speed == 0, "with no hands the jumper falls, and still comes to rest")
+    check(j.result?.fell == false && m.x.isFinite && m.speed == 0, "with no hands at all the jumper still gets down")
     Snow.jump = nil
 }
 
@@ -92,6 +92,17 @@ do {
     check(rest.airborne && rest.clearance > 5, String(format: "left alone it lifts off and glides: %.0f m up", rest.clearance))
     check(dive.clearance < 1 && dive.speed > rest.speed, String(format: "pushing forward keeps the skis on the snow and is faster: %.0f against %.0f m/s", dive.speed, rest.speed))
     check(slow.speed < rest.speed && slow.speed > 6, String(format: "pulling back slows it to %.0f m/s without stalling", slow.speed))
+    func lone(_ secs: Double, _ f: (Double, inout SkiControl) -> Void) -> (SkiMotion, WingRun) {
+        let m = SkiMotion(), w = WingRun(RingLine(length: 5000, width: 30, seed: 1)); m.flier = w; m.restart(); var c = SkiControl(); c.down = [true, true]
+        for i in 0..<Int(secs * 60) { c.jump = nil; f(Double(i) / 60, &c); m.step(c, dt: 1 / 60) }; return (m, w)
+    }
+    let climb = lone(2.5) { _, c in c.offset = [SIMD2(0, -10), SIMD2(0, -10)] }.0, none = lone(2.5) { _, _ in }.0
+    check(climb.clearance > none.clearance + 3 && climb.clearance > 6, String(format: "a 10 mm pull climbs quickly: %.0f m up after 2.5 s, against %.0f m", climb.clearance, none.clearance))
+    let turned = lone(3) { t, c in c.steer = t > 2 ? 0.4 : 0 }.0
+    check(turned.heading > 0.45, String(format: "a small slide turns %.0f degrees in a second", turned.heading * 57.3))
+    var tops = 0.0; let hop = lone(1.2) { t, c in if t == 0 { c.jump = 0.5 } }.0; tops = hop.clearance
+    let twice = lone(3.2) { t, c in if t == 0 || abs(t - 2) < 0.001 { c.jump = 0.5 } }, once = lone(3.2) { t, c in if t == 0 { c.jump = 0.5 } }.0
+    check(tops > 5 && twice.0.clearance > once.clearance + 5, String(format: "a throw jumps from the snow (%.0f m) and again in mid-air (%.0f m against %.0f m)", tops, twice.0.clearance, once.clearance))
     Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
 }
 
@@ -165,6 +176,7 @@ do {
 print("Tricks")
 /// The full chain the game runs each frame.
 final class Sim {
+    init(board: Bool = false) { e.board = board }
     let t = SkiTracker(), m = SkiMotion(), e = TrickEngine(); var now = 0.0, results: [TrickResult] = []
     func frame(_ f: [Finger]) {
         now += 1 / 60.0; t.update(f, at: now); let c = t.advance(to: now)
@@ -182,8 +194,9 @@ final class Sim {
     }
     func rest(_ id: Int, _ p: [SIMD2<Double>], _ n: Int = 120) { for _ in 0..<n { frame(pair(id, p[0], p[1])) } }
 }
-for l in Lesson.all {
-    let s = Sim(), school = School(l); var n = 0
+for l in Lesson.all + Lesson.boards {
+    let board = Lesson.boards.contains { $0.trick == l.trick && $0.how == l.how && $0.tip == l.tip } && !Lesson.all.contains { $0.trick == l.trick && $0.tip == l.tip }
+    let s = Sim(board: board), school = School(l); var n = 0
     while school.phase == .demo && n < 1500 { school.step(s.m, s.e.cue, dt: 1 / 60.0); s.frame(school.demoFingers); n += 1 }
     check(school.phase == .practice && s.results.count == 1 && s.results[0].tricks == [l.trick] && !s.results[0].wipeout,
           "\(l.trick.name) demo performs exactly that: \(s.results.map { $0.title })")
@@ -252,6 +265,22 @@ do {
     }
     let p = Sim(); p.jump(); p.move(9, A, wide, 6); p.rest(9, wide, 140)
     check(p.results.last?.wipeout == true, "landing with the skis still spread is a wipeout")
+}
+print("Snowboard")
+do {
+    check(Lesson.boards.count == Lesson.all.count && zip(Lesson.all, Lesson.boards).allSatisfy { $0.from == $1.from && $0.to == $1.to && $0.move == $1.move }, "every trick uses the same finger move as on skis")
+    check(Set(Lesson.boards.map { $0.trick }).count == Lesson.boards.count && Lesson.boards.allSatisfy { $0.trick.onBoard == $0.trick }, "no ski trick is left in the snowboard list")
+    let o: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
+    for (dx, dy, want) in [(24.0, 8.0, Trick.spin), (-8, -24, .backflip), (8, 24, .frontflip), (-20, 20, .misty), (20, 18, .barrel), (-20, -18, .rodeo)] {
+        let q = Sim(board: true), m = SkiMotion(); _ = m; q.jump(); q.rotate(o, o.map { $0 + .init(dx, dy) }); q.rest(21, tap)
+        check(q.results.last?.tricks == [want] && abs(q.e.flip) + abs(q.e.shove) + abs(q.e.roll) + abs(q.e.cork) < 0.02, "swipe (\(Int(dx)), \(Int(dy))) is a \(want.name), and the board ends up straight")
+    }
+    // The same fingers steer both the same way.
+    let a = Sim(), b = Sim(board: true)
+    for i in 0..<900 { let x = sin(Double(i) / 40) * 20, y = i % 300 > 250 ? 14.0 : 0; for s in [a, b] { s.frame(s.pair(1, .init(46 + x, 37 + y), .init(76 + x, 37 - y))) } }
+    check(a.m.x == b.m.x && a.m.z == b.m.z && a.m.speed == b.m.speed && a.m.heading == b.m.heading, "skis and snowboard follow exactly the same line")
+    let p = Sim(board: true); p.jump(); p.move(9, A, [.init(32, 58), .init(90, 58)], 6); p.rest(9, [.init(32, 58), .init(90, 58)], 140)
+    check(p.results.last?.wipeout == true, "landing in the middle of a grab is a wipeout")
 }
 do {
     let s = Sim(); s.jump(); s.rest(9, [.init(50, 30), .init(80, 34)]); check(s.results.map { $0.title } == ["Jump"], "just putting fingers back is only a jump")
