@@ -2,6 +2,8 @@
 
 A skiing game for the MacBook trackpad. Each finger is a ski.
 
+Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
+
 **Status:** early. Right now this is the **Trackpad Lab**, a test app that proves the two-finger controls before the full game is built. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Controls
