@@ -21,6 +21,12 @@ struct Mood {
         Mood(name: "Storm", sun: normalize(F3(-0.35, 0.60, -0.50)), sunCol: F3(0.55, 0.60, 0.68),
              zenith: F3(0.26, 0.31, 0.38), horizon: F3(0.42, 0.47, 0.54), fog: F3(0.40, 0.45, 0.52),
              exposure: 1.05, cloud: 1.0, fogDensity: 0.011, snowfall: 1),
+        Mood(name: "Alpenglow", sun: normalize(F3(0.62, 0.20, -0.70)), sunCol: F3(4.4, 1.55, 1.25),
+             zenith: F3(0.10, 0.11, 0.38), horizon: F3(0.66, 0.30, 0.46), fog: F3(0.44, 0.26, 0.42),
+             exposure: 0.58, cloud: 0.55, fogDensity: 0.00014, snowfall: 0.05),
+        Mood(name: "Glacier Dawn", sun: normalize(F3(-0.60, 0.34, -0.55)), sunCol: F3(3.6, 2.75, 2.05),
+             zenith: F3(0.10, 0.30, 0.56), horizon: F3(0.62, 0.66, 0.72), fog: F3(0.50, 0.58, 0.68),
+             exposure: 0.48, cloud: 0.30, fogDensity: 0.00025, snowfall: 0.12),
     ]
     static func blend(_ a: Mood, _ b: Mood, _ t: Float) -> Mood {
         func m(_ k: KeyPath<Mood, F3>) -> F3 { a[keyPath: k] + (b[keyPath: k] - a[keyPath: k]) * t }

@@ -1,0 +1,255 @@
+import AppKit
+import SkiInput
+
+enum Page: Int, CaseIterable {
+    case ski, school, hills, skis, flags, stats, settings
+    var title: String { ["Ski", "Ski School", "Hills", "Skis", "Flags", "Stats", "Settings"][rawValue] }
+    var color: NSColor {
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.13, 0.40, 0.92), (0.05, 0.55, 0.38), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55)]
+        return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
+    }
+}
+enum MenuHit { case page(Page), lesson(Int), test, hill(Int), skin(Int), flag(Int), setting(Int, Int) }
+
+func display(_ c: F3) -> NSColor {
+    func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
+    return NSColor(srgbRed: g(c.x), green: g(c.y), blue: g(c.z), alpha: 1)
+}
+
+/// The start screen. Every option fills with colour that bleeds down from its top edge when pointed at.
+extension HUD {
+    func menu(_ s: CGSize, _ w: World, _ g: GameState) {
+        let W = s.width, H = s.height, night = NSColor(srgbRed: 0.015, green: 0.03, blue: 0.07, alpha: 1)
+        NSGradient(colors: [night.withAlphaComponent(0.86), night.withAlphaComponent(0.50), night.withAlphaComponent(g.page == nil ? 0 : 0.30)], atLocations: [0, 0.32, 0.62], colorSpace: .sRGB)!
+            .draw(in: CGRect(origin: .zero, size: s), angle: 0)
+        NSAttributedString(string: "Alpine Glide", attributes: [.font: NSFont.systemFont(ofSize: 58, weight: .black, width: .expanded), .foregroundColor: NSColor.white, .kern: -1.5])
+            .draw(at: CGPoint(x: 60, y: H - 116))
+
+        let now = CACurrentMediaTime(), dt = min(now - lastMenu, 0.05); lastMenu = now
+        // Hits from the last frame decide what is under the pointer.
+        if let m = mouse { focus = hits.first { $0.rect.contains(m) }?.id }
+        for id in Set(heat.keys).union(focus.map { [$0] } ?? []) {
+            let on = id == focus, v = (heat[id] ?? 0) + (on ? 1 : -1) * CGFloat(dt) / (on ? 0.42 : 0.30)
+            heat[id] = v <= 0 ? nil : min(v, 1)
+        }
+        if let f = forceHover { focus = f; heat[f] = forceHeat }
+        hits = []
+
+        let oh: CGFloat = min(58, (H - 250) / 7 - 8)
+        for p in Page.allCases {
+            let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
+            option(r, id, .page(p), p.color, selected: open)
+            let t = NSAttributedString(string: p.title, attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
+            t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
+            let side = p == .ski ? Hill.all[g.profile.hill].name : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
+            if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
+        }
+        text("Point or use the arrow keys, then click or press Space.  Esc closes a page.  Command-Q quits.", CGPoint(x: 60, y: 26), 12, .medium, dim)
+        guard let page = g.page else { return }
+        let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
+        switch page {
+        case .ski: break
+        case .school: schoolPage(a, g, w)
+        case .hills:
+            grid(a, count: Hill.all.count, cols: 3, h: 138, title: "Choose a hill", color: page.color, id: "hill", picked: g.profile.hill, hit: { .hill($0) }) { r, i in self.hillArt(r, Hill.all[i]) }
+        case .skis:
+            grid(a, count: Skin.all.count, cols: 4, h: 120, title: "Choose your skis", color: page.color, id: "skin", picked: g.profile.skin, hit: { .skin($0) }) { r, i in
+                let k = Skin.all[i]
+                for (n, c) in [k.left, k.right].enumerated() { self.skiArt(CGRect(x: r.minX + 18, y: r.maxY - 36 - CGFloat(n) * 24, width: r.width - 36, height: 16), display(c), k.pattern) }
+                self.text(k.name, CGPoint(x: r.midX, y: r.minY + 14), 15, .semibold, align: 0.5)
+            }
+        case .flags:
+            grid(a, count: Flag.all.count, cols: 3, h: 130, title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
+                let f = Flag.all[i]
+                for (n, c) in [f.a, f.b].enumerated() { self.flagArt(CGPoint(x: r.midX - 66 + CGFloat(n) * 76, y: r.minY + 40), display(c), f.style) }
+                self.text(f.name, CGPoint(x: r.midX, y: r.minY + 13), 15, .semibold, align: 0.5)
+            }
+        case .stats: statsPage(a, g.profile)
+        case .settings: settingsPage(a, g)
+        }
+    }
+
+    // MARK: colour bleed
+    private func option(_ r: CGRect, _ id: String, _ hit: MenuHit, _ color: NSColor, selected: Bool, radius: CGFloat = 10) {
+        let shape = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
+        NSColor(srgbRed: 0.05, green: 0.08, blue: 0.14, alpha: 0.72).setFill(); shape.fill()
+        if selected { color.withAlphaComponent(0.42).setFill(); shape.fill() }
+        if let h = heat[id] { bleed(r, shape, color, h) }
+        if selected { NSColor.white.setStroke(); let b = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1); b.lineWidth = 2; b.stroke() }
+        hits.append((r, id, hit))
+    }
+    /// Paint running down from the top edge: an uneven front, with drips that race ahead of it.
+    private func bleed(_ r: CGRect, _ shape: NSBezierPath, _ color: NSColor, _ heat: CGFloat) {
+        NSGraphicsContext.saveGraphicsState(); shape.addClip()
+        let e = heat * heat * (3 - 2 * heat), n = max(Int(r.width / 3), 8), seed = r.minX * 0.013 + r.minY * 0.031
+        for (lead, alpha) in [(CGFloat(1.0), CGFloat(0.45)), (0.80, 1.0)] {        // a thin wash runs ahead of the solid colour
+            let p = NSBezierPath(); p.move(to: CGPoint(x: r.minX, y: r.maxY + 1))
+            for i in 0...n {
+                let x = CGFloat(i) / CGFloat(n), px = x * r.width / 46 + seed
+                let wave = 0.5 + 0.28 * sin(px * 1.7 + seed * 9) + 0.22 * sin(px * 3.9 + 1.3)
+                let cell = px.rounded(.down), d = px - cell - 0.5, rnd = abs(sin(cell * 12.99 + seed * 4)) * 0.9 + 0.1
+                let drip = exp(-d * d * 34) * rnd
+                // Uneven while running, but always past the bottom edge once full.
+                let depth = e * (0.62 + 0.40 * wave + 0.75 * drip) * lead + e * e * 0.75
+                p.line(to: CGPoint(x: r.minX + x * r.width, y: r.maxY - depth * r.height))
+            }
+            p.line(to: CGPoint(x: r.maxX, y: r.maxY + 1)); p.close()
+            color.withAlphaComponent(alpha).setFill(); p.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+
+    // MARK: pages
+    private func heading(_ a: CGRect, _ y: CGFloat, _ s: String) {
+        text(s, CGPoint(x: a.minX, y: y), 26, .bold)
+    }
+    /// Cards along the bottom, leaving the live scene visible above.
+    private func grid(_ a: CGRect, count: Int, cols: Int, h: CGFloat, title: String, color: NSColor, id: String, picked: Int, hit: (Int) -> MenuHit, art: (CGRect, Int) -> Void) {
+        let gap: CGFloat = 12, cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), rows = (count + cols - 1) / cols
+        for i in 0..<count {
+            let r = CGRect(x: a.minX + CGFloat(i % cols) * (cw + gap), y: a.minY + CGFloat(rows - 1 - i / cols) * (h + gap), width: cw, height: h)
+            option(r, "\(id)\(i)", hit(i), color, selected: i == picked, radius: 12); art(r, i)
+        }
+        heading(a, a.minY + CGFloat(rows) * (h + gap) + 8, title)
+    }
+    private func hillArt(_ r: CGRect, _ h: Hill) {
+        let m = Mood.all[h.mood], e = m.exposure * 1.5, p = CGRect(x: r.minX + 10, y: r.minY + 48, width: r.width - 20, height: r.height - 58)
+        NSGraphicsContext.saveGraphicsState(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).addClip()
+        NSGradient(starting: display(m.horizon * e), ending: display(m.zenith * e))!.draw(in: p, angle: 90)
+        for (k, tone) in [(0, Float(0.35)), (1, 0.8)] {
+            let b = NSBezierPath(); b.move(to: p.origin)
+            for i in 0...40 {
+                let x = CGFloat(i) / 40, q = Double(x) * (5 + Double(k) * 2) + h.slope * 60 + Double(k) * 3
+                let peak = k == 0 ? 0.45 + 0.25 * abs(sin(q)) + 0.10 * abs(sin(q * 2.7)) : 0.12 + (1 - Double(x)) * h.slope * 1.3 + 0.03 * h.bump * sin(q * 2)
+                b.line(to: CGPoint(x: p.minX + x * p.width, y: p.minY + CGFloat(peak) * p.height))
+            }
+            b.line(to: CGPoint(x: p.maxX, y: p.minY)); b.close()
+            display((m.horizon * 0.5 + m.sunCol * 0.16) * e * tone).setFill(); b.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        text(h.name, CGPoint(x: r.minX + 14, y: r.minY + 25), 15, .bold)
+        text(h.note, CGPoint(x: r.minX + 14, y: r.minY + 8), 12, .medium, NSColor(white: 1, alpha: 0.85))
+        // Trail grade sign: circle, square or diamond.
+        let c = CGPoint(x: r.maxX - 24, y: r.minY + 26), b: NSBezierPath
+        switch h.grade {
+        case .green: b = NSBezierPath(ovalIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)); NSColor(srgbRed: 0.20, green: 0.75, blue: 0.35, alpha: 1).setFill()
+        case .blue: b = NSBezierPath(rect: CGRect(x: c.x - 7.5, y: c.y - 7.5, width: 15, height: 15)); NSColor(srgbRed: 0.20, green: 0.50, blue: 1, alpha: 1).setFill()
+        case .black:
+            b = NSBezierPath(); b.move(to: CGPoint(x: c.x, y: c.y + 10)); b.line(to: CGPoint(x: c.x + 10, y: c.y)); b.line(to: CGPoint(x: c.x, y: c.y - 10)); b.line(to: CGPoint(x: c.x - 10, y: c.y)); b.close(); NSColor.black.setFill()
+        }
+        b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
+        text(h.grade.rawValue, CGPoint(x: r.maxX - 14, y: r.minY + 2), 10, .semibold, NSColor(white: 1, alpha: 0.85), align: 1)
+    }
+    private func pattern(_ p: Float, _ r: CGRect, _ c: NSColor, _ dark: NSColor) {
+        c.setFill()
+        switch Int(p) {
+        case 1: NSGradient(starting: dark, ending: c)!.draw(in: r, angle: 0)
+        case 2: let q = r.height / 2; for i in 0..<Int(r.width / q) + 1 { for j in 0..<2 where (i + j) % 2 == 0 { CGRect(x: r.minX + CGFloat(i) * q, y: r.minY + CGFloat(j) * q, width: q, height: q).fill() } }
+        case 3: let b = NSBezierPath(); for i in 0...Int(r.width / 8) { let q = CGPoint(x: r.minX + CGFloat(i) * 8, y: i % 2 == 0 ? r.minY + 3 : r.maxY - 3); if i == 0 { b.move(to: q) } else { b.line(to: q) } }; b.lineWidth = 4; c.setStroke(); b.stroke()
+        case 4: for i in 0..<Int(r.width / 14) { NSBezierPath(ovalIn: CGRect(x: r.minX + 4 + CGFloat(i) * 14, y: r.midY - 4, width: 8, height: 8)).fill() }
+        case 5: CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6).fill()
+        default: for i in 0..<Int(r.width / 22) + 1 { let x = r.minX + CGFloat(i) * 22, b = NSBezierPath(); b.move(to: CGPoint(x: x, y: r.minY)); b.line(to: CGPoint(x: x + 9, y: r.minY)); b.line(to: CGPoint(x: x + 17, y: r.maxY)); b.line(to: CGPoint(x: x + 8, y: r.maxY)); b.close(); b.fill() }
+        }
+    }
+    private func skiArt(_ r: CGRect, _ c: NSColor, _ p: Float) {
+        let dark = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1), b = NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
+        NSGraphicsContext.saveGraphicsState(); b.addClip(); dark.setFill(); r.fill(); pattern(p, r, c, dark)
+        c.setFill(); CGRect(x: r.maxX - 26, y: r.minY, width: 26, height: r.height).fill(); CGRect(x: r.minX, y: r.minY, width: 16, height: r.height).fill()
+        NSGraphicsContext.restoreGraphicsState(); NSColor(white: 1, alpha: 0.55).setStroke(); b.lineWidth = 1; b.stroke()
+    }
+    private func flagArt(_ p: CGPoint, _ c: NSColor, _ style: Float) {
+        NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74).fill()
+        let r = CGRect(x: p.x + 3, y: p.y + 36, width: 54, height: 36), b = NSBezierPath()
+        if style >= 10 { b.move(to: CGPoint(x: r.minX, y: r.maxY)); b.line(to: CGPoint(x: r.maxX, y: r.midY)); b.line(to: r.origin); b.close() } else { b.appendRect(r) }
+        NSGraphicsContext.saveGraphicsState(); b.addClip()
+        switch Int(style) % 10 {
+        case 0: c.setFill(); r.fill()
+        case 1: NSColor.white.setFill(); r.fill(); c.setFill(); for i in 0..<6 { for j in 0..<4 where (i + j) % 2 == 0 { CGRect(x: r.minX + CGFloat(i) * 9, y: r.minY + CGFloat(j) * 9, width: 9, height: 9).fill() } }
+        case 2: NSColor.white.setFill(); r.fill(); c.setFill(); for j in 0..<3 { CGRect(x: r.minX, y: r.minY + CGFloat(j) * 12 + 6, width: r.width, height: 6).fill() }
+        default: NSColor.white.setFill(); r.fill(); c.setFill(); let d = NSBezierPath(); d.move(to: CGPoint(x: r.minX, y: r.maxY)); d.line(to: CGPoint(x: r.maxX, y: r.maxY)); d.line(to: r.origin); d.close(); d.fill()
+        }
+        NSGraphicsContext.restoreGraphicsState()
+    }
+    private func schoolPage(_ a: CGRect, _ g: GameState, _ w: World) {
+        let cw: CGFloat = 146, ch: CGFloat = 122, gap: CGFloat = 10, cols = max(Int((a.width + gap) / (cw + gap)), 1)
+        var y = a.maxY
+        for (title, list) in [("On the snow", Lesson.all.indices.filter { !Lesson.all[$0].trick.inAir }), ("In the air", Lesson.all.indices.filter { Lesson.all[$0].trick.inAir })] {
+            text(title, CGPoint(x: a.minX, y: y - 22), 20, .bold); y -= 32
+            for (k, i) in list.enumerated() {
+                let r = CGRect(x: a.minX + CGFloat(k % cols) * (cw + gap), y: y - ch - CGFloat(k / cols) * (ch + gap), width: cw, height: ch), l = Lesson.all[i], id = "lesson\(i)"
+                option(r, id, .lesson(i), Page.school.color, selected: false, radius: 12)
+                let k: CGFloat = 0.94, p = CGRect(x: r.midX - 121 * k / 2, y: r.maxY - 12 - 74 * k, width: 121 * k, height: 74 * k)
+                NSColor(white: 0, alpha: 0.35).setFill(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).fill()
+                let jump = l.trick == .jump
+                guide(p, k, jump ? Lesson.throwFrom : l.from, jump ? Lesson.throwTo : l.to, l.move, focus == id ? Double(w.time) : nil, small: true)
+                let done = g.profile.learned.contains(l.trick.rawValue)
+                text(l.trick.name, CGPoint(x: r.midX - (done ? 9 : 0), y: r.minY + 11), 13, .semibold, align: 0.5)
+                if done { check(CGPoint(x: r.maxX - 22, y: r.minY + 13)) }
+            }
+            y -= CGFloat((list.count + cols - 1) / cols) * (ch + gap) + 14
+        }
+        let i = focus.flatMap { $0.hasPrefix("lesson") ? Int($0.dropFirst(6)) : nil }
+        text(i.map { Lesson.all[$0].how } ?? "Pick a trick to see how it is done", CGPoint(x: a.minX, y: y - 14), 16, .semibold)
+    }
+    private func statsPage(_ a: CGRect, _ p: Profile) {
+        heading(a, a.maxY - 28, "Your stats")
+        let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
+                     ("Distance skied", d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Wipeouts", p.wipeouts.formatted())]
+        let cw = min((a.width - 24) / 3, 260)
+        for (i, t) in items.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)
+            panel(r, 12, 0.72); text(t.1, CGPoint(x: r.minX + 18, y: r.minY + 44), 34, .bold); text(t.0, CGPoint(x: r.minX + 18, y: r.minY + 20), 14, .medium, dim)
+        }
+    }
+    private func settingsPage(_ a: CGRect, _ g: GameState) {
+        heading(a, a.maxY - 28, "Settings")
+        for (i, s) in Profile.settings.enumerated() {
+            let y = a.maxY - 88 - CGFloat(i) * 52
+            text(s.name, CGPoint(x: a.minX, y: y + 11), 16, .semibold)
+            let w: CGFloat = min(126, (a.width - 230) / 3 - 8)
+            for (k, o) in s.options.enumerated() {
+                let r = CGRect(x: a.minX + 220 + CGFloat(k) * (w + 8), y: y, width: w, height: 40), on = g.profile[keyPath: s.key] == k
+                option(r, "set\(i)-\(k)", .setting(i, k), Page.settings.color, selected: on, radius: 9)
+                text(o, CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
+            }
+        }
+        let r = CGRect(x: a.minX, y: a.maxY - 88 - 7 * 52 - 8, width: 200, height: 42)
+        option(r, "test", .test, Page.settings.color, selected: false, radius: 9); text("Run trackpad test", CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
+    }
+
+    /// Moves the keyboard focus to the nearest option in a direction.
+    func moveFocus(_ dx: CGFloat, _ dy: CGFloat) {
+        mouse = nil
+        guard let f = focus, let from = hits.first(where: { $0.id == f })?.rect else { focus = hits.first?.id; return }
+        let best = hits.filter { $0.id != f }.compactMap { h -> (String, CGFloat)? in
+            let x = h.rect.midX - from.midX, y = h.rect.midY - from.midY, along = x * dx + y * dy, off = abs(x * dy) + abs(y * dx)
+            return along > 6 ? (h.id, along + off * 2.2) : nil
+        }.min { $0.1 < $1.1 }
+        if let b = best { focus = b.0 }
+    }
+
+    // MARK: catching
+    /// The ring that says when to catch: it closes on the inner circle, and both turn green at the right moment.
+    func catchRing(_ size: CGSize, _ w: World, _ time: Double) {
+        if let m = w.lastMark, w.time - m.time < 0.75 {
+            let k = CGFloat((w.time - m.time) / 0.75), c = w.markPoint(size), r = 92 + 60 * k
+            let (s, col): (String, NSColor) = m.mark == .perfect ? ("Perfect!", HUD.green) : m.mark == .good ? ("Caught!", .white) : ("Too early", HUD.red)
+            if m.mark != .early { col.withAlphaComponent(1 - k).setStroke(); let b = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)); b.lineWidth = 8 * (1 - k) + 1; b.stroke() }
+            text(s, CGPoint(x: c.x, y: c.y + 108 + 14 * k), 34, .black, col.withAlphaComponent(1 - k * k), align: 0.5)
+        }
+        guard let q = w.tricks.cue else { return }
+        let c = w.markPoint(size), inner: CGFloat = 92, amber = NSColor(srgbRed: 1, green: 0.76, blue: 0.25, alpha: 1)
+        let rotation = q.kind == .rotation, go = q.ready && (!rotation || q.loose), col = q.doomed ? HUD.red : go ? HUD.green : amber
+        func ring(_ r: CGFloat, _ width: CGFloat, _ k: NSColor) { k.setStroke(); let b = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)); b.lineWidth = width; b.stroke() }
+        if go { HUD.green.withAlphaComponent(0.16).setFill(); NSBezierPath(ovalIn: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2)).fill() }
+        ring(inner, 9, NSColor(white: 0, alpha: 0.35)); ring(inner, go ? 7 : 4, col)
+        let outer = inner + (1 - CGFloat(q.closing)) * 150
+        ring(outer, 7, NSColor(white: 0, alpha: 0.25)); ring(outer, 4, col)
+        // Time left before the ground, draining around the ring.
+        let left = CGFloat(min(q.airLeft / 1.6, 1)), arc = NSBezierPath()
+        arc.appendArc(withCenter: c, radius: inner - 13, startAngle: 90, endAngle: 90 - 360 * left, clockwise: true)
+        (q.airLeft < 0.4 ? HUD.red : NSColor(white: 1, alpha: 0.8)).setStroke(); arc.lineWidth = 4; arc.lineCapStyle = .round; arc.stroke()
+        let word = q.doomed ? "Too low!" : rotation ? (go ? "CATCH!" : q.loose ? (q.turns > 1 ? "Wait for \(q.turns)" : "Wait") : "Let go") : q.loose ? "Tap to catch" : q.ready ? (q.airLeft < 0.75 ? "BRING IT BACK!" : "Hold") : "Hold"
+        text(word, CGPoint(x: c.x, y: c.y + inner + 14), go && (rotation || q.airLeft < 0.75) ? 36 : 24, .black, col, align: 0.5)
+    }
+}

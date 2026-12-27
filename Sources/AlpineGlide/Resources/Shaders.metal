@@ -20,6 +20,7 @@ struct U {
     float4 ski[2];   // rel x, z, yaw, edge
     float4 skiDown;  // left, right
     float4 skiPrev[2];
+    float4 hill;     // curve, bumpiness
 };
 struct Inst { float4x4 m; float4 color; };
 struct Vert { float4 pos; float4 nrm; };   // pos.w material, nrm.w parameter
@@ -48,10 +49,10 @@ static float fbm(float2 p, int oct) {
     for (int i = 0; i < oct; i++) { s += a * vn(p); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + 13.7; a *= 0.5; }
     return s;
 }
-static float pathC(float z) { return 10 * sin(z / 90) + 5 * sin(z / 37); }
-static float baseH(float2 w) {   // must match Snow.bumps in Swift
-    float n = 2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5);
-    float d = max(abs(w.x - pathC(w.y)) - 13, 0.0);
+static float pathC(float z, float4 hill) { return hill.x * (10 * sin(z / 90) + 5 * sin(z / 37)); }
+static float baseH(float2 w, float4 hill) {   // must match Snow.bumps in Swift
+    float n = hill.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
+    float d = max(abs(w.x - pathC(w.y, hill)) - 13, 0.0);
     return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1;
 }
 static float ign(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
@@ -142,6 +143,7 @@ struct GB { float4 a [[color(0)]]; float4 b [[color(1)]]; };   // albedo+rough, 
 vertex VO meshV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Vert *v [[buffer(0)]],
                 const device Inst *in [[buffer(1)]], constant U &u [[buffer(2)]]) {
     VO o; Vert q = v[vid]; Inst k = in[iid];
+    if (q.pos.w > 8.5) { float t = q.pos.x * 7 - u.cam.w * 9 + k.m[3].z; q.pos.z += sin(t) * 0.10 * q.pos.x; q.nrm.x -= cos(t) * 0.5 * q.pos.x * q.nrm.z; }   // flag in the wind
     float4 w = k.m * float4(q.pos.xyz, 1);
     o.p = w.xyz; o.clip = u.viewProj * w; o.n = (k.m * float4(q.nrm.xyz, 0)).xyz;
     o.local = q.pos.xyz; o.color = k.color; o.mat = q.pos.w; o.param = q.nrm.w;
@@ -158,8 +160,14 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     if (m == 2) {                               // ski topsheet: lacquered graphic
         float z = i.local.z, x = i.local.x; id = 2; rough = 0.10;
         float3 base = float3(0.012, 0.016, 0.026);
-        float s1 = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z));
-        a = mix(base, i.color.rgb, z < 0.05 ? s1 : 0);
+        int pat = int(i.color.w + 0.5); float g = 0;
+        if (pat == 1) g = smoothstep(0.35, -0.75, z);
+        else if (pat == 2) g = fmod(floor(z / 0.03 + 100) + floor(x / 0.03 + 100), 2.0);
+        else if (pat == 3) g = smoothstep(0.004, 0.0, abs(x - (abs(fract(z * 6) - 0.5) - 0.25) * 0.13) - 0.010);
+        else if (pat == 4) g = smoothstep(0.022, 0.019, length(float2(x, (fract(z * 12) - 0.5) / 12)));
+        else if (pat == 5) g = smoothstep(0.013, 0.011, abs(x)) + smoothstep(0.003, 0.001, abs(abs(x) - 0.026));
+        else g = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z)) * step(z, 0.05);
+        a = mix(base, i.color.rgb, saturate(g));
         float3 fade = mix(i.color.rgb, base, smoothstep(-0.84, -0.60, z));
         a = max(a, fade * step(z, -0.60));
         a = mix(a, i.color.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
@@ -175,7 +183,13 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         rough = 0.9; id = mix(1.0, 0.0, step(0.5, snow));
         n = normalize(n + (h3(int2(floor(float2(w.x + i.p.y, w.y - i.p.y) * 26))) - 0.5) * 0.55);
     } else if (m == 7) { a = float3(0.055, 0.036, 0.024); rough = 0.95; }
-    else if (m == 8) { a = i.local.y > 1.25 ? float3(0.9) : i.color.rgb; rough = 0.3; }
+    else if (m == 8) { a = float3(0.75); rough = 0.3; }
+    else if (m == 9) {                                                              // trail flag
+        float2 q = float2((i.local.x - 0.03) / 0.78, (i.local.y - 1.0) / 0.54); int st = int(i.color.w + 0.5), pat = st % 10;
+        if (st >= 10 && abs(q.y - 0.5) > 0.5 * (1 - q.x)) discard_fragment();
+        float g = pat == 1 ? fmod(floor(q.x * 6) + floor(q.y * 4), 2.0) : pat == 2 ? step(0.5, fract(q.y * 3)) : pat == 3 ? step(q.x, q.y) : 1.0;
+        a = mix(float3(0.88), i.color.rgb, g); rough = 0.7;
+    }
     GB o; o.a = float4(a, rough); o.b = float4(n, id); return o;
 }
 
@@ -183,7 +197,7 @@ struct TO { float4 clip [[position]]; float3 p; float kind [[flat]]; };
 static float3 patchPos(uint vid, constant uint2 &n, texture2d<float> tr, constant U &u) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) - 0.5;
     float2 r = u.origin.zw + g * 12.0;
-    float h = baseH(r + u.origin.xy) + u.misc.z * r.y;
+    float h = baseH(r + u.origin.xy, u.hill) + u.misc.z * r.y;
     float e = smoothstep(0.5, 0.45, max(abs(g.x), abs(g.y)));
     return float3(r.x, h - trackAt(tr, r, u) * e, r.y);
 }
@@ -196,7 +210,7 @@ vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)
 vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
     float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
-    TO o; o.p = float3(r.x, baseH(r + u.origin.xy) + u.misc.z * r.y, r.y);
+    TO o; o.p = float3(r.x, baseH(r + u.origin.xy, u.hill) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
     float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
     o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
@@ -234,15 +248,15 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
     float2 r = i.p.xz, w = r + u.origin.xy;
     if (i.kind > 0.5) { float2 q = abs(r - u.origin.zw); if (max(q.x, q.y) < 5.95) discard_fragment(); }
     float dist = length(i.p - u.cam.xyz), e = 0.03 + dist * 0.004;
-    float h = baseH(w);
-    float2 g = float2(baseH(w + float2(e, 0)) - h, baseH(w + float2(0, e)) - h) / e + float2(0, u.misc.z);
+    float h = baseH(w, u.hill);
+    float2 g = float2(baseH(w + float2(e, 0), u.hill) - h, baseH(w + float2(0, e), u.hill) - h) / e + float2(0, u.misc.z);
     float trk = trackAt(tr, r, u);
     if (dist < 14) {
         float te = WIN / tr.get_width() * 1.2;
         g -= float2(trackAt(tr, r + float2(te, 0), u) - trackAt(tr, r - float2(te, 0), u),
                     trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
     }
-    float cx = w.x - pathC(w.y), piste = smoothstep(12.5, 10.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
+    float cx = w.x - pathC(w.y, u.hill), piste = smoothstep(12.5, 10.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
     float fresh = smoothstep(0.012, 0.0, abs(trk));
     // Groomer corduroy, faded before it can alias.
     float phase = cx * 2 * PI / 0.075, fw = fwidth(phase);
@@ -251,9 +265,7 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
     float k = smoothstep(16.0, 2.0, dist);
     g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
     g += (float2(vn(w * 9), vn(w * 9 + 57)) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
-    float ice = smoothstep(0.66, 0.76, vn(w / float2(5, 9) + 50) + 0.12 * (vn(w * 1.7) - 0.5)) * piste * (1 - smoothstep(0.004, 0.02, trk));
-    g = mix(g, float2(g.x * 0.12, u.misc.z + (g.y - u.misc.z) * 0.3), ice);
-    o.a = float4(mix(float3(0.90, 0.93, 0.97), float3(0.36, 0.56, 0.70), ice), mix(0.82, 0.07, ice));
+    o.a = float4(0.90, 0.93, 0.97, 0.82);
     o.b = float4(normalize(float3(-g.x, 1, -g.y)), 0);
     return o;
 }

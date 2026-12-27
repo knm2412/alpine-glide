@@ -8,10 +8,11 @@ struct Part { var p: F4, c: F4 }
 /// Everything that moves: skis, camera, spray, scenery and the current mood.
 final class World {
     static let window = 24.0
-    static let colors: [F4] = [F4(0.01, 0.20, 0.95, 1), F4(0.95, 0.025, 0.03, 1)]   // left, right
+    var skiColors = [F4](repeating: .one, count: 2), flag = Flag.all[0], menuPage: Bool?      // nil while playing
 
     let tracker = SkiTracker()
     let motion = SkiMotion(), tricks = TrickEngine()
+    private(set) var lastMark: (mark: CatchMark, time: Float)?
     private(set) var lastTrick: (result: TrickResult, time: Float)?
     var time: Float = 0
     var firstPerson = false
@@ -29,20 +30,44 @@ final class World {
     private var dip: Float = 0, dipV: Float = 0, airPitch: Float = 0
     private var lift = [Float](repeating: 0, count: 2), camYaw: Float = 0, camRoll: Float = 0, view: Float = 0
     private var moodFrom = 0, moodTo = 0, moodT: Float = 1
-    private var rows: [Int: [(kind: Int, x: Double, z: Double, m: float4x4)]] = [:]
+    private typealias Prop = (kind: Int, side: Double, z: Double, m: float4x4, rank: Float)
+    private var rows: [Int: [Prop]] = [:]
+    private var hill = Hill.all[2], trees = Hill.all[2].trees, menuMix: Float = 0
 
     var mood: Mood { let t = moodT; return Mood.blend(Mood.all[moodFrom], Mood.all[moodTo], t * t * (3 - 2 * t)) }
     func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
-    func nextMood() { if moodT >= 1 { moodFrom = moodTo; moodTo = (moodTo + 1) % Mood.all.count; moodT = 0 } }
+    /// Changes hill. Light, weather, steepness, curves and trees all morph while you watch.
+    func setHill(_ i: Int, now: Bool = false) {
+        hill = Hill.all[i]
+        if now { setMood(hill.mood); trees = hill.trees; Snow.slope = hill.slope; Snow.curve = hill.curve; Snow.bump = hill.bump; motion.hillChanged(centerShift: 0); return }
+        if hill.mood != moodTo { if moodT > 0.5 { moodFrom = moodTo }; moodTo = hill.mood; moodT = 0 }
+    }
+    private func morphHill(_ dt: Float) {
+        let k = Double(easing(1.6, dt)); trees += (hill.trees - trees) * Float(k)
+        guard abs(Snow.slope - hill.slope) + abs(Snow.curve - hill.curve) + abs(Snow.bump - hill.bump) > 1e-5 else { return }
+        let before = Snow.pathCenter(motion.z)
+        Snow.slope += (hill.slope - Snow.slope) * k; Snow.curve += (hill.curve - Snow.curve) * k; Snow.bump += (hill.bump - Snow.bump) * k
+        motion.hillChanged(centerShift: Snow.pathCenter(motion.z) - before)
+    }
+    func setSkin(_ i: Int) { let k = Skin.all[i]; skiColors = [F4(k.left, k.pattern), F4(k.right, k.pattern)] }
+
+    /// Where the skis are on screen, for the catch ring.
+    func markPoint(_ size: CGSize) -> CGPoint {
+        let d = (skiMat[0].columns.3.xyz + skiMat[1].columns.3.xyz) / 2 - eye, z = max(dot(d, fwd), 0.3), tx = tanY * Float(size.width / size.height)
+        let x = CGFloat(dot(d, right) / z / tx), y = CGFloat(dot(d, up) / z / tanY)
+        return CGPoint(x: min(max(size.width * (x + 1) / 2, 160), size.width - 160), y: min(max(size.height * (y + 1) / 2, size.height * 0.30), size.height * 0.62))
+    }
 
     func height(_ x: Float, _ z: Float) -> Float {
         Float(Snow.bumps(Double(x) + origin.x, Double(z) + origin.y)) + Float(Snow.slope) * z
     }
 
-    func step(_ c: SkiControl, dt: Float) {
-        time += dt; moodT = min(moodT + dt / 5, 1)
+    func step(_ c: SkiControl, dt: Float, fingerDt: Double? = nil) {
+        time += dt; moodT = min(moodT + dt / 3, 1)
+        morphHill(dt)
         motion.step(c, dt: Double(dt))
-        tricks.step(c, motion, dt: Double(dt))
+        tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
+        if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         if let r = tricks.result { lastTrick = (r, time) }
 
@@ -62,6 +87,7 @@ final class World {
 
         let yawS = yaw + Float(tricks.spin) * 2 * .pi, SR = F3(cos(yawS), 0, sin(yawS)), SF = F3(sin(yawS), 0, -cos(yawS))
         let spread = Float(tricks.spread), cross_ = Float(tricks.cross), daffy = Float(tricks.daffy), press = Float(tricks.press)
+        let crash = Float(motion.crash / 1.4), wreck = crash * crash        // skis thrown apart in a wipeout
         let pivot = focus + F3(0, clear + 0.45, 0), flip = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: SR)
         for s in 0..<2 {
             let side: Float = s == 0 ? -1 : 1, off = c.offset[s] + blend[s]
@@ -70,9 +96,9 @@ final class World {
             let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
             let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
-            let y = yawS + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62, e = edge * 0.72 - side * wedge * 0.38
+            let y = yawS + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 - side * wedge * 0.38 + side * wreck * 0.5
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
-            var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04)) + SF * fore
+            var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = height(a.x, a.z), hb = height(b.x, b.z)
             p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + clear + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
@@ -88,6 +114,7 @@ final class World {
         }
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
+        if motion.crash > 1.3 { burst(260, 3.4, F, R) }
         updateSpray(edge: edge, wedge: wedge, R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
     }
@@ -150,13 +177,22 @@ final class World {
         let low = height(e1.x, e1.z) + 0.3 - e1.y; if low > 0 { e1.y += low; l1.y += low }
         let sky = view > 0.5 ? turn.act(F3(0, 1, 0)) : F3(0, 1, 0)
         eye = mix(e3, e1, t: view)
-        fwd = normalize(mix(l3, l1, t: view) - eye)
+        var look = mix(l3, l1, t: view)
+        // The start screen: a slow drift around the skis, kept clear of the options on the left.
+        menuMix += ((menuPage == nil ? 0 : 1) - menuMix) * easing(3.5, dt)
+        if menuMix > 0.001 {
+            let a = camYaw + 0.55 + 0.35 * sin(time * 0.12), B = F3(sin(a), 0, -cos(a)), S = F3(cos(a), 0, sin(a))
+            var e = focus - B * 2.7 + F3(0, 1.05 + 0.15 * sin(time * 0.17), 0); e.y = max(e.y, height(e.x, e.z) + 0.55)
+            let t = menuMix * menuMix * (3 - 2 * menuMix)
+            eye = mix(eye, e, t: t); look = mix(look, focus - S * 0.62 + F3(0, menuPage == true ? -0.42 : 0.22, 0), t: t)
+        }
+        fwd = normalize(look - eye)
         let r = normalize(cross(fwd, sky)), u = cross(r, fwd)
         right = r * cos(camRoll) - u * sin(camRoll); up = cross(right, fwd)
         tanY = tan((mixf(50, 68, view) + min(speed, 1.2) * 10) * .pi / 360)
     }
 
-    /// Trees and trail markers near the camera, generated from their row number so they never change.
+    /// Trees and trail flags near the camera, generated from their row number so they never change.
     func scenery() -> [[Inst]] {
         var out: [[Inst]] = [[], [], []]
         let first = Int(floor((motion.z - 280) / 5)), last = Int(ceil((motion.z + 22) / 5))
@@ -164,25 +200,26 @@ final class World {
         for k in first...last {
             if rows[k] == nil { rows[k] = makeRow(k) }
             for t in rows[k]! {
-                var m = t.m; let x = Float(t.x - origin.x), z = Float(t.z - origin.y)
+                let grow = t.kind == 2 ? 1 : min(max((trees - t.rank) * 12, 0), 1); if grow <= 0 { continue }     // trees rise and sink as hills change
+                var m = t.m; let x = Float(Snow.pathCenter(t.z) + t.side - origin.x), z = Float(t.z - origin.y)
+                m.columns.0 *= grow; m.columns.1 *= grow; m.columns.2 *= grow
                 m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
-                out[t.kind].append(Inst(m: m, color: t.kind == 2 ? (k % 4 == 0 ? F4(0.9, 0.10, 0.03, 1) : F4(0.02, 0.2, 0.8, 1)) : F4(1, 1, 1, 1)))
+                out[t.kind].append(Inst(m: m, color: t.kind == 2 ? F4(k % 8 == 0 ? flag.a : flag.b, flag.style) : F4(1, 1, 1, 1)))
             }
         }
         return out
     }
-    private func makeRow(_ k: Int) -> [(kind: Int, x: Double, z: Double, m: float4x4)] {
-        var r = RNG(k &* 7919 &+ 13), a: [(kind: Int, x: Double, z: Double, m: float4x4)] = []
+    private func makeRow(_ k: Int) -> [Prop] {
+        var r = RNG(k &* 7919 &+ 13), a: [Prop] = []
         for side in [-1.0, 1.0] {
             for i in 0..<7 {
                 let z = (Double(k) + Double(r.next())) * 5
                 let spread = 15.5 + pow(Double(r.next()), 1.3) * (i < 3 ? 14 : 75)
-                let s = 0.55 + 0.85 * r.next(), g = r.next() * 6.28, tilt = (r.next() - 0.5) * 0.08
-                if r.next() < 0.22 { continue }
+                let s = 0.55 + 0.85 * r.next(), g = r.next() * 6.28, tilt = (r.next() - 0.5) * 0.08, rank = r.next()
                 let y = normalize(F3(tilt, 1, tilt * 0.5)), xx = normalize(cross(y, F3(sin(g), 0, cos(g)))), zz = cross(xx, y)
-                a.append((r.next() < 0.5 ? 0 : 1, Snow.pathCenter(z) + side * spread, z, basis(xx * s, y * s * (0.9 + 0.35 * r.next()), zz * s, .zero)))
+                a.append((r.next() < 0.5 ? 0 : 1, side * spread, z, basis(xx * s, y * s * (0.9 + 0.35 * r.next()), zz * s, .zero), rank))
             }
-            if k % 4 == 0 { let z = Double(k) * 5; a.append((2, Snow.pathCenter(z) + side * 12.2, z, matrix_identity_float4x4)) }
+            if k % 4 == 0 { a.append((2, side * 12.2, Double(k) * 5, basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero), 0)) }
         }
         return a
     }

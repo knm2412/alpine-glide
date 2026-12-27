@@ -108,6 +108,11 @@ struct MeshBuilder {
         return m.v
     }
     static func pole() -> [Vert] {
-        var m = MeshBuilder(); m.tube(F3(0, -0.4, 0), F3(0, 1.25, 0), 0.028, 8); m.tube(F3(0, 1.25, 0), F3(0, 1.5, 0), 0.029, 8); return m.v
+        var m = MeshBuilder(); m.tube(F3(0, -0.4, 0), F3(0, 1.62, 0), 0.022, 8)
+        for i in 0..<10 {
+            let a = 0.03 + 0.078 * Float(i), b = a + 0.078
+            m.quad([F3(a, 1.0, 0), F3(b, 1.0, 0), F3(b, 1.54, 0), F3(a, 1.54, 0)], F3(0, 0, 1), 9)
+        }
+        return m.v
     }
 }

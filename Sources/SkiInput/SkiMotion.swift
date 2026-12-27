@@ -2,7 +2,8 @@ import Foundation
 
 /// Snow surface shared with the GPU. Must match baseH() in Shaders.metal.
 public enum Snow {
-    public static let slope = 0.27
+    // The current hill. The app blends these, so one hill can morph into another.
+    public static var slope = 0.27, curve = 1.0, bump = 1.0
 
     static func hash(_ x: Int32, _ y: Int32) -> Double {
         var h = UInt32(bitPattern: x) &* 374761393 &+ UInt32(bitPattern: y) &* 668265263
@@ -16,9 +17,9 @@ public enum Snow {
         let a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1)
         return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
     }
-    public static func pathCenter(_ z: Double) -> Double { 10 * sin(z / 90) + 5 * sin(z / 37) }
+    public static func pathCenter(_ z: Double) -> Double { curve * (10 * sin(z / 90) + 5 * sin(z / 37)) }
     public static func bumps(_ x: Double, _ z: Double) -> Double {
-        let n = 2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5)
+        let n = bump * (2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5))
         let d = max(abs(x - pathCenter(z)) - 13, 0)
         return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1
     }
@@ -33,7 +34,7 @@ public final class SkiMotion {
     public private(set) var distance = 0.0
 
     // Jumping
-    public static let gravity = 7.5, hop = 2.6, leap = 6.6     // m/s², and take-off speed for the smallest and biggest throw
+    public static let gravity = 6.4, hop = 2.6, leap = 6.6     // m/s², and take-off speed for the smallest and biggest throw
     public private(set) var airborne = false
     public private(set) var clearance = 0.0        // m above the snow
     public private(set) var climb = 0.0            // m/s relative to the snow below
@@ -41,20 +42,24 @@ public final class SkiMotion {
     public private(set) var tookOff: Double?       // jump power, on the frame of take-off
     public private(set) var landed: Double?        // impact speed, on the frame of landing
     public private(set) var lastAir: (time: Double, height: Double)?
+    public var jumpScale = 1.0
+    public private(set) var crash = 0.0            // seconds left of a wipeout
     private var y = 0.0, vy = 0.0, buffered: (power: Double, left: Double)?
 
     public init() {}
 
     /// Seconds until touchdown if the slope below stays as it is.
     public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(clearance, 0)).squareRoot()) / Self.gravity : 0 }
-    /// A bad landing costs speed.
-    func stumble() { speed *= 0.6 }
+    func wipeout() { speed *= 0.18; crash = 1.4 }
+    /// Follows the trail when the hill changes shape underneath.
+    public func hillChanged(centerShift: Double) { x += centerShift; if airborne { y = ground + clearance } }
 
     private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
 
     public func step(_ c: SkiControl, dt: Double) {
         guard dt > 0 else { return }
-        let before = ground
+        crash = max(crash - dt, 0)
+        let c = crash > 0 ? SkiControl() : c, before = ground
         steer(c, dt)
         x += sin(heading) * speed * dt
         z -= cos(heading) * speed * dt
@@ -75,7 +80,7 @@ public final class SkiMotion {
             }
         } else if let b = buffered {
             buffered = nil; airborne = true; tookOff = b.power; airTime = 0; peak = 0
-            climb = Self.hop + (Self.leap - Self.hop) * b.power
+            climb = (Self.hop + (Self.leap - Self.hop) * b.power) * jumpScale
             y = ground; vy = groundSpeed + climb
         }
     }

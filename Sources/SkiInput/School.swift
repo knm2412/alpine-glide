@@ -19,12 +19,12 @@ public struct Lesson {
             l(.nosePress, .hold, (46, 26), (76, 26), (46, 50), (76, 50), "Slide both fingers forward and hold", "Hold for a second, then slide back again"),
             l(.butter, .flick, (46, 37), (76, 37), (46, 57), (76, 17), "Twist quickly: left forward, right back", "One quick twist. Swap directions to spin left"),
             l(.jump, .none, throwFrom2.0, throwFrom2.1, throwFrom2.0, throwFrom2.1, "Throw both fingers forward and off", "Faster throws go higher"),
-            l(.spin, .flick, (40, 37), (70, 37), (62, 37), (92, 37), "In the air, swipe both fingers sideways", "Keep swiping for a 720"),
-            l(.backflip, .flick, (46, 50), (76, 50), (46, 26), (76, 26), "In the air, pull both fingers back", "Keep pulling for a double"),
-            l(.frontflip, .flick, (46, 24), (76, 24), (46, 48), (76, 48), "In the air, push both fingers forward", "Keep your fingers on the trackpad this time"),
-            l(.spread, .hold, (48, 37), (74, 37), (32, 37), (90, 37), "In the air, spread your fingers apart", "Hold the pose for a moment"),
-            l(.cross, .hold, (40, 37), (82, 37), (50, 37), (72, 37), "In the air, pinch your fingers together", "Land your fingers wide so you have room to pinch"),
-            l(.daffy, .hold, (46, 37), (76, 37), (46, 54), (76, 20), "In the air, one finger forward, one back", "Hold the splits for a moment"),
+            l(.spin, .flick, (40, 37), (70, 37), (62, 37), (92, 37), "In the air, swipe both fingers sideways", "Swipe harder and catch later for a 720"),
+            l(.backflip, .flick, (46, 50), (76, 50), (46, 26), (76, 26), "In the air, pull both fingers back", "Pull harder and catch later for a double"),
+            l(.frontflip, .flick, (46, 24), (76, 24), (46, 48), (76, 48), "In the air, push both fingers forward", "Swipe, let go, then catch"),
+            l(.spread, .hold, (48, 37), (74, 37), (32, 37), (90, 37), "In the air, spread your fingers apart", "Hold it, then bring your fingers back before you land"),
+            l(.cross, .hold, (40, 37), (82, 37), (50, 37), (72, 37), "In the air, pinch your fingers together", "Start wide, pinch, then open again before you land"),
+            l(.daffy, .hold, (46, 37), (76, 37), (46, 54), (76, 20), "In the air, one finger forward, one back", "Hold it, then bring your fingers back before you land"),
         ]
     }()
     private static let throwFrom2 = ((46.0, 14.0), (76.0, 14.0))
@@ -39,17 +39,21 @@ public final class School {
     public private(set) var phase = Phase.demo, wins = 0, message = ""
     /// True when the finger path to show is the throw rather than the trick itself.
     public private(set) var showThrow: Bool
+    /// The trick is under way and now needs catching.
+    public private(set) var showCatch = false
     public private(set) var demoFingers: [Finger] = []
+    public static let tap: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
 
     private var t = 0.0, stage = 0, id = 100, messageAge = 0.0, landedAt: Double?
 
     public init(_ l: Lesson) { lesson = l; showThrow = l.trick.inAir }
 
-    public func replay() { phase = .demo; t = 0; stage = 0; landedAt = nil; message = ""; demoFingers = [] }
+    public func replay() { phase = .demo; t = 0; stage = 0; id += 2; landedAt = nil; message = ""; demoFingers = [] }
     public func skipDemo() { if phase == .demo { phase = .practice; demoFingers = [] } }
 
     /// Call once per frame before the tracker is read. During the demo, feed `demoFingers` to it.
-    public func step(_ m: SkiMotion, dt: Double) {
+    public func step(_ m: SkiMotion, _ cue: CatchCue?, dt: Double) {
+        showCatch = cue.map { $0.kind == .rotation || $0.ready } ?? false
         showThrow = lesson.trick.inAir && !m.airborne
         messageAge += dt; if messageAge > 2.5 { message = "" }
         guard phase == .demo else { return }
@@ -61,15 +65,24 @@ public final class School {
         func next() { stage += 1; t = 0 }
         if l.trick.inAir {
             switch stage {
-            case 0: demoFingers = at(Lesson.throwFrom, Lesson.throwTo, 0); if t > 1.2 && !m.airborne { next() }
+            case 0: demoFingers = at(Lesson.throwFrom, Lesson.throwTo, 0); if t > 0.9 && !m.airborne { next() }
             case 1:     // about 600 mm/s, leaving at the top edge
                 demoFingers = at(Lesson.throwFrom, Lesson.throwTo, t / 0.11); if demoFingers[0].pos.y > 72 { demoFingers = []; id += 2; next() }
             case 2:
                 demoFingers = []
-                if l.move != .none && t > 0.22 { next() } else if l.move == .none && t > 0.4 && !m.airborne { stage = 4; t = 0 }
+                if l.move != .none && t > 0.22 { next() } else if l.move == .none && t > 0.4 && !m.airborne { stage = 6; t = 0 }
             case 3:
                 demoFingers = at(l.from, l.to, (t - 0.08) / 0.14)
-                if t > 0.3 && !m.airborne { landedAt = landedAt ?? t; if t - landedAt! > 0.7 { next() } }
+                if l.move == .flick { if t > 0.26 { demoFingers = []; id += 2; next() } }     // let go
+                else if (t > 0.5 && m.airLeft < 0.55) || !m.airborne { next() }
+            case 4 where l.move == .flick:                                                     // wait for the ring, then catch
+                demoFingers = []
+                if let c = cue, c.ready && c.closing > 0.985 { demoFingers = at(Self.tap, Self.tap, 0); next() } else if !m.airborne { next() }
+            case 4 where l.move == .hold: demoFingers = at(l.to, l.from, t / 0.15); if t > 0.2 { next() }     // close the pose
+            case 5 where l.move != .none:
+                let p = l.move == .flick ? Self.tap : l.from
+                demoFingers = at(p, p, 0)
+                if !m.airborne { landedAt = landedAt ?? t; if t - landedAt! > 0.6 { next() } }
             default: end()
             }
         } else {
@@ -90,10 +103,10 @@ public final class School {
     /// Call after the trick engine with whatever it just finished.
     public func saw(_ r: TrickResult?) {
         guard phase == .practice, let r else { return }
-        if r.tricks.contains(lesson.trick) || (lesson.trick == .jump && !r.sketchy && r.tricks.contains { $0.inAir }) {
+        if r.tricks.contains(lesson.trick) || (lesson.trick == .jump && r.tricks.contains { $0.inAir }) {
             wins += 1; say(wins >= Self.needed ? "" : "Nice! Once more")
             if wins >= Self.needed { phase = .done }
-        } else if r.sketchy { say("Too late. Start the move sooner after you jump") }
+        } else if r.wipeout { say(lesson.move == .hold ? "Bring your fingers back before you land" : "Missed the catch. Tap both fingers when the ring turns green") }
         else if lesson.trick.inAir && r.tricks.contains(where: { $0.inAir }) {
             say(r.tricks == [.jump] ? "Good air. Now add the second move" : "That was a \(r.title). Follow the dotted lines")
         }

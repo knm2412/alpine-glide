@@ -22,11 +22,25 @@ public enum Trick: String, Codable, CaseIterable {
 
 /// Something worth telling the player about.
 public struct TrickResult {
-    public var tricks: [Trick], title: String, points: Int, sketchy = false
+    public var tricks: [Trick], title: String, points: Int, wipeout = false, perfect = false
 }
 
+/// What to draw while a trick is waiting to be caught.
+public struct CatchCue {
+    public enum Kind { case rotation, pose }
+    public var kind: Kind
+    public var closing: Double      // 0 just started ... 1 the moment to catch
+    public var ready: Bool          // catching now would work
+    public var loose: Bool          // fingers are off, so putting them down is a catch
+    public var turns: Int           // turns you would get by catching at the next chance
+    public var doomed: Bool         // too low to finish: the ground comes first
+    public var airLeft: Double
+}
+public enum CatchMark { case perfect, good, early }
+
 /// Reads finger movement as tricks and says how the skis should be posed.
-/// In the air, movement is measured from wherever the fingers touched back down.
+/// In the air: swipe to start a flip or spin, let go, then put both fingers down to catch it.
+/// Poses follow the fingers and are caught by bringing the fingers back. Landing with anything uncaught is a wipeout.
 public final class TrickEngine {
     // Pose, for drawing
     public private(set) var spin = 0.0          // total turns to the right; never wraps, so grooves stay continuous
@@ -36,37 +50,45 @@ public final class TrickEngine {
     public private(set) var press = 0.0         // -1 nose ... +1 tail
 
     public private(set) var result: TrickResult?        // set for one step
+    public private(set) var mark: CatchMark?            // set for one step
+    public private(set) var cue: CatchCue?
     public private(set) var score = 0
-    public private(set) var active: Trick?              // what is happening right now
     public var enabled = true
+    public var window = 0.15                    // seconds either side of the perfect moment
 
-    static let swipe = 13.0, again = 26.0               // mm to start a rotation, and to add another turn
-    static let minAir = 0.32                            // seconds needed for one full turn
+    static let swipe = 13.0, minAir = 0.55, poseTime = 0.22
 
-    private struct Rotation { var trick: Trick, dir: Double, goal: Double, done = 0.0, rate = 0.0 }
+    private struct Rotation { var trick: Trick, dir: Double, rate: Double, done = 0.0, loose = false }
+    private struct Caught { var trick: Trick, turns = 1, perfect = false }
     private var rot: Rotation?, base: [SIMD2<Double>]?, session = -1
-    private var air: [(Trick, Int)] = [], held: [Trick: Double] = [:]
+    private var air: [Caught] = [], pose: (trick: Trick, time: Double)?
+    private var lastMean = SIMD2(0.0, 0.0), swipeSpeed = 0.0
     private var twist: [(t: Double, d: Double)] = [], twistReady = true, clock = 0.0
     private var hold: (trick: Trick, time: Double)?, settle = 0.0, flipSettle = 0.0
 
     public init() {}
+    public func resetScore() { score = 0 }
 
-    public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
-        clock += dt; result = nil
-        guard enabled else { rot = nil; relax(dt, all: true); active = nil; return }
+    /// `fingerDt` is real time, which differs from game time while the game is slowed down.
+    public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double, fingerDt: Double? = nil) {
+        clock += dt; result = nil; mark = nil; cue = nil
+        guard enabled else { rot = nil; pose = nil; relax(dt); press *= exp(-14 * dt); flip = 0; hold = nil; return }
         let both = c.down[0] && c.down[1]
+        let fresh = c.session != session && both            // both fingers have just come down
         if c.session != session { session = c.session; base = nil; twist = [] }
-        if both && base == nil { base = c.offset }
+        if both && base == nil { base = c.offset; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
 
-        if m.tookOff != nil { finishHold(); rot = nil; air = []; held = [:]; base = both ? c.offset : nil }
-        if m.airborne { inAir(c, both, m, dt) } else {
-            if m.landed != nil { land(m) }
-            onSnow(c, both, m, dt)
+        if m.tookOff != nil {
+            finishHold(); air = []; pose = nil
+            if let q = rot { settle += (1 - q.done) * q.dir; rot = nil }    // a butter cut short by a jump
+            base = both ? c.offset : nil
         }
-        turn(m, dt)
-        active = rot?.trick ?? hold.flatMap { $0.time > 0.3 ? $0.trick : nil } ?? (m.airborne ? shape : nil)
-        // Leftover rotation from a sketchy landing unwinds the short way.
-        let k = 1 - exp(-12 * dt)
+        if m.airborne { inAir(c, both, fresh, m, dt, fingerDt ?? dt) } else {
+            if m.landed != nil { land(m) }
+            if m.crash > 0 { relax(dt); press *= exp(-14 * dt); hold = nil } else { onSnow(c, both, m, dt) }
+        }
+        // Whatever is left after a catch or a crash unwinds the short way.
+        let k = 1 - exp(-14 * dt)
         spin += settle * k; settle -= settle * k; flip += flipSettle * k; flipSettle -= flipSettle * k
         if rot == nil && abs(flipSettle) < 0.001 { flip = 0; flipSettle = 0 }
     }
@@ -74,75 +96,91 @@ public final class TrickEngine {
     // MARK: air
     private var shape: Trick? { spread > 0.4 ? .spread : cross > 0.4 ? .cross : abs(daffy) > 0.4 ? .daffy : nil }
 
-    private func inAir(_ c: SkiControl, _ both: Bool, _ m: SkiMotion, _ dt: Double) {
-        press += -press * (1 - exp(-14 * dt))
-        guard both, let b = base else { relax(dt); return }
+    private func inAir(_ c: SkiControl, _ both: Bool, _ fresh: Bool, _ m: SkiMotion, _ dt: Double, _ fdt: Double) {
+        press *= exp(-14 * dt)
+        if var q = rot {
+            relax(dt)
+            q.done += q.rate * dt
+            if q.trick == .spin { spin += q.rate * dt * q.dir } else { flip += q.rate * dt * q.dir }
+            if !c.down[0] && !c.down[1] { q.loose = true }
+            rot = q
+            if q.loose && fresh { tryCatch(q) }
+            if let q = rot { cue = rotationCue(q, m) } else { base = both ? c.offset : nil; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
+            return
+        }
+        guard both, let b = base else {     // fingers off: an open pose stays open until it is caught
+            if pose == nil { relax(dt) } else { pose!.time += dt; cue = poseCue(m, loose: true) }
+            return
+        }
         let l = c.offset[0] - b[0], r = c.offset[1] - b[1], mean = (l + r) / 2, half = (r - l) / 2
+        let now = (c.offset[0] + c.offset[1]) / 2, v = now - lastMean; lastMean = now
+        swipeSpeed = max(hypot(v.x, v.y) / max(fdt, 0.004), swipeSpeed * exp(-fdt * 12))
         let together = hypot(mean.x, mean.y), apart = hypot(half.x, half.y)
 
-        if var q = rot {
-            // Keep swiping the same way to add another turn, if there is air left for it.
-            let along = q.trick == .spin ? mean.x * q.dir : -mean.y * q.dir
-            if along > Self.again && q.goal < 3 && m.airLeft > (q.goal + 1 - q.done) * Self.minAir { q.goal += 1; rot = q; base = c.offset }
-        } else if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
+        if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
+            closePose()
             let side = abs(mean.x) > abs(mean.y)
-            rot = Rotation(trick: side ? .spin : mean.y < 0 ? .backflip : .frontflip, dir: side ? (mean.x > 0 ? 1 : -1) : (mean.y < 0 ? 1 : -1), goal: 1)
-            base = c.offset
+            // Faster swipes turn faster, and never so slowly that one turn cannot finish.
+            let rate = clamp(max(1.15 + (swipeSpeed - 200) / 420, 1 / max(m.airLeft - 0.35, 0.3)), 1.15, 2.5)
+            rot = Rotation(trick: side ? .spin : mean.y < 0 ? .backflip : .frontflip, dir: side ? (mean.x > 0 ? 1 : -1) : (mean.y < 0 ? 1 : -1), rate: rate)
+            return
         }
-        // Poses follow the fingers directly.
         let k = 1 - exp(-20 * dt), wide = abs(half.x) >= abs(half.y)
         spread += ((wide ? clamp((half.x - 4) / 8, 0, 1) : 0) - spread) * k
         cross += ((wide ? clamp((-half.x - 3) / 5, 0, 1) : 0) - cross) * k
         daffy += ((wide ? 0 : clamp(-half.y / 11, -1, 1)) - daffy) * k
         if let s = shape {
-            held[s, default: 0] += dt
-            if held[s]! >= 0.22 && !air.contains(where: { $0.0 == s }) { air.append((s, 1)) }
-        }
+            if pose?.trick != s { closePose(); pose = (s, 0) }
+            pose!.time += dt; cue = poseCue(m, loose: false)
+        } else if pose != nil { closePose() }
     }
-
-    private func turn(_ m: SkiMotion, _ dt: Double) {
-        guard var q = rot else { return }
-        // Pace the rotation to finish just before touchdown, within human-looking limits.
-        let left = q.goal - q.done, time = m.airborne ? max(m.airLeft - 0.10, 0.05) : left * 0.8
-        q.rate += (clamp(left / time, 1.45, 1 / 0.27) - q.rate) * (1 - exp(-18 * dt))
-        let d = min(q.rate * dt, left); q.done += d
-        if q.trick == .spin || q.trick == .butter { spin += d * q.dir } else { flip += d * q.dir }
-        rot = q
-        if q.goal - q.done < 1e-6 {
-            rot = nil; flip = 0
-            if q.trick == .butter { score(TrickResult(tricks: [.butter], title: Trick.butter.name, points: Trick.butter.points)) }
-            else { air.append((q.trick, Int(q.goal))) }
-        }
+    private func closePose() {
+        guard let p = pose else { return }; pose = nil
+        if p.time >= Self.poseTime { air.append(Caught(trick: p.trick)); mark = .good }
+    }
+    private func tryCatch(_ q: Rotation) {
+        let whole = q.done.rounded(), late = (q.done - whole) / q.rate
+        guard whole >= 1, abs(late) <= window else { mark = .early; rot!.loose = false; return }
+        let perfect = abs(late) <= 0.05
+        mark = perfect ? .perfect : .good; rot = nil
+        air.append(Caught(trick: q.trick, turns: Int(whole), perfect: perfect))
+        unwind(q, to: whole)
+    }
+    private func unwind(_ q: Rotation, to whole: Double) {
+        if q.trick == .spin { settle += (whole - q.done) * q.dir } else { flip = (q.done - whole) * q.dir; flipSettle = -flip }
+    }
+    private func rotationCue(_ q: Rotation, _ m: SkiMotion) -> CatchCue {
+        let slack = window * q.rate, target = max(1, (q.done - slack).rounded(.up)), time = (target - q.done) / q.rate
+        return CatchCue(kind: .rotation, closing: clamp(1 - time * q.rate, 0, 1), ready: abs(time) <= window, loose: q.loose,
+                        turns: Int(target), doomed: time - window > m.airLeft, airLeft: m.airLeft)
+    }
+    private func poseCue(_ m: SkiMotion, loose: Bool) -> CatchCue {
+        let held = (pose?.time ?? 0) >= Self.poseTime
+        return CatchCue(kind: .pose, closing: clamp(1 - (m.airLeft - 0.35) / 0.9, 0, 1), ready: held, loose: loose, turns: 1, doomed: false, airLeft: m.airLeft)
     }
 
     private func land(_ m: SkiMotion) {
-        var sketchy = false
-        if let q = rot {
-            let turns = floor(q.done), left = q.done - turns, up = left > 0.5
-            let close = left > 0.88 || left < 0.05
-            let whole = Int(turns) + (left > 0.88 ? 1 : 0)
-            if whole > 0 { air.append((q.trick, whole)) }
-            let fix = ((up ? 1 : 0) - left) * q.dir
-            if q.trick == .spin { settle += fix } else { flip = left * q.dir; flipSettle = fix; if up { flip -= q.dir; flipSettle = -flip } }
-            sketchy = !close; rot = nil
+        defer { air = []; pose = nil; rot = nil }
+        if rot != nil || pose != nil {
+            if let q = rot { unwind(q, to: q.done.rounded()) }
+            m.wipeout()
+            score(TrickResult(tricks: [], title: "Wipeout", points: 0, wipeout: true)); return
         }
-        if sketchy { m.stumble() }
-        let names = air.map { t, n -> String in
-            let word = n == 2 ? "Double " : n >= 3 ? "Triple " : ""
-            return t == .spin ? "\(n * 360) Spin" : word + t.name
+        guard !air.isEmpty else { score(TrickResult(tricks: [.jump], title: Trick.jump.name, points: Trick.jump.points)); return }
+        let names = air.map { a -> String in
+            a.trick == .spin ? "\(a.turns * 360) Spin" : (a.turns == 2 ? "Double " : a.turns >= 3 ? "Triple " : "") + a.trick.name
         }
-        let base = air.reduce(0) { $0 + $1.0.points * $1.1 }
-        if air.isEmpty {
-            score(TrickResult(tricks: sketchy ? [] : [.jump], title: sketchy ? "Sketchy landing" : "Jump", points: sketchy ? 0 : Trick.jump.points, sketchy: sketchy))
-        } else {
-            score(TrickResult(tricks: air.map { $0.0 }, title: names.joined(separator: " + "), points: base * air.count / (sketchy ? 2 : 1), sketchy: sketchy))
-        }
-        air = []; held = [:]
+        let sum = air.reduce(0) { $0 + $1.trick.points * $1.turns * ($1.perfect ? 3 : 2) / 2 }
+        score(TrickResult(tricks: air.map { $0.trick }, title: names.joined(separator: " + "), points: sum * air.count, perfect: air.contains { $0.perfect }))
     }
 
     // MARK: snow
     private func onSnow(_ c: SkiControl, _ both: Bool, _ m: SkiMotion, _ dt: Double) {
         relax(dt)
+        if var q = rot {        // butters finish on their own
+            let d = min(q.rate * dt, 1 - q.done); q.done += d; spin += d * q.dir; rot = q
+            if q.done > 1 - 1e-6 { rot = nil; score(TrickResult(tricks: [.butter], title: Trick.butter.name, points: Trick.butter.points)) }
+        }
         var want = 0.0, now: Trick?
         if both, var b = base {
             let y = (c.offset[0].y - b[0].y + c.offset[1].y - b[1].y) / 2, d = (c.offset[0].y - c.offset[1].y) - (b[0].y - b[1].y)
@@ -155,7 +193,7 @@ public final class TrickEngine {
             twist.append((clock, d)); twist.removeAll { $0.t < clock - 0.22 }
             if abs(d) < 12 { twistReady = true }
             if twistReady, rot == nil, m.speed > 2, let first = twist.first, abs(d) > 24, abs(d - first.d) > 22, abs(d) > abs(first.d), abs(c.steer) < 0.5 {
-                rot = Rotation(trick: .butter, dir: d > 0 ? 1 : -1, goal: 1); twistReady = false; twist = []
+                rot = Rotation(trick: .butter, dir: d > 0 ? 1 : -1, rate: 1.45); twistReady = false; twist = []
             }
         } else if c.down[0] != c.down[1] && m.speed > 2 { now = .oneSki }
         press += (want - press) * (1 - exp(-12 * dt))
@@ -170,8 +208,6 @@ public final class TrickEngine {
         score(TrickResult(tricks: [h.trick], title: String(format: "%@ %.1f s", h.trick.name, h.time), points: Int(min(h.time, 10) * Double(h.trick.points))))
     }
 
-    private func relax(_ dt: Double, all: Bool = false) {
-        let k = exp(-14 * dt); spread *= k; cross *= k; daffy *= k; if all { press *= k; flip = 0; hold = nil }
-    }
+    private func relax(_ dt: Double) { let k = exp(-14 * dt); spread *= k; cross *= k; daffy *= k }
     private func score(_ r: TrickResult) { result = r; score += r.points }
 }

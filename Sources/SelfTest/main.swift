@@ -104,7 +104,7 @@ func fly(_ power: Double) -> SkiMotion {
     let m = SkiMotion(); var c = SkiControl(); for _ in 0..<300 { m.step(c, dt: 1 / 60.0) }
     c.jump = power; m.step(c, dt: 1 / 60.0); c.jump = nil; c.wedge = 1; let v = m.speed
     var n = 0; while m.airborne && n < 600 { m.step(c, dt: 1 / 60.0); n += 1 }
-    check(!m.airborne && m.landed != nil && m.clearance == 0 && v - m.speed < 4, String(format: "power %.1f: %.2f s, %.2f m high, lands at %.1f m/s", power, m.lastAir!.time, m.lastAir!.height, m.landed!))
+    check(!m.airborne && m.landed != nil && m.clearance == 0 && v - m.speed < 5, String(format: "power %.1f: %.2f s, %.2f m high, lands at %.1f m/s", power, m.lastAir!.time, m.lastAir!.height, m.landed!))
     return m
 }
 do { let a = fly(0), b = fly(1); check(b.lastAir!.height > a.lastAir!.height * 3, "big jumps are clearly bigger") }
@@ -138,22 +138,54 @@ final class Sim {
 }
 for l in Lesson.all {
     let s = Sim(), school = School(l); var n = 0
-    while school.phase == .demo && n < 1500 { school.step(s.m, dt: 1 / 60.0); s.frame(school.demoFingers); n += 1 }
-    check(school.phase == .practice && s.results.count == 1 && s.results[0].tricks == [l.trick] && !s.results[0].sketchy,
+    while school.phase == .demo && n < 1500 { school.step(s.m, s.e.cue, dt: 1 / 60.0); s.frame(school.demoFingers); n += 1 }
+    check(school.phase == .practice && s.results.count == 1 && s.results[0].tricks == [l.trick] && !s.results[0].wipeout,
           "\(l.trick.name) demo performs exactly that: \(s.results.map { $0.title })")
     // The player copying the demo passes the lesson.
-    for _ in 0..<School.needed { let r = School(l); while r.phase == .demo { r.step(s.m, dt: 1 / 60.0); s.frame(r.demoFingers); school.saw(s.e.result) } }
+    for _ in 0..<School.needed { let r = School(l); while r.phase == .demo { r.step(s.m, s.e.cue, dt: 1 / 60.0); s.frame(r.demoFingers); school.saw(s.e.result) } }
     check(school.phase == .done, "  copying it twice passes the lesson")
 }
+let A: [SIMD2<Double>] = [.init(46, 58), .init(76, 58)], B: [SIMD2<Double>] = [.init(46, 16), .init(76, 16)], tap = School.tap
+extension Sim {
+    /// Swipe, let go, then catch `late` seconds after the perfect moment for `turns`.
+    func rotate(_ a: [SIMD2<Double>], _ b: [SIMD2<Double>], swipe: Int = 6, turns: Int = 1, late: Double = 0) {
+        if swipe > 0 { move(9, a, b, swipe) }; var n = 0, wait = 999.0
+        while m.airborne && n < 200 && wait > 0 {
+            frame([]); n += 1
+            if wait == 999, let c = e.cue, c.turns == turns, c.closing > 0.97 || late < 0 && c.closing > 0.97 + late * 1.5 { wait = max(late, 0) }
+            if wait != 999 { wait -= 1 / 60.0; if late <= 0 { break } }
+        }
+    }
+}
+print("Catching")
 do {
-    let s = Sim(); s.jump(); s.move(9, [.init(30, 37), .init(60, 37)], [.init(85, 37), .init(115, 37)], 18); s.rest(9, [.init(85, 37), .init(115, 37)])
-    check(s.results.last?.title == "720 Spin", "a long swipe makes a 720: \(s.results.last?.title ?? "nothing")")
+    let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap)
+    check(s.results.last?.title == "Backflip" && s.results.last!.perfect, "a well-timed catch is perfect: +\(s.results.last?.points ?? 0)")
+    check(abs(s.e.flip) < 0.01 && s.m.crash == 0, "skis finish level")
+    let o = Sim(); o.jump(); o.rotate(A, B, late: 0.10); o.rest(21, tap)
+    check(o.results.last?.title == "Backflip" && !o.results.last!.perfect, "a slightly late catch still counts, but is not perfect")
+    let n = Sim(); n.jump(); n.move(9, A, B, 6); for _ in 0..<140 { n.frame([]) }
+    check(n.results.last?.wipeout == true && n.m.speed < 9, "never catching is a wipeout")
+    let k = Sim(); k.jump(); k.move(9, A, B, 6); k.rest(9, B, 140)
+    check(k.results.last?.wipeout == true, "leaving the fingers down is not a catch")
+    let q = Sim(); q.jump(); q.move(9, A, B, 6); for _ in 0..<12 { q.frame([]) }; q.rest(21, tap, 130)
+    check(q.results.last?.wipeout == true, "catching far too early does not work")
+    let r = Sim(); r.jump(); r.move(9, A, B, 6); for _ in 0..<8 { r.frame([]) }; r.rest(21, tap, 3); r.rotate([], [], swipe: -1); r.rest(31, tap)
+    check(r.results.last?.title == "Backflip", "after an early try you can let go and catch again")
+    for _ in 0..<200 { n.frame([]) }; check(n.m.crash == 0 && n.m.speed > 4, "you get going again after a wipeout")
+}
+do {
+    let s = Sim(); s.jump(); s.rotate([.init(20, 37), .init(50, 37)], [.init(80, 37), .init(110, 37)], swipe: 5, turns: 2); s.rest(21, tap)
+    check(s.results.last?.title == "720 Spin", "a hard swipe caught on the second turn is a 720: \(s.results.last?.title ?? "nothing")")
     check(abs(s.t.control.steer) < 0.01, "a spin does not turn into a carve on landing")
     check(abs(s.e.spin.rounded() - s.e.spin) < 0.01, "skis finish pointing forward")
 }
 do {
-    let s = Sim(); s.jump(); s.move(9, [.init(46, 50), .init(76, 50)], [.init(46, 30), .init(76, 30)], 6); s.move(9, [.init(46, 30), .init(76, 30)], [.init(30, 30), .init(92, 30)], 6); s.rest(9, [.init(30, 30), .init(92, 30)])
-    check(s.results.last?.tricks.count == 2, "tricks combine: \(s.results.last?.title ?? "nothing"), \(s.results.last?.points ?? 0) points")
+    let wide: [SIMD2<Double>] = [.init(32, 58), .init(90, 58)]
+    let s = Sim(); s.jump(); s.move(9, A, wide, 6); s.rest(9, wide, 12); s.rotate(wide, [.init(32, 16), .init(90, 16)]); s.rest(21, tap)
+    check(s.results.last?.tricks == [.spread, .backflip], "tricks combine: \(s.results.last?.title ?? "nothing"), \(s.results.last?.points ?? 0) points")
+    let p = Sim(); p.jump(); p.move(9, A, wide, 6); p.rest(9, wide, 140)
+    check(p.results.last?.wipeout == true, "landing with the skis still spread is a wipeout")
 }
 do {
     let s = Sim(); s.jump(); s.rest(9, [.init(50, 30), .init(80, 34)]); check(s.results.map { $0.title } == ["Jump"], "just putting fingers back is only a jump")

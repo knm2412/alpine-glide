@@ -5,10 +5,14 @@ import SkiInput
 let args = CommandLine.arguments
 func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
 
-/// Renders without a window: --snapshot out.png [--mood 0-3] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
+/// Renders without a window: --snapshot out.png [--hill 0-5] [--page 1-6] [--hover id --heat 0-1] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
 func snapshot(_ path: String) throws {
     let r = try Renderer(), w = World(), g = GameState(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
-    w.setMood(Int(opt("--mood") ?? "0")!); w.firstPerson = args.contains("--fp"); g.running = !args.contains("--start"); g.tab = args.contains("--school") ? 1 : 0; g.selected = 6; g.learned = ["jump", "oneSki"]
+    let hill = Int(opt("--hill") ?? "2")!
+    w.setHill(hill, now: true); w.setSkin(Int(opt("--skin") ?? "0")!); w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
+    g.profile.hill = hill; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
+    if args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
+    hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
@@ -29,8 +33,8 @@ func snapshot(_ path: String) throws {
             default: break
             }
         }
-        if args.contains("--morph") && i == frames - 150 { w.nextMood() }
-        if let s = school { s.step(w.motion, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
+        if let m = opt("--morph"), i == frames - 90 { w.setHill(Int(m)!) }
+        if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
         if i > frames - 130 {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)
@@ -53,5 +57,5 @@ if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }
 } else {
     let app = NSApplication.shared, delegate = App()
-    app.setActivationPolicy(.regular); app.delegate = delegate; app.run()
+    app.setActivationPolicy(args.contains("--autoplay") ? .accessory : .regular); app.delegate = delegate; app.run()
 }

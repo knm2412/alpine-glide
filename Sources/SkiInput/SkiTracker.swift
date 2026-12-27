@@ -54,6 +54,7 @@ public final class SkiTracker {
     public static let throwMin = 120.0, throwMax = 650.0   // mm/s forward for the smallest and biggest jump
     static let throwGap = 0.12                             // both fingers must leave within this many seconds
 
+    public var steerScale = 1.0      // above 1 turns more for the same finger movement
     public var padSize = SIMD2<Double>(122, 74)
     public private(set) var ids: [Int?] = [nil, nil]
     public private(set) var raw: [SIMD2<Double>] = [.init(45, 37), .init(77, 37)]
@@ -128,7 +129,7 @@ public final class SkiTracker {
         // With one finger lifted, the finger still down steers on its own.
         let dl = c.down[0] || !c.down[1] ? c.offset[0].x : c.offset[1].x
         let dr = c.down[1] || !c.down[0] ? c.offset[1].x : c.offset[0].x
-        c.steer = clamp((dl + dr) / 2 / Self.steerRange, -1, 1)
+        c.steer = clamp((dl + dr) / 2 / Self.steerRange * steerScale, -1, 1)
         c.wedge = clamp((dr - dl) / Self.wedgeRange, 0, 1)
         if c.down[0] && c.down[1] {
             c.stagger = clamp((c.offset[0].y - c.offset[1].y) / Self.staggerRange, -1, 1)

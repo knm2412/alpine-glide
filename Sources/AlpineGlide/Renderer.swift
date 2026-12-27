@@ -3,11 +3,12 @@ import Metal
 import MetalPerformanceShaders
 import QuartzCore
 import simd
+import SkiInput
 
 struct Uniforms {
     var viewProj = float4x4(), shadowNear = float4x4(), shadowFar = float4x4()
     var cam = F4(), right = F4(), up = F4(), fwd = F4(), sunDir = F4(), sunCol = F4(), zenith = F4(), horizon = F4()
-    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4()
+    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4()
 }
 
 final class Renderer {
@@ -113,7 +114,7 @@ final class Renderer {
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
-        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: World.colors[$0]) }]
+        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }]
         let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
         let UL = MemoryLayout<Uniforms>.stride
 
@@ -196,7 +197,7 @@ final class Renderer {
         u.shadowFar = shadowMatrix(center: w.focus + F3(0, -12, -52), sun: m.sun, extent: 85, depth: 160, size: 3072)
         u.cam = F4(w.eye, w.time); u.right = F4(w.right, tx); u.up = F4(w.up, w.tanY); u.fwd = F4(w.fwd, near)
         u.sunDir = F4(m.sun, m.night); u.sunCol = F4(m.sunCol, m.exposure); u.zenith = F4(m.zenith, m.cloud); u.horizon = F4(m.horizon, m.aurora)
-        u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(0.27), Float(w.motion.speed))
+        u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(Snow.slope), Float(w.motion.speed))
         // Snap the detailed patch to its own grid so the snow does not shimmer.
         let cell: Float = 12.0 / 419
         u.origin = F4(Float(w.origin.x), Float(w.origin.y), (patchC.x / cell).rounded() * cell, (patchC.z / cell).rounded() * cell)
@@ -206,6 +207,7 @@ final class Renderer {
         u.ski0 = w.skiGPU[0]; u.ski1 = w.skiGPU[1]; u.skiDown = w.skiDown
         let sh = F4(Float(prevOrigin.x - o.x), Float(prevOrigin.y - o.y), 0, 0), ps = prevSki ?? w.skiGPU
         u.skiPrev0 = ps[0] + sh; u.skiPrev1 = ps[1] + sh; prevSki = w.skiGPU; prevOrigin = o
+        u.hill = F4(Float(Snow.curve), Float(Snow.bump), 0, 0)
         return u
     }
 }

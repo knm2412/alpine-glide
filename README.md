@@ -4,7 +4,7 @@ A skiing game for the MacBook trackpad. Each finger is a ski.
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** early. You can free ski, do tricks and learn them in Ski School. Trails, slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early. You can free ski on six hills, do tricks and learn them in Ski School. Ski jumps, slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Controls
 
@@ -22,9 +22,14 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 
 Throw your fingers off to jump, then put them back down in the air and move them. Tricks in one jump combine for more points.
 
+**You have to catch every air trick before you land, or you wipe out.**
+
+- **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
+- **Poses:** hold the shape, then bring your fingers back before you land.
+
 | In the air | Trick |
 | --- | --- |
-| Swipe both sideways | 360 Spin, keep going for a 720 |
+| Swipe both sideways | 360 Spin, or a 720 on the second turn |
 | Pull both back | Backflip |
 | Push both forward | Front Flip |
 | Spread apart | Spread Eagle |
@@ -40,18 +45,27 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 **Ski School** teaches all of these. Each lesson plays a demo, with blue and red dotted lines showing where each finger goes, then gives you a turn. Time slows down in the air while you learn.
 
+## Start screen
+
+- **Ski:** free skiing on the chosen hill
+- **Ski School:** lessons for every trick
+- **Hills:** six hills, from gentle to steep, each with its own weather and shape. They morph into each other live
+- **Skis** and **Flags:** choose your look
+- **Stats:** best score, top speed, longest air and more
+- **Settings:** steering, jump height, catch timing, slow motion, camera and graphics
+
 ## Keys
 
 | Key | Action |
 | --- | --- |
-| Tab, arrows, Space | Choose in the menu. Clicking works too |
+| Arrows, Tab, Space | Choose on the start screen. The pointer works too |
 | Space | In a lesson: skip the demo, or watch it again |
 | N | Next lesson, or skip a test step |
 | C | Switch between third person and first person |
-| T | Change to the next trail mood |
+| T | Morph into the next hill |
 | H | Hide or show the panels |
 | R | Restart the trackpad test |
-| Esc | Menu, and release the pointer |
+| Esc | Start screen, and release the pointer |
 | Command-Q | Quit |
 
 While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.
@@ -64,7 +78,7 @@ Needs a Mac with Apple silicon, macOS 14 or later, a trackpad, and the Xcode Com
 ./build.sh          # builds build/Alpine Glide.app
 open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
-"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays every trick itself
+"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays every hill and trick itself
 ```
 
 The trackpad test saves its measurements to `TestResults/latest.json`, and the speed of your throws goes to `TestResults/throws.json`.
