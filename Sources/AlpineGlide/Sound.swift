@@ -71,13 +71,16 @@ final class Sound {
                 let loudest = blocks[g...].max()!, on = blocks[g...].firstIndex { $0 > loudest * 0.10 } ?? g + 1; second = Double(on * w) / R      // where the "O" really starts
             }
         }
-        let n = Int((start + max(second + 1.7, Double(said.count) / R + 0.4)) * R); var out = [(Double, Double)](repeating: (0, 0), count: n), seed: UInt32 = 7
+        let lead = 0.09; if !said.isEmpty { second += lead - 0.08 }      // each punch lands just before its letter, or the voice hides it
+        let n = Int((start + max(second + 1.7, Double(said.count) / R + lead + 0.4)) * R); var out = [(Double, Double)](repeating: (0, 0), count: n), seed: UInt32 = 7
         func punch(_ at: Double, _ size: Double) {
-            var turn = 0.0, crack = 0.0; for i in 0..<Int(0.6 * R) {
+            // A deep thump, a knock and a slap. Laptop speakers cannot play the thump, so the other two carry it there.
+            var turn = 0.0, knock = 0.0, crack = 0.0, slow = 0.0; for i in 0..<Int(0.6 * R) {
                 let t = Double(i) / R, j = Int(at * R) + i; guard j < n else { break }
-                seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1; crack += (white - crack) * 0.35
+                seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1; crack += (white - crack) * 0.45; slow += (crack - slow) * 0.10
+                knock += 2 * .pi * (190 + 420 * exp(-t * 40)) / R
                 turn += 2 * .pi * (62 + 150 * exp(-t * 28)) / R
-                let x = (sin(turn) * exp(-t * 9) * 0.55 + crack * (exp(-t * 30) * 0.5 + exp(-t * 9) * 0.10)) * min(t / 0.002, 1) * size; out[j].0 += x; out[j].1 += x
+                let slap = (crack - slow) * (exp(-t * 26) * 1.5 + exp(-t * 9) * 0.18), x = tanh(sin(turn) * exp(-t * 9) * 0.55 + sin(knock) * exp(-t * 17) * 1.1 + slap) * min(t / 0.001, 1) * size; out[j].0 += x; out[j].1 += x
             }
         }
         func chord(_ at: Double, _ notes: [Double], _ hold: Double, _ size: Double) {
@@ -102,15 +105,15 @@ final class Sound {
             let pulse = 0.75 + 0.25 * cos(2 * .pi * 12 * t), loud = min(t / 0.03, 1) * (0.11 + 0.10 * up) * exp(-after * 1.7) * pulse, air = (rush - rush2) * 0.16 * up * up * exp(-after * 14)
             out[i].0 += lo.0 * loud + air; out[i].1 += lo.1 * loud + air
         }
-        punch(start, 0.6); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.36)                         // B flat, short
-        punch(start + second, 0.9); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.46)      // up to C, held
+        punch(start, 1.7); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.36)                         // B flat, short
+        punch(start + second, 2.3); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.46)      // up to C, held
         var dull = 0.0; for (i, x) in said.enumerated() {
-            let j = Int(start * R) + i, fade = min(Double(said.count - i) / 5000, 1); guard j < n else { break }
+            let j = Int((start + lead) * R) + i, fade = min(Double(said.count - i) / 5000, 1); guard j < n else { break }
             dull += (tanh(Double(x) * 1.8) - dull) * 0.6; out[j].0 += dull * fade * 1.05; out[j].1 += dull * fade * 1.05
         }
         // Two quick echoes that cross from side to side, then a clean fade.
         for (late, amount) in [(0.11, 0.22), (0.23, 0.13)] { let d = Int(late * R); let dry = out; for i in d..<n { out[i].0 += dry[i - d].1 * amount; out[i].1 += dry[i - d].0 * amount } }
         let peak = max(out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }, 0.001)
-        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.70 / peak; return (Float(x.0 * end), Float(x.1 * end)) }
+        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.75 / tanh(1.8); return (Float(tanh(x.0 / peak * 1.8) * end), Float(tanh(x.1 / peak * 1.8) * end)) }      // rounds off the punches, so the voice stays loud too
     }
 }
