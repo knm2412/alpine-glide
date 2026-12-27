@@ -21,8 +21,8 @@ final class World {
     var skiGPU = [F4](repeating: .zero, count: 2)       // rel x, z, yaw, edge
     var skiDown = F4(1, 1, 0, 0)                        // 2 is a snowboard, which leaves one wide groove
     /// One snowboard instead of two skis. It rides the same; only its looks and the tricks differ.
-    var board = false { didSet { tricks.board = board; if board != oldValue { laid = 0; lift = [0, 0]; blend = [.zero, .zero] } } }
-    var laid: Float = 0, brakeWay: Float = 1            // eurocarve lean, and which way the board slides to brake
+    var board = false { didSet { tricks.board = board; tracker.frontBack = board; if board != oldValue { laid = 0; lift = [0, 0]; blend = [.zero, .zero] } } }
+    var laid: Float = 0, bend: Float = 0                // eurocarve lean, and the little the board turns under your feet before it slides
     var focus = F3.zero
     var eye = F3.zero, right = F3(1, 0, 0), up = F3(0, 1, 0), fwd = F3(0, 0, -1), tanY: Float = 0.6
     var parts: [Part] = []
@@ -397,10 +397,10 @@ final class World {
         let logs = simd_smoothstep(0, 0.80, rollOff) * 4 * .pi, tumble = simd_quatf(angle: -logs, axis: SR), belly = focus + F3(0, clear + 0.16, 0)
         let roll = Float(tricks.roll) * 2 * .pi, shove = Float(tricks.shove) * 2 * .pi, slide = Float(tricks.slide)
         // A snowboard goes through the same steps once, in the middle, with a few moves of its own added.
-        if board && abs(edge) > 0.12 { brakeWay += ((edge > 0 ? 1 : -1) - brakeWay) * easing(wedge > 0.1 ? 0 : 10, dt) }
-        let one: Float = board && !air && c.down[0] != c.down[1] ? (c.down[1] ? -1 : 1) : 0; laid += (one - laid) * easing(10, dt)
-        let brake = board ? wedge * brakeWay : 0, turnMore = brake * 1.10 + spread * 0.55 + daffy * 1.35 + laid * 0.18, edgeMore = brake * 0.42 + laid * 0.80 + spread * 0.75 - cross_ * 0.60
-        let up1 = board ? spread * 0.34 + cross_ * 0.26 + abs(laid) * 0.10 : 0, nose1 = board ? cross_ * 0.14 - spread * 0.42 : 0
+        laid = Float(tricks.laid); bend += ((board && !air ? Float(clamp(c.twist, -9, 9)) * 0.016 : 0) - bend) * easing(14, dt)
+        let noseUp = Float(tricks.noseGrab), tailUp = Float(tricks.tailGrab)
+        let turnMore = bend * (1 - abs(slide)) + spread * 0.55 + daffy * 1.35 + laid * 0.18, edgeMore = laid * 0.80 + spread * 0.75 - cross_ * 0.60 + (noseUp - tailUp) * 0.22
+        let up1 = board ? spread * 0.34 + (cross_ + noseUp + tailUp) * 0.26 + abs(laid) * 0.10 : 0, nose1 = board ? cross_ * 0.14 - spread * 0.42 + noseUp * 0.62 - tailUp * 0.62 : 0
         for s in 0..<(board ? 1 : 2) {
             let side: Float = board ? 0 : s == 0 ? -1 : 1, off = board ? (c.offset[0] + c.offset[1] + blend[0] + blend[1]) / 2 : c.offset[s] + blend[s]
             if board { shown[1] = c.offset[1] + blend[1]; blend[1] *= Double(exp(-9 * dt)) }

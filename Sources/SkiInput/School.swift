@@ -2,9 +2,10 @@ import Foundation
 
 /// One lesson: where each finger starts and where it goes, in millimetres on the trackpad.
 public struct Lesson {
-    public enum Move { case hold, flick, lift, none }
+    public enum Move { case hold, flick, lift, liftBack, none; public var lifts: Int? { self == .lift ? 0 : self == .liftBack ? 1 : nil } }
     public let trick: Trick, how: String, tip: String, move: Move
-    public let from: [SIMD2<Double>], to: [SIMD2<Double>]      // [left, right]
+    public let from: [SIMD2<Double>], to: [SIMD2<Double>]      // [left, right], or [front, back] on a snowboard
+    public var board = false
 
     /// The throw that starts every air trick. It ends past the top edge on purpose.
     public static let throwFrom: [SIMD2<Double>] = [.init(46, 14), .init(76, 14)], throwTo: [SIMD2<Double>] = [.init(46, 80), .init(76, 80)]
@@ -32,27 +33,44 @@ public struct Lesson {
             l(.treFlip, .flick, (46, 37), (76, 37), (46, 57), (76, 17), "In the air, twist quickly and let go", "Let go right away. Holding the twist makes it a Daffy"),
         ]
     }()
-    /// The snowboard list has the same finger moves in the same order.
+    /// Snowboard lessons, with the front finger first and the back finger second.
     public static let boards: [Lesson] = {
-        let words: [Trick: (String, String)] = [
-            .eurocarve: ("Lift one finger", "The board lies right over on its edge. Hold it for a second"),
-            .powerslide: ("Twist slowly, left forward and right back, and hold", "The board goes sideways. Swap directions to face the other way"),
-            .method: ("In the air, spread your fingers apart", "The board is pulled up behind you. Bring your fingers back before you land"),
-            .indy: ("In the air, pinch your fingers together", "Start wide, pinch, then open again before you land"),
-            .shifty: ("In the air, one finger forward, one back", "The board turns sideways and back. Bring your fingers back before you land"),
-            .misty: ("In the air, flick both fingers forward and left", "A front flip and a spin at the same time"),
-            .barrel: ("In the air, flick both fingers forward and right", "The board rolls over sideways, edge over edge"),
-            .rodeo: ("In the air, flick both fingers back and to one side", "A backflip and a spin at the same time"),
-            .cork: ("In the air, twist quickly and let go", "A tilted spin. Holding the twist makes it a Shifty"),
-        ]
-        return all.map { l in
-            let t = l.trick.onBoard, w = words[t] ?? (l.how, l.tip)
-            return Lesson(trick: t, how: w.0, tip: w.1, move: l.move, from: l.from, to: l.to)
+        func l(_ t: Trick, _ m: Move, _ a: (Double, Double), _ b: (Double, Double), _ c: (Double, Double), _ d: (Double, Double), _ how: String, _ tip: String) -> Lesson {
+            Lesson(trick: t, how: how, tip: tip, move: m, from: [.init(a.0, a.1), .init(b.0, b.1)], to: [.init(c.0, c.1), .init(d.0, d.1)], board: true)
         }
+        return [
+            l(.powerslide, .hold, (61, 50), (61, 24), (74, 50), (48, 24), "Twist slowly: front finger right, back finger left, and hold", "The board goes sideways and brakes. Twist the other way to face the other side"),
+            l(.tailPress, .lift, (61, 50), (61, 24), (61, 50), (61, 24), "Lift your front finger", "The nose comes up and you ride on the tail. Hold it for a second"),
+            l(.nosePress, .liftBack, (61, 50), (61, 24), (61, 50), (61, 24), "Lift your back finger", "The tail comes up and you ride on the nose. Hold it for a second"),
+            l(.butter, .flick, (61, 50), (61, 24), (77, 48), (45, 26), "Twist quickly: front finger right, back finger left", "One quick twist spins the board flat on the snow"),
+            l(.eurocarve, .hold, (61, 60), (61, 34), (61, 34), (61, 8), "Pull both fingers back and hold", "The board lies right over on its edge. Lean into a turn first to pick the side"),
+            l(.ollie, .none, (61, 32), (61, 6), (61, 32), (61, 6), "Throw both fingers forward and off", "Faster throws go higher"),
+            l(.frontside, .flick, (74, 50), (74, 24), (48, 50), (48, 24), "In the air, swipe both fingers left", "Swipe harder and catch later for a 720"),
+            l(.backside, .flick, (48, 50), (48, 24), (74, 50), (74, 24), "In the air, swipe both fingers right", "The same spin the other way round"),
+            l(.wildcat, .flick, (61, 60), (61, 34), (61, 34), (61, 8), "In the air, pull both fingers back", "A backflip over the tail of the board"),
+            l(.tamedog, .flick, (61, 40), (61, 14), (61, 66), (61, 40), "In the air, push both fingers forward", "A front flip over the nose of the board"),
+            l(.noseGrab, .hold, (61, 46), (61, 24), (61, 63), (61, 24), "In the air, push only your front finger forward", "Hold it, then bring the finger back before you land"),
+            l(.tailGrab, .hold, (61, 50), (61, 28), (61, 50), (61, 11), "In the air, pull only your back finger back", "Hold it, then bring the finger back before you land"),
+            l(.method, .hold, (61, 44), (61, 30), (61, 58), (61, 16), "In the air, stretch your fingers apart", "Front finger forward, back finger back. Close them again before you land"),
+            l(.indy, .hold, (61, 58), (61, 16), (61, 46), (61, 28), "In the air, squeeze your fingers together", "Start wide. Open them again before you land"),
+            l(.shifty, .hold, (61, 50), (61, 24), (74, 50), (48, 24), "In the air, twist your fingers and hold", "Front finger right, back finger left. Twist back before you land"),
+            l(.misty, .flick, (71, 40), (71, 14), (50, 62), (50, 36), "In the air, flick both fingers forward and left", "A front flip and a spin at the same time"),
+            l(.barrel, .flick, (51, 40), (51, 14), (72, 60), (72, 34), "In the air, flick both fingers forward and right", "The board rolls over sideways, edge over edge"),
+            l(.rodeo, .flick, (51, 62), (51, 36), (72, 40), (72, 14), "In the air, flick both fingers back and to one side", "A backflip and a spin at the same time"),
+            l(.cork, .flick, (61, 50), (61, 24), (77, 48), (45, 26), "In the air, twist quickly and let go", "A tilted spin. Holding the twist makes it a Shifty"),
+        ]
     }()
+    /// Where fingers start and end a throw, and where they catch.
+    public struct Hands { public let from, to, tap: [SIMD2<Double>] }
+    public static func hands(board: Bool) -> Hands {
+        board ? Hands(from: [.init(61, 32), .init(61, 6)], to: [.init(61, 98), .init(61, 72)], tap: [.init(61, 50), .init(61, 24)]) : Hands(from: throwFrom, to: throwTo, tap: School.tap)
+    }
+    public var hands: Hands { Self.hands(board: board) }
+    /// How this lesson is remembered once learned.
+    public var key: String { (board ? "board-" : "") + trick.rawValue }
     public static func list(board: Bool) -> [Lesson] { board ? boards : all }
     private static let throwFrom2 = ((46.0, 14.0), (76.0, 14.0))
-    public static func of(_ t: Trick) -> Lesson { (all + boards).first { $0.trick == t }! }
+    public static func of(_ t: Trick, board: Bool = false) -> Lesson { (board ? boards : all).first { $0.trick == t }! }
 }
 
 /// Runs a lesson: a demo with scripted fingers, then the player's turn.
@@ -92,9 +110,9 @@ public final class School {
         func next() { stage += 1; t = 0 }
         if l.trick.inAir {
             switch stage {
-            case 0: demoFingers = at(Lesson.throwFrom, Lesson.throwTo, 0); if t > 0.9 && !m.airborne { next() }
+            case 0: demoFingers = at(l.hands.from, l.hands.to, 0); if t > 0.9 && !m.airborne { next() }
             case 1:     // about 600 mm/s, leaving at the top edge
-                demoFingers = at(Lesson.throwFrom, Lesson.throwTo, t / 0.11); if demoFingers[0].pos.y > 72 { demoFingers = []; id += 2; next() }
+                demoFingers = at(l.hands.from, l.hands.to, t / 0.11); if demoFingers[0].pos.y > 72 { demoFingers = []; id += 2; next() }
             case 2:
                 demoFingers = []
                 if l.move != .none && t > 0.22 { next() } else if l.move == .none && t > 0.4 && !m.airborne { stage = 6; t = 0 }
@@ -104,10 +122,10 @@ public final class School {
                 else if (t > 0.5 && m.airLeft < 0.55) || !m.airborne { next() }
             case 4 where l.move == .flick:                                                     // wait for the ring, then catch
                 demoFingers = []
-                if let c = cue, c.ready && c.closing > 0.985 { demoFingers = at(Self.tap, Self.tap, 0); next() } else if !m.airborne { next() }
+                if let c = cue, c.ready && c.closing > 0.985 { demoFingers = at(l.hands.tap, l.hands.tap, 0); next() } else if !m.airborne { next() }
             case 4 where l.move == .hold: demoFingers = at(l.to, l.from, t / 0.15); if t > 0.2 { next() }     // close the pose
             case 5 where l.move != .none:
-                let p = l.move == .flick ? Self.tap : l.from
+                let p = l.move == .flick ? l.hands.tap : l.from
                 demoFingers = at(p, p, 0)
                 if !m.airborne { landedAt = landedAt ?? t; if t - landedAt! > 0.6 { next() } }
             default: end()
@@ -117,10 +135,10 @@ public final class School {
             switch stage {
             case 0: demoFingers = at(l.from, l.to, 0); if t > 1 && !m.airborne { next() }
             case 1:
-                demoFingers = at(l.from, l.to, l.move == .lift ? 0 : t / quick)
-                if l.move == .lift { demoFingers.removeFirst() }
-                if t > 1.7 { if l.move == .lift { id += 2 }; next() }
-            case 2: demoFingers = at(l.to, l.from, l.move == .lift ? 1 : t / 0.4); if t > 1.2 { next() }
+                demoFingers = at(l.from, l.to, l.move.lifts != nil ? 0 : t / quick)
+                if let k = l.move.lifts { demoFingers.remove(at: k) }
+                if t > 1.7 { if l.move.lifts != nil { id += 2 }; next() }
+            case 2: demoFingers = at(l.to, l.from, l.move.lifts != nil ? 1 : t / 0.4); if t > 1.2 { next() }
             default: end()
             }
         }
@@ -130,12 +148,12 @@ public final class School {
     /// Call after the trick engine with whatever it just finished.
     public func saw(_ r: TrickResult?) {
         guard phase == .practice, let r else { return }
-        if r.tricks.contains(lesson.trick) || (lesson.trick == .jump && r.tricks.contains { $0.inAir }) {
+        if r.tricks.contains(lesson.trick) || (lesson.trick.isJump && r.tricks.contains { $0.inAir }) {
             wins += 1; say(wins >= Self.needed ? "" : "Nice! Once more")
             if wins >= Self.needed { phase = .done }
         } else if r.wipeout { say(lesson.move == .hold ? "Bring your fingers back before you land" : "Missed the catch. Tap both fingers when the ring turns green") }
         else if lesson.trick.inAir && r.tricks.contains(where: { $0.inAir }) {
-            say(r.tricks == [.jump] ? "Good air. Now add the second move" : "That was a \(r.title). Follow the dotted lines")
+            say(r.tricks.count == 1 && r.tricks[0].isJump ? "Good air. Now add the second move" : "That was a \(r.title). Follow the dotted lines")
         }
     }
     private func say(_ s: String) { message = s; messageAge = 0 }

@@ -15,13 +15,13 @@ func snapshot(_ path: String) throws {
     if let m = opt("--mood") { w.setMood(Int(m)!) }
     w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot()
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
-    g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
+    g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki", "board-ollie", "board-tailPress"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
-    let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
+    let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!, board: w.board)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     if args.contains("--paused") { g.running = false; g.paused = true; g.pauseSettings = args.contains("--settings") }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared

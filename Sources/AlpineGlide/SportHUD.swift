@@ -16,17 +16,21 @@ extension HUD {
     /// One instruction with a moving picture of the trackpad above it.
     func move(_ s: CGSize, _ words: String, _ from: [SIMD2<Double>], _ to: [SIMD2<Double>], _ how: Lesson.Move, _ time: Double) {
         let k: CGFloat = 1.9, p = CGRect(x: s.width * 0.76 - 121 * k / 2, y: s.height * 0.36, width: 121 * k, height: 74 * k)
-        panel(p, 14, 0.62); guide(p, k, from, to, how, time)
+        panel(p, 14, 0.62); guide(p, k, feet(from), feet(to), how, time)
         let t = words.split(separator: "\n"); for (i, l) in t.enumerated() { text(String(l), CGPoint(x: p.midX, y: p.minY - 36 - CGFloat(i) * 28), 22, .black, align: 0.5) }
+    }
+    /// The same moves with one finger above the other, for a snowboard.
+    private func feet(_ q: [SIMD2<Double>]) -> [SIMD2<Double>] {
+        guard board else { return q }; let a = q[0] - SIMD2(46, 37), b = q[1] - SIMD2(76, 37); return [SIMD2(61 + a.x, 50 + a.y * 0.8), SIMD2(61 + b.x, 24 + b.y * 0.8)]
     }
     /// The whole jump in three pictures, shown at the gate.
     private func steps3(_ s: CGSize, _ time: Double, _ g: GameState) {
         let k: CGFloat = 1.7, w = 121 * k + 24, h = 74 * k + 96, gap: CGFloat = 16, x0 = max((s.width - 3 * w - 2 * gap) / 2, g.showPanels ? 372 : 0), y: CGFloat = 96
         let one: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
-        let all: [(String, String, [SIMD2<Double>], [SIMD2<Double>], Lesson.Move)] = [("1. Throw", "When the bar turns green", Lesson.throwFrom, Lesson.throwTo, .flick), ("2. Balance", "Fingers down, small slides", one, [.init(58, 37), .init(88, 37)], .hold), ("3. Land", "One finger forward", one, [.init(46, 55), .init(76, 37)], .hold)]
+        let all: [(String, String, [SIMD2<Double>], [SIMD2<Double>], Lesson.Move)] = [("1. Throw", "When the bar turns green", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick), ("2. Balance", "Fingers down, small slides", one, [.init(58, 37), .init(88, 37)], .hold), ("3. Land", "One finger forward", one, [.init(46, 55), .init(76, 37)], .hold)]
         for (i, t) in all.enumerated() {
             let r = CGRect(x: x0 + CGFloat(i) * (w + gap), y: y, width: w, height: h), p = CGRect(x: r.minX + 12, y: r.maxY - 12 - 74 * k, width: 121 * k, height: 74 * k)
-            panel(r, 16, 0.78); NSColor(white: 1, alpha: 0.08).setFill(); NSBezierPath(roundedRect: p, xRadius: 9, yRadius: 9).fill(); guide(p, k, t.2, t.3, t.4, time)
+            panel(r, 16, 0.78); NSColor(white: 1, alpha: 0.08).setFill(); NSBezierPath(roundedRect: p, xRadius: 9, yRadius: 9).fill(); guide(p, k, feet(t.2), feet(t.3), t.4, time)
             text(t.0, CGPoint(x: r.midX, y: r.minY + 42), 22, .black, HUD.green, align: 0.5); text(t.1, CGPoint(x: r.midX, y: r.minY + 18), 15, .semibold, align: 0.5)
         }
         text("Press Space to go", CGPoint(x: s.width / 2, y: 46), 26, .black, align: 0.5)
@@ -48,7 +52,7 @@ extension HUD {
             // The bar fills towards the lip: let go inside the green.
             let r = CGRect(x: x - 210, y: s.height * 0.24, width: 420, height: 16), span = 2.2, zone = 0.34, k = CGFloat(1 - j.toLip / span), soon = j.toLip < zone
             guard j.toLip < span else { title(CGPoint(x: x, y: top.y + 20), "Get ready", "Rest both fingers low on the trackpad. Pulling back a little makes you faster")
-                move(s, "Next: throw both fingers forward", Lesson.throwFrom, Lesson.throwTo, .flick, Double(w.time)); return }
+                move(s, "Next: throw both fingers forward", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick, Double(w.time)); return }
             bar(r, k * 0.94, soon ? HUD.green : .white)
             HUD.green.setStroke(); let z = NSBezierPath(roundedRect: CGRect(x: r.minX + r.width * 0.94 * CGFloat(1 - zone / span), y: r.minY - 5, width: r.width * 0.94 * CGFloat(zone / span) + 4, height: 26), xRadius: 6, yRadius: 6); z.lineWidth = 3; z.stroke()
             text(soon ? "Throw forward now!" : "Wait for the green", CGPoint(x: x, y: r.maxY + 14), soon ? 34 : 20, .black, soon ? HUD.green : .white, align: 0.5)
@@ -119,7 +123,7 @@ extension HUD {
         } else if let n = w.ringNews, w.time - n.time < 1.2 { title(CGPoint(x: x, y: top.y - 34), n.text, "+\(n.points)") }
         else if clock < each { move(s, "Pull both fingers back to climb", a, [.init(46, 28), .init(76, 28)], .hold, clock) }
         else if clock < each * 2 { move(s, "Slide both fingers sideways to turn", mid, [.init(58, 37), .init(88, 37)], .hold, clock) }
-        else if clock < each * 3 { move(s, "Throw both fingers forward and off\nto jump, even in the air", Lesson.throwFrom, Lesson.throwTo, .flick, clock) }
+        else if clock < each * 3 { move(s, "Throw both fingers forward and off\nto jump, even in the air", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick, clock) }
         else if new && clock < each * 4 { move(s, "Push both fingers forward to dive", [.init(46, 28), .init(76, 28)], a, .hold, clock) }
         if f.skim > 0.4 { text(String(format: "Skimming  x%.1f", 1 + min(f.skim, 4) / 2), CGPoint(x: x, y: s.height * 0.16), 24, .black, HUD.gold, align: 0.5) }
     }

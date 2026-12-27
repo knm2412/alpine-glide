@@ -114,14 +114,14 @@ final class HUD {
             let c = color(s), a = at(from[s]), b = at(to[s]), dx = b.x - a.x, dy = b.y - a.y, len = hypot(dx, dy)
             c.setStroke(); c.setFill()
             let o = NSBezierPath(ovalIn: CGRect(x: a.x - ring, y: a.y - ring, width: ring * 2, height: ring * 2)); o.lineWidth = small ? 1.5 : 2.5
-            if move == .lift {
+            if let lifts = move.lifts {
                 o.stroke()
-                if s == 0 {     // the finger that lifts: a pulse spreading out
+                if s == lifts {     // the finger that lifts: a pulse spreading out
                     let f = time.map { CGFloat(($0 / 1.3).truncatingRemainder(dividingBy: 1)) } ?? 0.6, q = ring * (1 + 1.3 * f)
                     c.withAlphaComponent(1 - f).setStroke(); let p = NSBezierPath(ovalIn: CGRect(x: a.x - q, y: a.y - q, width: q * 2, height: q * 2)); p.lineWidth = width * 0.6
                     p.setLineDash([0.1, width * 1.7], count: 2, phase: 0); p.lineCapStyle = .round; p.stroke()
-                    if !small { text("lift", CGPoint(x: a.x, y: a.y + 36), 14, .bold, c, align: 0.5) }
-                } else { o.fill(); if !small { text("stay", CGPoint(x: a.x, y: a.y + 36), 14, .bold, c, align: 0.5) } }
+                    if !small { text("lift", CGPoint(x: a.x + (board ? 44 : 0), y: a.y + (board ? -8 : 36)), 14, .bold, c, align: 0.5) }
+                } else { o.fill(); if !small { text("stay", CGPoint(x: a.x + (board ? 44 : 0), y: a.y + (board ? -8 : 36)), 14, .bold, c, align: 0.5) } }
                 continue
             }
             o.stroke(); guard len > 1 else { continue }
@@ -141,7 +141,7 @@ final class HUD {
     /// Where to put both fingers down for a catch: targets with a ring closing on them.
     private func taps(_ r: CGRect, _ k: CGFloat, _ time: Double) {
         for s in 0..<2 {
-            let c = CGPoint(x: r.minX + School.tap[s].x * k, y: r.minY + School.tap[s].y * k), f = CGFloat((time / 0.5).truncatingRemainder(dividingBy: 1))
+            let c = CGPoint(x: r.minX + Lesson.hands(board: board).tap[s].x * k, y: r.minY + Lesson.hands(board: board).tap[s].y * k), f = CGFloat((time / 0.5).truncatingRemainder(dividingBy: 1))
             for (q, w, a) in [(CGFloat(17), CGFloat(3), CGFloat(1)), (17 + 24 * (1 - f), 5, f)] {
                 let b = NSBezierPath(ovalIn: CGRect(x: c.x - q, y: c.y - q, width: q * 2, height: q * 2)); b.lineWidth = w; b.lineCapStyle = .round; b.setLineDash([0.1, 9], count: a == 1 ? 0 : 2, phase: 0)
                 color(s).withAlphaComponent(a).setStroke(); b.stroke()
@@ -155,7 +155,7 @@ final class HUD {
         text(b, CGPoint(x: p.x, y: p.y - 88), 17, .semibold, NSColor(white: 1, alpha: 0.95), align: 0.5)
     }
     private func lesson(_ p: CGPoint, _ s: School) {
-        let l = s.lesson, air = l.trick.inAir && l.trick != .jump
+        let l = s.lesson, air = l.trick.inAir && !l.trick.isJump
         switch s.phase {
         case .demo: title(p, l.trick.name, "Watch the \(gear("skis", "board")) and the dots. " + l.how)
         case .done: title(p, "\(l.trick.name) learned", "Press Space for the next lesson")
@@ -274,7 +274,7 @@ final class HUD {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: break
                 case .jump, .wing: break
-                case .free: title(p, gear("Free Ski", "Free Ride"), "Throw your fingers on a ramp for bigger air")
+                case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
                 }
             }
             return
@@ -314,12 +314,12 @@ final class HUD {
             if s.phase != .done {
                 if s.showCatch && l.move == .flick { taps(r, k, time) }
                 else if s.showCatch { guide(r, k, l.to, l.from, l.move, s.phase == .practice ? time : nil) }
-                else { guide(r, k, s.showThrow ? Lesson.throwFrom : l.from, s.showThrow ? Lesson.throwTo : l.to, s.showThrow ? .flick : l.move, s.phase == .practice ? time : nil) }
+                else { guide(r, k, s.showThrow ? l.hands.from : l.from, s.showThrow ? l.hands.to : l.to, s.showThrow ? .flick : l.move, s.phase == .practice ? time : nil) }
             }
             let label = s.showCatch && s.phase != .done ? (l.move == .hold ? "Bring them back" : "Tap here to catch") : s.phase == .demo ? "Watch" : s.phase == .done ? "Learned" : !l.trick.inAir ? "Your turn" : s.showThrow ? "Your turn: throw" : "Now the trick"
             text(label, CGPoint(x: r.minX + 2, y: r.maxY + 26), 16, .bold)
             if l.move == .hold && !s.showThrow && !s.showCatch && s.phase != .done { text("then hold", CGPoint(x: r.midX, y: r.minY + 10), 13, .semibold, dim, align: 0.5) }
-        } else if !t.control.down.contains(true) { text("Rest two fingers on the trackpad", CGPoint(x: r.midX, y: r.midY - 8), 13, .medium, dim, align: 0.5); return }
+        } else if !t.control.down.contains(true) { text(gear("Rest two fingers on the trackpad", "Put one finger above the other"), CGPoint(x: r.midX, y: r.midY - 8), 13, .medium, dim, align: 0.5); return }
         for s in 0..<2 {
             let c = color(s)
             if school == nil {
@@ -330,7 +330,7 @@ final class HUD {
             if trail[s].count > 1 { let l = NSBezierPath(); l.move(to: at(trail[s][0])); trail[s].dropFirst().forEach { l.line(to: at($0)) }; l.lineWidth = 3; l.lineJoinStyle = .round; l.lineCapStyle = .round; c.withAlphaComponent(0.4).setStroke(); l.stroke() }
             let q = at(CGPoint(x: t.raw[s].x, y: t.raw[s].y)), z: CGFloat = school == nil ? 12 : 15, b = NSBezierPath(ovalIn: CGRect(x: q.x - z, y: q.y - z, width: z * 2, height: z * 2))
             c.setFill(); b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
-            text(s == 0 ? "L" : "R", CGPoint(x: q.x, y: q.y - 8), 13, .bold, align: 0.5)
+            text(t.frontBack ? (s == 0 ? "F" : "B") : s == 0 ? "L" : "R", CGPoint(x: q.x, y: q.y - 8), 13, .bold, align: 0.5)
         }
     }
 

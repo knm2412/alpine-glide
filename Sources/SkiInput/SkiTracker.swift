@@ -32,6 +32,8 @@ struct OneEuro {
 public struct SkiControl {
     public var steer = 0.0          // -1 left ... +1 right
     public var wedge = 0.0          // 0 parallel ... 1 full snowplow
+    /// On a snowboard, offset and down are [front, back]. How far the pair has been turned, in mm, + is clockwise, and which way the front finger lies from the back one.
+    public var twist = 0.0, axis = SIMD2(0.0, 1.0)
     public var stagger = 0.0        // -1 right ski ahead ... +1 left ski ahead
     public var offset: [SIMD2<Double>] = [.init(0, 0), .init(0, 0)]  // mm from neutral, [left, right]
     public var down = [false, false]
@@ -53,6 +55,12 @@ public final class SkiTracker {
     public static let left = 0, right = 1
     public static let steerRange = 28.0, wedgeRange = 26.0, staggerRange = 28.0   // mm for full input
     public static let throwMin = 90.0, throwMax = 650.0   // mm/s forward for the smallest and biggest jump
+    /// Snowboard: the fingers are the front and back foot, one above the other. Side by side also works, and then the left one is the front.
+    public var frontBack = false { didSet { if frontBack != oldValue { releaseAll() } } }
+    private func leads(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Bool { frontBack && abs(a.y - b.y) > 6 ? a.y > b.y : a.x < b.x }
+    private var axis: SIMD2<Double> {
+        let d = neutral[0] - neutral[1], n = (d.x * d.x + d.y * d.y).squareRoot(); return frontBack && n > 5 ? d / n : SIMD2(0, 1)
+    }
     static let throwGap = 0.16                             // both fingers must leave within this many seconds
 
     public var steerScale = 1.0      // above 1 turns more for the same finger movement
@@ -92,12 +100,12 @@ public final class SkiTracker {
         }
         if ids[0] == nil && ids[1] == nil && paired { paired = false; session += 1; judgeRelease(); judgeTap(now) }
 
-        let fresh = fingers.filter { $0.id != ids[0] && $0.id != ids[1] }.sorted { $0.pos.x < $1.pos.x }
+        let fresh = fingers.filter { $0.id != ids[0] && $0.id != ids[1] }.sorted { leads($0.pos, $1.pos) }
         if ids[0] == nil && ids[1] == nil {
             if fresh.count >= 2 {
                 claim(0, fresh[0]); claim(1, fresh[fresh.count - 1])
             } else if let f = fresh.first {
-                claim(f.pos.x < padSize.x / 2 ? 0 : 1, f)
+                claim(frontBack ? (f.pos.y > padSize.y / 2 ? 0 : 1) : f.pos.x < padSize.x / 2 ? 0 : 1, f)
             }
         } else if let empty = [0, 1].first(where: { ids[$0] == nil }) {
             // A finger coming back: take the new touch closest to where that ski was left.
@@ -108,7 +116,7 @@ public final class SkiTracker {
 
         if ids[0] != nil && ids[1] != nil && !paired {
             // First contact came down on the wrong half: sort it out before play starts.
-            if raw[0].x > raw[1].x {
+            if !leads(raw[0], raw[1]) {
                 ids.swapAt(0, 1); raw.swapAt(0, 1); smooth.swapAt(0, 1); filters.swapAt(0, 1); history.swapAt(0, 1)
             }
             paired = true; session += 1; tapStart = (now, raw)
@@ -145,7 +153,9 @@ public final class SkiTracker {
         // Gentle around the middle, so a small shift of a resting finger hardly turns, and full strength from about 6 mm.
         let soft = off * off / (off * off + 5)
         c.steer = clamp(off / range(off) * soft * steerScale, -1, 1)
-        c.wedge = clamp((dr - dl) / Self.wedgeRange, 0, 1)
+        if frontBack {
+            c.axis = axis; let d = c.offset[0] - c.offset[1]; if c.down[0] && c.down[1] { c.twist = d.x * c.axis.y - d.y * c.axis.x }
+        } else { c.wedge = clamp((dr - dl) / Self.wedgeRange, 0, 1) }
         if c.down[0] && c.down[1] {
             c.stagger = clamp((c.offset[0].y - c.offset[1].y) / Self.staggerRange, -1, 1)
         }
@@ -177,7 +187,7 @@ public final class SkiTracker {
     private func judgeRelease() {
         guard let a = exits[0], let b = exits[1] else { return }
         let v = (a.v + b.v) / 2, gap = abs(a.t - b.t)
-        let thrown = gap <= Self.throwGap && v.y >= Self.throwMin && min(a.v.y, b.v.y) > Self.throwMin / 2 && v.y > abs(v.x)
+        let thrown = gap <= (frontBack ? 0.22 : Self.throwGap) && v.y >= Self.throwMin && min(a.v.y, b.v.y) > Self.throwMin / 2 && v.y > abs(v.x)
         let power = thrown ? clamp((v.y - Self.throwMin) / (Self.throwMax - Self.throwMin), 0, 1) : nil
         releases.append(Release(forward: v.y, sideways: v.x, gap: gap, jump: power))
         if let power { pendingJump = power }

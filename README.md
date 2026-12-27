@@ -74,20 +74,33 @@ At the top you slide off the chair and down to the start. Other skiers get off a
 **Time to beat:** every trail has one, shown on its card, on the lift and next to the clock. Each came from a single run by a computer skier, not a person. `--targets` runs them all again and prints the times.
 
 ## Snowboard
-Pick **Skis** or **Snowboard** at the top of the menu. A snowboard steers exactly like the skis and wears the same skins, so anything you own works on both. The left colour goes on the nose and the right colour on the tail.
+Pick **Skis** or **Snowboard** at the top of the menu. Both wear the same skins, so anything you own works on both. The left colour goes on the nose and the right colour on the tail.
 
-The finger moves are the same too, but some of them do snowboard tricks:
+Put one finger above the other. The upper one is your front foot, the nose. The lower one is your back foot, the tail. Side by side also works, and then the left finger is the front.
 
-| Move | Skis | Snowboard |
-|---|---|---|
-| Lift one finger | One-Ski Glide | Eurocarve |
-| Spread your fingers in the air | Spread Eagle | Method Grab |
-| Pinch in the air | Iron Cross | Indy Grab |
-| One forward, one back in the air | Daffy | Shifty |
-| Flick forward and left | Kickflip | Misty Flip |
-| Flick forward and right | Heelflip | Barrel Roll |
-| Flick back and to one side | Shove-It | Rodeo Flip |
-| Twist quickly and let go | Tre Flip | Cork |
+- **Turn:** slide both fingers sideways
+- **Brake:** twist your fingers, front one way and back the other. The board goes sideways and stops you
+- **Jump:** throw both fingers forward and off
+
+Board School teaches 19 snowboard tricks:
+
+| Move | Trick |
+|---|---|
+| Twist slowly and hold | Powerslide |
+| Twist quickly | Butter 360 |
+| Lift the front finger | Tail Press |
+| Lift the back finger | Nose Press |
+| Pull both back and hold | Eurocarve |
+| Throw both off | Ollie |
+| In the air, swipe left or right | Frontside 360, Backside 360 |
+| In the air, pull back or push forward | Wildcat, Tamedog |
+| In the air, push only the front finger forward | Nose Grab |
+| In the air, pull only the back finger back | Tail Grab |
+| In the air, stretch or squeeze your fingers | Method Grab, Indy Grab |
+| In the air, twist and hold | Shifty |
+| In the air, twist quickly and let go | Cork |
+| Flick forward and left, or forward and right | Misty Flip, Barrel Roll |
+| Flick back and to one side | Rodeo Flip |
 
 ## Ski Jumping
 Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica.

@@ -41,7 +41,7 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.trick.rawValue) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -395,16 +395,16 @@ extension HUD {
                 option(r, id, .lesson(i), Page.school.color, selected: false, radius: 12)
                 let p = CGRect(x: r.midX - 121 * k / 2, y: r.maxY - 9 - 74 * k, width: 121 * k, height: 74 * k)
                 NSColor(white: 0, alpha: 0.35).setFill(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).fill()
-                let jump = l.trick == .jump
-                guide(p, k, jump ? Lesson.throwFrom : l.from, jump ? Lesson.throwTo : l.to, l.move, focus == id ? Double(w.time) : nil, small: true)
-                let done = g.profile.learned.contains(l.trick.rawValue)
+                let jump = l.trick.isJump
+                guide(p, k, jump ? l.hands.from : l.from, jump ? l.hands.to : l.to, l.move, focus == id ? Double(w.time) : nil, small: true)
+                let done = g.profile.learned.contains(l.key)
                 text(l.trick.name, CGPoint(x: r.midX - (done ? 9 : 0), y: r.minY + 11), 13, .semibold, align: 0.5)
                 if done { check(CGPoint(x: r.maxX - 22, y: r.minY + 13)) }
             }
             y -= CGFloat((list.count + cols - 1) / cols) * (ch + gap) + 14
         }
         let i = focus.flatMap { $0.hasPrefix("lesson") ? Int($0.dropFirst(6)) : nil }
-        text(i.map { lessons[$0].how } ?? "Pick a trick to see how it is done", CGPoint(x: a.minX, y: y - 14), 16, .semibold)
+        text(i.map { lessons[$0].how } ?? gear("Pick a trick to see how it is done", "Blue is your front finger, the nose. Red is your back finger, the tail"), CGPoint(x: a.minX, y: y - 14), 16, .semibold)
     }
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")

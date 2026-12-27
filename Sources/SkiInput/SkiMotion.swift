@@ -132,6 +132,7 @@ public final class SkiMotion {
     public var jumpScale = 1.0
     public internal(set) var offRamp = false        // this jump came from a ramp
     private var boost: Double?                     // a throw made on the ramp, saved for the lip
+    var board = false                              // a snowboard brakes by going sideways, as hard as a snowplow
     var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
     public let poles = Poles()
     // Rails
@@ -318,7 +319,7 @@ public final class SkiMotion {
         let pull = 9.81 * Snow.slope * cos(heading) * 1.3
         let drag = Self.wind * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.12     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
-        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (1.2 + speed * 0.10)
+        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 6.0 + speed * 0.4 : 1.2 + speed * 0.10)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)
     }
 }

@@ -81,7 +81,7 @@ extension World {
         if w.fallen { if tricks.busy || tricks.enabled { tricks.restart() }; tricks.enabled = false; stuntRest = 0; return }
         let on = w.stunt != nil; tricks.enabled = on; tricks.step(c, motion, dt: dt, fingerDt: fingerDt)
         if let k = tricks.mark { lastMark = (k, time) }
-        func pay() { if let r = tricks.result, r.tricks != [.jump] { if r.wipeout { w.hit(motion); treeSafe = 4 } else { w.award(r.points, r.title) } } }
+        func pay() { if let r = tricks.result, !(r.tricks.count == 1 && r.tricks[0].isJump) { if r.wipeout { w.hit(motion); treeSafe = 4 } else { w.award(r.points, r.title) } } }
         if on { pay() }; guard on, !w.fallen else { return }
         let calm = c.down[0] && c.down[1] && !tricks.busy; stuntRest = calm ? stuntRest + (fingerDt ?? dt) : 0
         if !motion.airborne || calm && tricks.caught || stuntRest > 0.45 || !tricks.busy && w.stunt! > 2.2 { tricks.finishAir(motion); pay(); w.endStunt(); stuntRest = 0; tracker.recenter() }
@@ -98,7 +98,7 @@ extension World {
         let whole = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: R) * simd_quatf(angle: Float(tricks.cork) * 2 * .pi, axis: normalize(F + F3(0, -1.1, 0))) * simd_quatf(angle: board ? Float(tricks.roll) * 2 * .pi : 0, axis: F)
         let rig: simd_quatf? = turning ? whole : nil; stuntTurn = rig ?? simd_quatf(angle: 0, axis: Y0)
         func grabY(_ side: Float) -> Float { board ? Float(tricks.spread) * 0.55 + Float(tricks.daffy) * 1.35 : side * (Float(tricks.spread) * 0.50 - Float(tricks.cross) * 0.62) }
-        func grabP(_ side: Float) -> Float { board ? Float(tricks.cross) * 0.14 - Float(tricks.spread) * 0.42 : -side * Float(tricks.daffy) * 0.75 }
+        func grabP(_ side: Float) -> Float { board ? Float(tricks.cross) * 0.14 - Float(tricks.spread) * 0.42 + Float(tricks.noseGrab - tricks.tailGrab) * 0.62 : -side * Float(tricks.daffy) * 0.75 }
         func grabE(_ side: Float) -> Float { board ? Float(tricks.spread) * 0.75 - Float(tricks.cross) * 0.60 : 0 }
         func y0(_ v: Float) -> Float { v }
         for s in 0..<(board ? 1 : 2) {
@@ -115,7 +115,9 @@ extension World {
             if let q = rig {      // tricks: the skis turn about themselves, then everything turns together
                 let own = simd_quatf(angle: -Float(tricks.shove) * 2 * .pi, axis: uu) * simd_quatf(angle: board ? 0 : Float(tricks.roll) * 2 * .pi, axis: f)
                 let y = simd_quatf(angle: -Float(tricks.spin) * 2 * .pi - grabY(side), axis: up) * simd_quatf(angle: grabP(side), axis: r) * simd_quatf(angle: grabE(side), axis: f)
-                p += Y0 * (Float(tricks.spread) * 0.34 + Float(tricks.cross) * 0.26) * (board ? 1 : 0.3) + Y0 * (abs(sin(Float(tricks.shove) * .pi)) * (s == 1 ? 0.26 : 0))
+                let tuck: Double = tricks.cross + tricks.noseGrab + tricks.tailGrab, pulled: Float = Float(tricks.spread) * 0.34 + Float(tuck) * 0.26
+                let over: Float = s == 1 ? abs(sin(Float(tricks.shove) * .pi)) * 0.26 : 0
+                p.y += pulled * (board ? 1 : 0.3) + over
                 p = P + simd_quatf(angle: -Float(tricks.spin) * 2 * .pi, axis: Y0).act(p - P); p = hub + q.act(p - hub)
                 let t = q * y * own; skiMat[s] = basis(t.act(rr), t.act(uu), t.act(-f), p); skiGPU[s] = F4(p.x, p.z, y0(yaw), e); skiDown[s] = clear < 0.03 ? 1 : 0; continue
             }

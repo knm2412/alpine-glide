@@ -127,7 +127,7 @@ final class Autoplay {
         if free >= 0 { if free < combos.count { freeSki(now, dt) }; return }
         guard let s = app.state.school, i >= 0 else { return next() }
         if s.phase == .demo {       // on every other lesson, cut in halfway through the move
-            if i % 2 == 1 && clock > 1 && (app.world.tricks.cue != nil || !s.lesson.trick.inAir && clock > 1.6 || s.lesson.trick == .jump && app.world.motion.airborne) {
+            if i % 2 == 1 && clock > 1 && (app.world.tricks.cue != nil || !s.lesson.trick.inAir && clock > 1.6 || s.lesson.trick.isJump && app.world.motion.airborne) {
                 app.myTurn(s); let w = app.world
                 if w.motion.airborne || w.motion.heading != 0 || w.motion.z != 0 || w.tricks.cue != nil || w.tricks.flip != 0 || !s.showThrow && s.lesson.trick.inAir { say(false, "\(s.lesson.trick.name): Space did not reset cleanly") }
             }
@@ -323,7 +323,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         guard NSApp.isActive || isAutoplaying else { return }
         state.mode = m; state.running = true; state.paused = false; state.title = false; world.menuPage = nil; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
         world.tricks.resetScore(); world.tricks.enabled = true; world.firstPerson = state.profile.view == 1
-        if case .test = m { state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false }
+        world.tracker.frontBack = world.board
+        if case .test = m { world.tracker.frontBack = false; state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false }
         if case .free = m {} else { world.setTerrain(.school); world.skyCycle = false }
         setLock(true)
     }
@@ -504,7 +505,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if state.running {
             if let s = state.school {
                 s.saw(world.tricks.result)
-                if s.phase == .done && autoplay == nil && state.profile.learned.insert(s.lesson.trick.rawValue).inserted { saveProfile() }
+                if s.phase == .done && autoplay == nil && state.profile.learned.insert(s.lesson.key).inserted { saveProfile() }
             }
             if case .test = state.mode { state.guided.step(world.tracker, dt: dt); if state.guided.done && !saved { saved = true; save() } }
         }
@@ -545,7 +546,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.profile.topSpeed = max(state.profile.topSpeed, m.shownKPH / 3.6)
         if m.landed != nil, let a = m.lastAir { state.profile.longestAir = max(state.profile.longestAir, a.time) }
         let score = world.tricks.score; if score > lastScore { state.profile.earn(score - lastScore) }; lastScore = score
-        if let r = world.tricks.result { if r.wipeout { state.profile.wipeouts += 1 } else { state.profile.caught += r.tricks.filter { $0 != .jump }.count } }
+        if let r = world.tricks.result { if r.wipeout { state.profile.wipeouts += 1 } else { state.profile.caught += r.tricks.filter { !$0.isJump }.count } }
         if case .free = state.mode {
             if case .hills = state.run { state.profile.bestHills = max(state.profile.bestHills, world.tricks.score) } else { state.profile.best = max(state.profile.best, world.tricks.score) }
         }

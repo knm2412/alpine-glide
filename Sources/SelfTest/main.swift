@@ -176,7 +176,7 @@ do {
 print("Tricks")
 /// The full chain the game runs each frame.
 final class Sim {
-    init(board: Bool = false) { e.board = board }
+    init(board: Bool = false) { e.board = board; t.frontBack = board }
     let t = SkiTracker(), m = SkiMotion(), e = TrickEngine(); var now = 0.0, results: [TrickResult] = []
     func frame(_ f: [Finger]) {
         now += 1 / 60.0; t.update(f, at: now); let c = t.advance(to: now)
@@ -195,7 +195,7 @@ final class Sim {
     func rest(_ id: Int, _ p: [SIMD2<Double>], _ n: Int = 120) { for _ in 0..<n { frame(pair(id, p[0], p[1])) } }
 }
 for l in Lesson.all + Lesson.boards {
-    let board = Lesson.boards.contains { $0.trick == l.trick && $0.how == l.how && $0.tip == l.tip } && !Lesson.all.contains { $0.trick == l.trick && $0.tip == l.tip }
+    let board = l.board
     let s = Sim(board: board), school = School(l); var n = 0
     while school.phase == .demo && n < 1500 { school.step(s.m, s.e.cue, dt: 1 / 60.0); s.frame(school.demoFingers); n += 1 }
     check(school.phase == .practice && s.results.count == 1 && s.results[0].tricks == [l.trick] && !s.results[0].wipeout,
@@ -268,19 +268,27 @@ do {
 }
 print("Snowboard")
 do {
-    check(Lesson.boards.count == Lesson.all.count && zip(Lesson.all, Lesson.boards).allSatisfy { $0.from == $1.from && $0.to == $1.to && $0.move == $1.move }, "every trick uses the same finger move as on skis")
-    check(Set(Lesson.boards.map { $0.trick }).count == Lesson.boards.count && Lesson.boards.allSatisfy { $0.trick.onBoard == $0.trick }, "no ski trick is left in the snowboard list")
-    let o: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
-    for (dx, dy, want) in [(24.0, 8.0, Trick.spin), (-8, -24, .backflip), (8, 24, .frontflip), (-20, 20, .misty), (20, 18, .barrel), (-20, -18, .rodeo)] {
-        let q = Sim(board: true), m = SkiMotion(); _ = m; q.jump(); q.rotate(o, o.map { $0 + .init(dx, dy) }); q.rest(21, tap)
-        check(q.results.last?.tricks == [want] && abs(q.e.flip) + abs(q.e.shove) + abs(q.e.roll) + abs(q.e.cork) < 0.02, "swipe (\(Int(dx)), \(Int(dy))) is a \(want.name), and the board ends up straight")
-    }
-    // The same fingers steer both the same way.
-    let a = Sim(), b = Sim(board: true)
-    for i in 0..<900 { let x = sin(Double(i) / 40) * 20, y = i % 300 > 250 ? 14.0 : 0; for s in [a, b] { s.frame(s.pair(1, .init(46 + x, 37 + y), .init(76 + x, 37 - y))) } }
-    check(a.m.x == b.m.x && a.m.z == b.m.z && a.m.speed == b.m.speed && a.m.heading == b.m.heading, "skis and snowboard follow exactly the same line")
-    let p = Sim(board: true); p.jump(); p.move(9, A, [.init(32, 58), .init(90, 58)], 6); p.rest(9, [.init(32, 58), .init(90, 58)], 140)
+    check(Lesson.boards.count == 19 && Set(Lesson.boards.map { $0.trick }).count == 19, "19 different snowboard lessons")
+    let mine = Lesson.boards.map { $0.trick }.filter { t in !Lesson.all.contains { $0.trick == t } }; check(mine.count == 15, "\(mine.count) of them exist only on a snowboard")
+    typealias P = SIMD2<Double>
+    let F = P(61, 50), K = P(61, 24)
+    func hold(_ f: P, _ b: P, _ n: Int = 90) -> Sim { let s = Sim(board: true); s.rest(1, [F, K], 40); s.move(1, [F, K], [F + f, K + b], 24); s.rest(1, [F + f, K + b], n); return s }
+    // Whichever finger lands first, and whichever is numbered first, the higher one is the front.
+    let o = Sim(board: true); o.frame([Finger(id: 7, pos: K)]); o.frame([Finger(id: 7, pos: K), Finger(id: 3, pos: F)]); o.frame([Finger(id: 7, pos: K), Finger(id: 3, pos: F)])
+    check(o.t.raw[0] == F && o.t.raw[1] == K, "the finger higher up the trackpad is the front one")
+    let side = Sim(board: true); side.rest(1, [P(46, 37), P(76, 39)], 3); check(side.t.raw[0].x == 46, "side by side, the left finger is the front one")
+    let s = Sim(), b = Sim(board: true)
+    for i in 0..<900 { let x = sin(Double(i) / 40) * 20; s.frame(s.pair(1, P(46 + x, 37), P(76 + x, 37))); b.frame(b.pair(1, F + P(x, 0), K + P(x, 0))) }
+    check(abs(s.m.x - b.m.x) < 2 && abs(s.m.speed - b.m.speed) < 0.5 && b.results.isEmpty, String(format: "sliding both fingers steers it like the skis: %.1f m apart after 15 s", abs(s.m.x - b.m.x)))
+    let straight = hold(P(0, 0), P(0, 0)), right = hold(P(13, 0), P(-13, 0)), left = hold(P(-13, 0), P(13, 0))
+    check(right.e.slide > 0.9 && left.e.slide < -0.9 && right.m.speed < 3 && straight.m.speed > 9, String(format: "twisting turns the board sideways and brakes: %.0f against %.0f m/s", right.m.speed, straight.m.speed))
+    check(hold(P(3, 1), P(-3, -1)).e.slide == 0, "a slight twist does not brake")
+    let wobble = Sim(board: true); for i in 0..<1200 { let q = Double(i) * 0.011; wobble.frame(wobble.pair(1, F + P(sin(q * 3) * 4 + min(q, 6), sin(q * 5) * 3), K + P(sin(q * 2) * 4 - min(q, 6), cos(q * 4) * 3))) }
+    check(wobble.results.isEmpty, "wandering fingers never set off a trick")
+    let p = Sim(board: true); p.jump(); p.rest(9, [F, K], 6); p.move(9, [F, K], [F + P(0, 14), K], 6); p.rest(9, [F + P(0, 14), K], 140)
     check(p.results.last?.wipeout == true, "landing in the middle of a grab is a wipeout")
+    let g = Sim(board: true); g.jump(); g.rest(9, [F, K], 4); g.move(9, [F, K], [F + P(0, 14), K], 5); g.rest(9, [F + P(0, 14), K], 16); g.move(9, [F + P(0, 14), K], [F, K], 6); g.rest(9, [F, K], 90)
+    check(g.results.last?.tricks == [.noseGrab], "pushing only the front finger is a \(g.results.last?.title ?? "nothing")")
 }
 do {
     let s = Sim(); s.jump(); s.rest(9, [.init(50, 30), .init(80, 34)]); check(s.results.map { $0.title } == ["Jump"], "just putting fingers back is only a jump")
