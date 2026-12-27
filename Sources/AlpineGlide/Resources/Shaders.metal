@@ -1,1 +1,462 @@
+#include <metal_stdlib>
+using namespace metal;
 
+// Positions are "rel": world minus a rolling origin, so precision holds on long runs. Downhill is -z.
+struct U {
+    float4x4 viewProj, shadowNear, shadowFar;
+    float4 cam;      // xyz, time
+    float4 right;    // xyz, tan(fovx/2)
+    float4 up;       // xyz, tan(fovy/2)
+    float4 fwd;      // xyz, near plane
+    float4 sunDir;   // xyz, night 0..1
+    float4 sunCol;   // rgb, exposure
+    float4 zenith;   // rgb, cloud
+    float4 horizon;  // rgb, aurora
+    float4 fog;      // rgb, density
+    float4 misc;     // snowfall, headlamp, slope, speed
+    float4 origin;   // world x, world z, patch centre rel x, z
+    float4 track;    // centre rel x,z, previous centre rel x,z
+    float4 res;      // w, h, 1/w, 1/h
+    float4 ski[2];   // rel x, z, yaw, edge
+    float4 skiDown;  // left, right
+    float4 skiPrev[2];
+};
+struct Inst { float4x4 m; float4 color; };
+struct Vert { float4 pos; float4 nrm; };   // pos.w material, nrm.w parameter
+
+constant float WIN = 24.0;
+constant float PI = 3.14159265;
+
+// ---------------------------------------------------------------- noise and snow surface
+static uint hashu(int2 p) {
+    uint h = uint(p.x) * 374761393u + uint(p.y) * 668265263u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+static float h1(int2 p) { return float(hashu(p) & 0xffffffu) / 16777215.0; }
+static float3 h3(int2 p) {
+    uint h = hashu(p), k = h * 747796405u + 2891336453u, l = k * 747796405u + 2891336453u;
+    return float3(h & 0xffffu, (k >> 8) & 0xffffu, (l >> 8) & 0xffffu) / 65535.0;
+}
+static float vn(float2 p) {
+    float2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6 - 15) + 10);
+    int2 n = int2(i);
+    return mix(mix(h1(n), h1(n + int2(1, 0)), u.x), mix(h1(n + int2(0, 1)), h1(n + int2(1, 1)), u.x), u.y);
+}
+static float fbm(float2 p, int oct) {
+    float a = 0.5, s = 0;
+    for (int i = 0; i < oct; i++) { s += a * vn(p); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + 13.7; a *= 0.5; }
+    return s;
+}
+static float pathC(float z) { return 10 * sin(z / 90) + 5 * sin(z / 37); }
+static float baseH(float2 w) {   // must match Snow.bumps in Swift
+    float n = 2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5);
+    float d = max(abs(w.x - pathC(w.y)) - 13, 0.0);
+    return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1;
+}
+static float ign(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
+
+// ---------------------------------------------------------------- sky
+static float3 skyColor(float3 d, constant U &u, bool full) {
+    float y = max(d.y, 0.0);
+    float3 c = mix(u.horizon.rgb, u.zenith.rgb, pow(y, 0.5));
+    float s = saturate(dot(d, u.sunDir.xyz)), day = 1 - u.sunDir.w;
+    c += u.sunCol.rgb * (0.035 * pow(s, 6.0) + 0.10 * pow(s, 48.0) + 0.5 * pow(s, 700.0)) * mix(0.25, 1.0, day);
+    if (d.y > 0.01) {
+        if (full) {
+            c += u.sunCol.rgb * smoothstep(0.99985, 0.99993, s) * mix(14.0, 8.0, u.sunDir.w);
+            float2 sp = d.xz / (1 + d.y) * 260; int2 ip = int2(floor(sp));
+            float3 r = h3(ip);
+            float star = smoothstep(0.16, 0.0, length(sp - floor(sp) - 0.3 - 0.4 * r.xy)) * step(0.93, r.z);
+            c += star * u.sunDir.w * (0.4 + 0.6 * sin(u.cam.w * 2 + r.x * 40)) * 0.9 * smoothstep(0.02, 0.25, d.y);
+        }
+        float2 cp = d.xz / (d.y + 0.12) * 1.3 + u.cam.w * 0.006;
+        float cl = fbm(cp * float2(0.7, 1.5), full ? 6 : 3);
+        float cov = smoothstep(0.62 - 0.4 * u.zenith.w, 0.95 - 0.3 * u.zenith.w, cl) * smoothstep(0.0, 0.22, d.y);
+        float3 cc = u.horizon.rgb * 0.85 + u.sunCol.rgb * (0.06 + 0.3 * pow(s, 5.0)) * mix(0.3, 1.0, day);
+        c = mix(c, cc, cov * 0.85);
+        if (u.horizon.w > 0.01) {
+            float3 a = 0; int n = full ? 28 : 8;
+            for (int i = 0; i < n; i++) {
+                float h = float(i) / n;
+                float2 p = d.xz / (d.y + 0.08) * (1 + h * 0.55);
+                float w = p.x * 0.8 + 1.5 * vn(p * 0.55 + u.cam.w * 0.03) + 0.4 * sin(p.y * 0.8 + u.cam.w * 0.1);
+                float band = exp(-22 * pow(abs(fract(w * 0.33) - 0.5), 1.5) * 1.6);
+                band *= 0.5 + 0.8 * vn(float2(w * 7, p.y * 0.6 + u.cam.w * 0.15));
+                a += band * mix(float3(0.08, 1.0, 0.45), float3(0.55, 0.15, 0.95), smoothstep(0.15, 0.95, h)) * (1 - h * 0.7) / n;
+            }
+            c += a * u.horizon.w * smoothstep(0.03, 0.3, d.y) * 2.2;
+        }
+    }
+    return c;
+}
+static float3 ambient(float3 n, constant U &u) {
+    float3 up = mix(u.horizon.rgb, u.zenith.rgb, 0.55), low = u.horizon.rgb * 0.75 + u.sunCol.rgb * 0.02;
+    float3 a = mix(low, up, saturate(n.y * 0.5 + 0.5));
+    return a + float3(0.10, 0.5, 0.28) * u.horizon.w * 0.10 * saturate(n.y);
+}
+
+// ---------------------------------------------------------------- ski tracks (persistent snow deformation)
+kernel void trackUpdate(texture2d<float, access::read> src [[texture(0)]],
+                        texture2d<float, access::write> dst [[texture(1)]],
+                        constant U &u [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
+    float size = src.get_width();
+    float2 uvw = (float2(id) + 0.5) / size * WIN;
+    float2 now = u.track.xy + (fract((uvw - u.track.xy) / WIN + 0.5) - 0.5) * WIN;
+    float2 old = u.track.zw + (fract((uvw - u.track.zw) / WIN + 0.5) - 0.5) * WIN;
+    float d = any(abs(now - old) > 1.0) ? 0.0 : src.read(id).r;   // texel wrapped to new ground
+    for (int i = 0; i < 2; i++) {
+        if (u.skiDown[i] < 0.5) continue;
+        if (length(now - u.ski[i].xy) > 2.2) continue;
+        // Sweep between frames, or a fast yawed ski leaves scalloped edges.
+        for (int k = 1; k <= 8; k++) {
+        float4 S = mix(u.skiPrev[i], u.ski[i], k / 8.0);
+        float2 q = now - S.xy; float c = cos(S.z), s = sin(S.z);
+        float across = q.x * c + q.y * s, along = q.x * s - q.y * c;
+        float al = smoothstep(0.80, 0.70, abs(along));
+        float w = 0.050;
+        float inside = smoothstep(w + 0.014, w - 0.004, abs(across)) * al;
+        float tilt = clamp(across * tan(S.w * 0.9), -0.05, 0.07);
+        float cut = inside * (0.036 + tilt);
+        d = max(d, cut);
+        float side = across * sign(S.w + 1e-4);
+        float berm = exp(-pow((side + 0.095) / 0.028, 2)) * al * (0.006 + 0.03 * abs(S.w));
+        berm *= 0.8 + 0.4 * vn((now + u.origin.xy) * 14);
+        if (d < 0.004) d = min(d, -berm);
+        }
+    }
+    dst.write(float4(d, 0, 0, 0), id);
+}
+constexpr sampler wrapS(filter::linear, address::repeat);
+constexpr sampler linS(filter::linear, address::clamp_to_edge);
+static float trackAt(texture2d<float> t, float2 rel, constant U &u) {
+    float2 a = abs(rel - u.track.xy);
+    float k = smoothstep(WIN * 0.49, WIN * 0.44, max(a.x, a.y));
+    return k > 0 ? t.sample(wrapS, rel / WIN, level(0)).r * k : 0;
+}
+
+// ---------------------------------------------------------------- geometry
+struct VO { float4 clip [[position]]; float3 p; float3 n; float3 local; float4 color; float mat [[flat]]; float param; };
+struct GB { float4 a [[color(0)]]; float4 b [[color(1)]]; };   // albedo+rough, normal+material
+
+vertex VO meshV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Vert *v [[buffer(0)]],
+                const device Inst *in [[buffer(1)]], constant U &u [[buffer(2)]]) {
+    VO o; Vert q = v[vid]; Inst k = in[iid];
+    float4 w = k.m * float4(q.pos.xyz, 1);
+    o.p = w.xyz; o.clip = u.viewProj * w; o.n = (k.m * float4(q.nrm.xyz, 0)).xyz;
+    o.local = q.pos.xyz; o.color = k.color; o.mat = q.pos.w; o.param = q.nrm.w;
+    return o;
+}
+vertex float4 meshShadowV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Vert *v [[buffer(0)]],
+                          const device Inst *in [[buffer(1)]], constant float4x4 &m [[buffer(2)]]) {
+    return m * (in[iid].m * float4(v[vid].pos.xyz, 1));
+}
+fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
+    float3 n = normalize(i.n), a = 0.5; float rough = 0.6, id = 1; int m = int(i.mat + 0.5);
+    float3 V = normalize(u.cam.xyz - i.p);
+    if (m != 6 && dot(n, V) < 0) n = -n;
+    if (m == 2) {                               // ski topsheet: lacquered graphic
+        float z = i.local.z, x = i.local.x; id = 2; rough = 0.10;
+        float3 base = float3(0.012, 0.016, 0.026);
+        float s1 = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z));
+        a = mix(base, i.color.rgb, z < 0.05 ? s1 : 0);
+        float3 fade = mix(i.color.rgb, base, smoothstep(-0.84, -0.60, z));
+        a = max(a, fade * step(z, -0.60));
+        a = mix(a, i.color.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
+        a = mix(a, float3(0.85), step(abs(z - 0.49), 0.006) + step(abs(abs(x) - 0.034), 0.0012) * step(abs(z), 0.62));
+    } else if (m == 3) { a = float3(0.62, 0.64, 0.68); rough = 0.22; id = 3; }     // steel edge
+    else if (m == 4) { a = float3(0.02); rough = 0.35; }
+    else if (m == 5) { a = float3(0.022, 0.024, 0.03); rough = 0.38; }             // binding plastic
+    else if (m == 6) {                                                              // conifer
+        float2 w = i.p.xz + u.origin.xy;
+        float nz = 0.6 * vn(float2(w.x + i.p.y * 0.7, w.y - i.p.y * 0.9) * 11) + 0.4 * vn(float2(w.x - i.p.y, w.y + i.p.y * 0.6) * 27);
+        float snow = smoothstep(0.78, 0.50, i.param + (nz - 0.5) * 0.9) * step(0.0, n.y);
+        a = mix(float3(0.018, 0.040, 0.026) * (0.6 + nz * 0.9), float3(0.86, 0.90, 0.95), snow);
+        rough = 0.9; id = mix(1.0, 0.0, step(0.5, snow));
+        n = normalize(n + (h3(int2(floor(float2(w.x + i.p.y, w.y - i.p.y) * 26))) - 0.5) * 0.55);
+    } else if (m == 7) { a = float3(0.055, 0.036, 0.024); rough = 0.95; }
+    else if (m == 8) { a = i.local.y > 1.25 ? float3(0.9) : i.color.rgb; rough = 0.3; }
+    GB o; o.a = float4(a, rough); o.b = float4(n, id); return o;
+}
+
+struct TO { float4 clip [[position]]; float3 p; float kind [[flat]]; };
+static float3 patchPos(uint vid, constant uint2 &n, texture2d<float> tr, constant U &u) {
+    float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) - 0.5;
+    float2 r = u.origin.zw + g * 12.0;
+    float h = baseH(r + u.origin.xy) + u.misc.z * r.y;
+    float e = smoothstep(0.5, 0.45, max(abs(g.x), abs(g.y)));
+    return float3(r.x, h - trackAt(tr, r, u) * e, r.y);
+}
+vertex TO patchV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]], texture2d<float> tr [[texture(0)]]) {
+    TO o; o.p = patchPos(vid, n, tr, u); o.clip = u.viewProj * float4(o.p, 1); o.kind = 0; return o;
+}
+vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]], texture2d<float> tr [[texture(0)]]) {
+    return u.shadowNear * float4(patchPos(vid, n, tr, u), 1);
+}
+vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
+    float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
+    float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
+    TO o; o.p = float3(r.x, baseH(r + u.origin.xy) + u.misc.z * r.y, r.y);
+    // Beyond the trail the hill rolls off into the valley.
+    float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
+    o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
+}
+static float peaks(float2 p) {
+    float s = 0, a = 0.5; float2 q = p / 900 + 7.3; float w = 1;
+    for (int i = 0; i < 8; i++) {
+        float n = 1 - abs(vn(q) * 2 - 1); n *= n; s += a * n * w; w = saturate(n * 1.6);
+        q = float2(1.6 * q.x + 1.2 * q.y, -1.2 * q.x + 1.6 * q.y) + 5.1; a *= 0.48;
+    }
+    return s;
+}
+static float mountH(float2 p) {
+    float r = length(p);
+    return -900 + smoothstep(900.0, 4200.0, r) * (560 + 1150 * peaks(p * 0.62));
+}
+vertex TO mountV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
+    float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1);
+    float r = mix(600.0, 8000.0, g.y * g.y * 0.6 + g.y * 0.4), a = g.x * 2 * PI;
+    float2 p = float2(sin(a), cos(a)) * r;
+    TO o; o.p = float3(p.x, mountH(p), p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
+}
+fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]]) {
+    GB o;
+    if (i.kind > 1.5) {
+        float2 p = i.p.xz - u.cam.xz; float e = 6 + length(p) * 0.0025;
+        float h = mountH(p);
+        float3 n = normalize(float3(h - mountH(p + float2(e, 0)), e, h - mountH(p + float2(0, e))));
+        float2 rq = float2(p.x + p.y * 0.4, h * 1.3 + p.y * 0.6);
+        n = normalize(n + (float3(fbm(rq / 34, 4), 0.5, fbm(rq / 34 + 40, 4)) - 0.5) * 1.1 * (1.15 - n.y));
+        float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3) - 0.45));
+        o.a = float4(mix(float3(0.86, 0.90, 0.96), float3(0.10, 0.10, 0.115) * (0.6 + vn(p / 16)), rock), 0.95);
+        o.b = float4(n, 0); return o;
+    }
+    float2 r = i.p.xz, w = r + u.origin.xy;
+    if (i.kind > 0.5) { float2 q = abs(r - u.origin.zw); if (max(q.x, q.y) < 5.95) discard_fragment(); }
+    float dist = length(i.p - u.cam.xyz), e = 0.03 + dist * 0.004;
+    float h = baseH(w);
+    float2 g = float2(baseH(w + float2(e, 0)) - h, baseH(w + float2(0, e)) - h) / e + float2(0, u.misc.z);
+    float trk = trackAt(tr, r, u);
+    if (dist < 14) {
+        float te = WIN / tr.get_width() * 1.2;
+        g -= float2(trackAt(tr, r + float2(te, 0), u) - trackAt(tr, r - float2(te, 0), u),
+                    trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
+    }
+    float cx = w.x - pathC(w.y), piste = smoothstep(12.5, 10.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
+    float fresh = smoothstep(0.012, 0.0, abs(trk));
+    // Groomer corduroy, faded before it can alias.
+    float phase = cx * 2 * PI / 0.075, fw = fwidth(phase);
+    g.x += cos(phase) * 0.30 * piste * fresh * smoothstep(1.6, 0.5, fw) * smoothstep(0.25, 0.5, vn(w / 5 + 3));
+    // Grain and soft wind ripples.
+    float k = smoothstep(16.0, 2.0, dist);
+    g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
+    g += (float2(vn(w * 9), vn(w * 9 + 57)) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
+    float ice = smoothstep(0.66, 0.76, vn(w / float2(5, 9) + 50) + 0.12 * (vn(w * 1.7) - 0.5)) * piste * (1 - smoothstep(0.004, 0.02, trk));
+    g = mix(g, float2(g.x * 0.12, u.misc.z + (g.y - u.misc.z) * 0.3), ice);
+    o.a = float4(mix(float3(0.90, 0.93, 0.97), float3(0.36, 0.56, 0.70), ice), mix(0.82, 0.07, ice));
+    o.b = float4(normalize(float3(-g.x, 1, -g.y)), 0);
+    return o;
+}
+
+// ---------------------------------------------------------------- screen-space passes
+struct FS { float4 clip [[position]]; float2 uv; };
+vertex FS fsV(uint i [[vertex_id]]) {
+    float2 p = float2((i << 1) & 2, i & 2); FS o; o.clip = float4(p * 2 - 1, 0, 1); o.uv = float2(p.x, 1 - p.y); return o;
+}
+static float3 rayAt(float2 uv, constant U &u) {
+    float2 n = float2(uv.x * 2 - 1, 1 - uv.y * 2);
+    return u.fwd.xyz + n.x * u.right.w * u.right.xyz + n.y * u.up.w * u.up.xyz;
+}
+static float linZ(float d, constant U &u) { return u.fwd.w / max(d, 1e-7); }
+constexpr sampler ptS(filter::nearest, address::clamp_to_edge);
+
+fragment float aoF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]], texture2d<float> nt [[texture(1)]]) {
+    float d = dt.sample(ptS, i.uv); if (d < 5e-6) return 1;
+    float z = linZ(d, u); float3 p = u.cam.xyz + rayAt(i.uv, u) * z, n = nt.sample(ptS, i.uv).xyz;
+    // Contact-scale occlusion near the skis, growing to tree-scale in the distance.
+    float R = clamp(z * 0.09, 0.30, 5.0), px = R / (z * u.up.w * 2) ;
+    float rot = ign(i.clip.xy), occ = 0; const int D = 4, S = 5;
+    for (int a = 0; a < D; a++) {
+        float t = (a + rot) * PI / D; float2 dir = float2(cos(t) * u.res.y / u.res.x, sin(t));
+        for (int side = -1; side <= 1; side += 2) {
+            float best = 0;
+            for (int s = 1; s <= S; s++) {
+                float f = (s - 0.5 * fract(rot * 7.3 + a * 0.37)) / S; f *= f;
+                float2 uv = i.uv + dir * side * max(f * px, 1.5 * u.res.w * s);
+                if (any(uv < 0) || any(uv > 1)) break;
+                float3 v = u.cam.xyz + rayAt(uv, u) * linZ(dt.sample(ptS, uv), u) - p;
+                float l = length(v) + 1e-5;
+                best = max(best, (dot(v / l, n) - 0.06) * saturate(1 - l * l / (R * R)));
+            }
+            occ += best;
+        }
+    }
+    return pow(saturate(1 - occ / (D * 2) * 1.55), 1.4);
+}
+fragment float aoBlurF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]], texture2d<float> ao [[texture(1)]]) {
+    float2 px = 1.0 / float2(ao.get_width(), ao.get_height()); float z = linZ(dt.sample(ptS, i.uv), u), s = 0, w = 0;
+    for (int y = -2; y <= 2; y++) for (int x = -2; x <= 2; x++) {
+        float2 uv = i.uv + float2(x, y) * px;
+        float k = exp(-abs(linZ(dt.sample(ptS, uv), u) - z) / (0.02 * z + 0.01)) + 1e-4;
+        s += ao.sample(ptS, uv).r * k; w += k;
+    }
+    return s / w;
+}
+constexpr sampler shS(filter::linear, address::clamp_to_edge, compare_func::less_equal);
+static float shadowTap(depth2d<float> m, float4x4 M, float3 p, float bias, float rad, float rot, thread bool &in) {
+    float4 q = M * float4(p, 1); float2 uv = q.xy * float2(0.5, -0.5) + 0.5;
+    in = all(uv > 0.01) && all(uv < 0.99) && q.z < 1 && q.z > 0; if (!in) return 1;
+    float s = 0;
+    for (int i = 0; i < 12; i++) {
+        float r = sqrt((i + 0.5) / 12.0), t = i * 2.39996 + rot * 6.283;
+        s += m.sample_compare(shS, uv + float2(cos(t), sin(t)) * r * rad, q.z - bias);
+    }
+    return s / 12;
+}
+static float shadow(float3 p, float3 n, constant U &u, depth2d<float> a, depth2d<float> b, float rot) {
+    bool in; float s = 1;
+    float nearS = shadowTap(a, u.shadowNear, p + n * 0.006, 0.0004, 0.0012, rot, in); if (in) s = nearS;
+    float farS = shadowTap(b, u.shadowFar, p + n * 0.12, 0.0006, 0.0012, rot, in); if (in) s = min(s, farS);
+    return s;
+}
+static float3 applyFog(float3 c, float3 ray, float z, constant U &u) {
+    float3 d = normalize(ray); float dist = z * length(ray);
+    float f = 1 - exp(-dist * u.fog.w * exp(-max(d.y, 0.0) * 3));
+    float s = saturate(dot(d, u.sunDir.xyz));
+    return mix(c, u.fog.rgb + u.sunCol.rgb * 0.10 * pow(s, 8.0) * (1 - u.sunDir.w), f);
+}
+fragment float4 lightF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]],
+                       texture2d<float> ga [[texture(1)]], texture2d<float> gb [[texture(2)]], texture2d<float> aot [[texture(3)]],
+                       depth2d<float> sa [[texture(4)]], depth2d<float> sb [[texture(5)]]) {
+    float d = dt.sample(ptS, i.uv); float3 ray = rayAt(i.uv, u), rd = normalize(ray);
+    if (d < 5e-6) return float4(skyColor(rd, u, true), 1);
+    float z = linZ(d, u); float3 p = u.cam.xyz + ray * z, V = -rd, L = u.sunDir.xyz, H = normalize(L + V);
+    float4 A = ga.sample(ptS, i.uv), B = gb.sample(ptS, i.uv);
+    float3 n = normalize(B.xyz), alb = A.rgb; float rough = A.a, ao = aot.sample(linS, i.uv).r;
+    bool snow = B.w < 0.5, metal = B.w > 2.5;
+    float sh = shadow(p, n, u, sa, sb, ign(i.clip.xy));
+    float nl = dot(n, L), diff = snow ? saturate((nl + 0.12) / 1.12) : saturate(nl);
+    float3 col = metal ? 0 : alb * (u.sunCol.rgb * diff * sh + ambient(n, u) * ao * (snow ? mix(float3(0.80, 0.92, 1.1), float3(1), ao) : float3(1)));
+    // Sun highlight (GGX).
+    float r2 = max(rough * rough, 0.004), a2 = r2 * r2, nh = saturate(dot(n, H)), q = nh * nh * (a2 - 1) + 1;
+    float vis = 0.25 / (mix(max(nl, 0.0), 1.0, r2 * 0.5) * mix(saturate(dot(n, V)), 1.0, r2 * 0.5) + 0.02);
+    float F = 0.04 + 0.96 * pow(1 - saturate(dot(H, V)), 5.0);
+    float3 spec = (metal ? alb : float3(F)) * min(a2 / (PI * q * q) * vis, 30.0) * saturate(nl) * sh;
+    col += u.sunCol.rgb * spec * (snow && rough > 0.5 ? 0.35 : 1);
+    if (snow && z < 60) {
+        // Light scattering forward through the pack, then individual crystals catching the sun.
+        col += u.sunCol.rgb * alb * 0.10 * pow(saturate(dot(rd, L)), 4.0) * (0.3 + 0.7 * sh);
+        float2 w = p.xz + u.origin.xy;
+        for (int k = 0; k < 3; k++) {
+            float cell = 0.007 * pow(3.2, float(k)), f = smoothstep(cell * 90, cell * 160, z) * smoothstep(cell * 900, cell * 350, z);
+            if (k == 0) f = smoothstep(6.0, 2.5, z);
+            float2 c = w / cell; float3 h = h3(int2(floor(c)) + k * 977);
+            float dotm = smoothstep(0.5, 0.1, length(fract(c) - 0.5));
+            float3 fn = normalize(n + (h * 2 - 1) * 0.9);
+            col += (u.sunCol.rgb * (0.2 + 0.8 * sh) + u.zenith.rgb * 0.4) * pow(saturate(dot(fn, H)), 500.0) * dotm * f * 5 * step(0.5, rough);
+        }
+    }
+    if (u.misc.y > 0) {                                                             // headlamp
+        float3 lp = u.cam.xyz + u.up.xyz * 0.3, l = lp - p; float ld = length(l); l /= ld;
+        float cone = smoothstep(0.78, 0.97, dot(-l, normalize(u.fwd.xyz + u.up.xyz * 0.05)));
+        float3 lc = float3(1.0, 0.93, 0.82) * u.misc.y * cone / (1 + ld * ld * 0.012);
+        float lh = saturate(dot(n, normalize(l + V)));
+        col += alb * lc * saturate(dot(n, l)) * mix(0.5, 1.0, ao) + lc * 0.05 * pow(lh, 2 / a2) * saturate(1 - rough);
+    }
+    return float4(applyFog(col, ray, z, u), 1);
+}
+
+// Screen-space reflections with the sky as fallback.
+fragment float4 ssrF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]],
+                     texture2d<float> ga [[texture(1)]], texture2d<float> gb [[texture(2)]], texture2d<float> lit [[texture(3)]],
+                     texture2d<float> aot [[texture(4)]]) {
+    float3 c = lit.sample(ptS, i.uv).rgb; float d = dt.sample(ptS, i.uv), rough = ga.sample(ptS, i.uv).a;
+    if (d < 5e-6 || rough > 0.5) return float4(c, 1);
+    float4 B = gb.sample(ptS, i.uv); float3 alb = ga.sample(ptS, i.uv).rgb, n = normalize(B.xyz);
+    float z = linZ(d, u); float3 ray = rayAt(i.uv, u), rd = normalize(ray), p = u.cam.xyz + ray * z;
+    float3 r = reflect(rd, n); float nv = saturate(-dot(rd, n));
+    float3 ref = skyColor(normalize(float3(r.x, abs(r.y) + 0.01, r.z)), u, false);
+    if (r.y < 0) ref = ambient(float3(0, 1, 0), u) * 0.8 + u.sunCol.rgb * 0.12;
+    float t = 0.03 + z * 0.004, step = t, jit = ign(i.clip.xy), prev = 0; t *= 0.5 + jit;
+    for (int s = 0; s < 44; s++) {
+        float3 q = p + n * 0.004 + r * t; float4 cl = u.viewProj * float4(q, 1); if (cl.w < u.fwd.w) break;
+        float2 uv = cl.xy / cl.w * float2(0.5, -0.5) + 0.5; if (any(uv < 0) || any(uv > 1)) break;
+        float dz = cl.w - linZ(dt.sample(ptS, uv), u);
+        if (dz > 0 && dz < step * 2.5 + 0.05) {
+            float lo = prev, hi = t;
+            for (int b = 0; b < 5; b++) {
+                float m = (lo + hi) * 0.5; float4 k = u.viewProj * float4(p + n * 0.004 + r * m, 1);
+                uv = k.xy / k.w * float2(0.5, -0.5) + 0.5;
+                if (k.w > linZ(dt.sample(ptS, uv), u)) hi = m; else lo = m;
+            }
+            float2 e = smoothstep(0.0, 0.08, uv) * smoothstep(1.0, 0.92, uv);
+            ref = mix(ref, lit.sample(linS, uv).rgb, e.x * e.y); break;
+        }
+        prev = t; step *= 1.13; t += step;
+    }
+    ref = min(ref, 12.0);
+    float F = 0.05 + (B.w > 0.5 ? 0.45 : 0.85) * pow(1 - nv, 5.0);
+    float3 k = B.w > 2.5 ? alb : float3(F); float g = (1 - rough) * (1 - rough);
+    float occ = mix(1.0, aot.sample(linS, i.uv).r, 0.7);
+    return float4(c * (B.w > 2.5 ? 1 : 1 - F * g) + ref * k * mix(g, 1.0, 0.25) * occ * exp(-z * u.fog.w), 1);
+}
+
+// ---------------------------------------------------------------- spray and snowfall
+struct Part { float4 p; float4 c; };       // xyz size, alpha
+struct PO { float4 clip [[position]]; float2 q; float a; float3 col; float z; };
+vertex PO sprayV(uint vid [[vertex_id]], uint iid [[instance_id]], const device Part *ps [[buffer(0)]], constant U &u [[buffer(2)]]) {
+    float2 q = float2(vid & 1, vid >> 1) * 2 - 1; Part k = ps[iid];
+    float3 p = k.p.xyz + (u.right.xyz * q.x + u.up.xyz * q.y) * k.p.w;
+    PO o; o.clip = u.viewProj * float4(p, 1); o.q = q; o.a = k.c.x; o.z = o.clip.w;
+    float back = pow(saturate(dot(normalize(p - u.cam.xyz), u.sunDir.xyz)), 3.0);
+    o.col = ambient(float3(0, 1, 0), u) * 0.95 + u.sunCol.rgb * (0.32 + 0.7 * back) + float3(1, .93, .82) * u.misc.y * 0.22; return o;
+}
+vertex PO fallV(uint vid [[vertex_id]], uint iid [[instance_id]], constant U &u [[buffer(2)]]) {
+    float2 q = float2(vid & 1, vid >> 1) * 2 - 1; float3 h = h3(int2(iid, 3)), g = h3(int2(iid, 11));
+    float3 box = float3(16, 10, 16), wind = float3(1.6 * u.misc.x, -1.5 - g.x, 0.6) * u.cam.w;
+    float3 w = h * box + wind + float3(sin(u.cam.w + g.y * 9), 0, cos(u.cam.w * 0.8 + g.z * 9)) * 0.25;
+    float3 o3 = float3(u.origin.x, 0, u.origin.y);
+    float3 c = fract((w - u.cam.xyz - o3) / box) * box - box * 0.5 + u.cam.xyz;
+    float3 p = c + (u.right.xyz * q.x + u.up.xyz * q.y) * (0.006 + 0.010 * g.y);
+    PO o; o.clip = u.viewProj * float4(p, 1); o.q = q; o.z = o.clip.w; o.a = g.z < u.misc.x ? 0.75 * smoothstep(0.4, 1.4, o.z) : 0;
+    o.col = ambient(float3(0, 1, 0), u) + u.sunCol.rgb * 0.35 + float3(1, .93, .82) * u.misc.y * 0.3 / (1 + o.z * 0.2); return o;
+}
+fragment float4 partF(PO i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]]) {
+    float r = length(i.q); float a = smoothstep(1.0, 0.0, r); a *= a * i.a;
+    float z = linZ(dt.read(uint2(i.clip.xy)), u); a *= saturate((z - i.z) * 12);
+    return float4(i.col * a, a);
+}
+
+// ---------------------------------------------------------------- finish
+fragment float4 brightF(FS i [[stage_in]], texture2d<float> t [[texture(0)]], constant U &u [[buffer(0)]]) {
+    float2 px = 1.0 / float2(t.get_width(), t.get_height()); float3 c = 0;
+    for (int k = 0; k < 4; k++) c += min(t.sample(linS, i.uv + (float2(k & 1, k >> 1) * 2 - 1) * px).rgb, 20.0) * 0.25;
+    c *= u.sunCol.w; float l = max(c.r, max(c.g, c.b)); return float4(c * smoothstep(0.7, 1.8, l), 1);
+}
+static float3 aces(float3 v) {
+    float3 a = float3(dot(v, float3(0.59719, 0.35458, 0.04823)), dot(v, float3(0.07600, 0.90834, 0.01566)), dot(v, float3(0.02840, 0.13383, 0.83777)));
+    a = (a * (a + 0.0245786) - 0.000090537) / (a * (0.983729 * a + 0.4329510) + 0.238081);
+    return saturate(float3(dot(a, float3(1.60475, -0.53108, -0.07367)), dot(a, float3(-0.10208, 1.10813, -0.00605)), dot(a, float3(-0.00327, -0.07276, 1.07602))));
+}
+fragment float4 toneF(FS i [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> t [[texture(0)]],
+                      texture2d<float> b1 [[texture(1)]], texture2d<float> b2 [[texture(2)]]) {
+    float3 c = t.sample(ptS, i.uv).rgb * u.sunCol.w;
+    c += b1.sample(linS, i.uv).rgb * 0.16 + b2.sample(linS, i.uv).rgb * 0.12;
+    float2 q = i.uv - 0.5; c *= 1 - dot(q, q) * 0.55;
+    c = pow(aces(c * 1.35), 1 / 2.2);
+    float g = dot(c, float3(0.3, 0.6, 0.1)); c = saturate(mix(float3(g), c, 1.12));
+    return float4(c + (ign(i.clip.xy + fract(u.cam.w) * 61) - 0.5) * 0.012, 1);
+}
+fragment float4 fxaaF(FS i [[stage_in]], texture2d<float> t [[texture(0)]]) {
+    float2 px = 1.0 / float2(t.get_width(), t.get_height()); const float3 L = float3(0.299, 0.587, 0.114);
+    float3 m = t.sample(linS, i.uv).rgb;
+    float a = dot(t.sample(linS, i.uv + float2(-1, -1) * px).rgb, L), b = dot(t.sample(linS, i.uv + float2(1, -1) * px).rgb, L);
+    float c = dot(t.sample(linS, i.uv + float2(-1, 1) * px).rgb, L), d = dot(t.sample(linS, i.uv + float2(1, 1) * px).rgb, L), e = dot(m, L);
+    float lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d)));
+    float2 dir = float2(-((a + b) - (c + d)), (a + c) - (b + d));
+    float k = 1 / (min(abs(dir.x), abs(dir.y)) + max((a + b + c + d) * 0.03125, 0.0078));
+    dir = clamp(dir * k, -8, 8) * px;
+    float3 A = 0.5 * (t.sample(linS, i.uv - dir / 6).rgb + t.sample(linS, i.uv + dir / 6).rgb);
+    float3 B = A * 0.5 + 0.25 * (t.sample(linS, i.uv - dir * 0.5).rgb + t.sample(linS, i.uv + dir * 0.5).rgb);
+    float l = dot(B, L); return float4(l < lo || l > hi ? A : B, 1);
+}

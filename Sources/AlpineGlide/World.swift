@@ -1,0 +1,153 @@
+import Foundation
+import simd
+import SkiInput
+
+struct Inst { var m: float4x4, color: F4 }
+struct Part { var p: F4, c: F4 }
+
+/// Everything that moves: skis, camera, spray, scenery and the current mood.
+final class World {
+    static let window = 24.0
+    static let colors: [F4] = [F4(0.02, 0.62, 0.95, 1), F4(1.0, 0.22, 0.03, 1)]   // left, right
+
+    let tracker = SkiTracker()
+    var motion = SkiMotion()
+    var time: Float = 0
+    var firstPerson = false
+    private(set) var origin = SIMD2<Double>(0, 0)
+    private(set) var skiMat = [float4x4](repeating: matrix_identity_float4x4, count: 2)
+    private(set) var skiGPU = [F4](repeating: .zero, count: 2)       // rel x, z, yaw, edge
+    private(set) var skiDown = F4(1, 1, 0, 0)
+    private(set) var focus = F3.zero
+    private(set) var eye = F3.zero, right = F3(1, 0, 0), up = F3(0, 1, 0), fwd = F3(0, 0, -1), tanY: Float = 0.6
+    private(set) var parts: [Part] = []
+
+    private struct P { var p: F3, v: F3, age: Float, life: Float, size: Float }
+    private var spray: [P] = [], emit: Float = 0, rng = RNG(77)
+    private var lift = [Float](repeating: 0, count: 2), camYaw: Float = 0, camRoll: Float = 0, view: Float = 0
+    private var moodFrom = 0, moodTo = 0, moodT: Float = 1
+    private var rows: [Int: [(kind: Int, x: Double, z: Double, m: float4x4)]] = [:]
+
+    var mood: Mood { let t = moodT; return Mood.blend(Mood.all[moodFrom], Mood.all[moodTo], t * t * (3 - 2 * t)) }
+    func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
+    func nextMood() { if moodT >= 1 { moodFrom = moodTo; moodTo = (moodTo + 1) % Mood.all.count; moodT = 0 } }
+
+    func height(_ x: Float, _ z: Float) -> Float {
+        Float(Snow.bumps(Double(x) + origin.x, Double(z) + origin.y)) + Float(Snow.slope) * z
+    }
+
+    func step(_ c: SkiControl, dt: Float) {
+        time += dt; moodT = min(moodT + dt / 5, 1)
+        motion.step(c, dt: Double(dt))
+
+        let o = SIMD2(floor(motion.x / Self.window), floor(motion.z / Self.window)) * Self.window
+        if o != origin {
+            let d = F3(Float(origin.x - o.x), Float(origin.y - o.y) * Float(Snow.slope), Float(origin.y - o.y))
+            for i in spray.indices { spray[i].p += d }
+            origin = o
+        }
+        let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading)
+        let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = Float(c.wedge)
+        focus = F3(x, height(x, z), z)
+
+        for s in 0..<2 {
+            let side: Float = s == 0 ? -1 : 1, off = c.offset[s]
+            // A single lifted finger raises that ski. With no fingers down both skis just glide.
+            let raised: Float = !c.down[s] && c.down[1 - s] ? 1 : 0
+            lift[s] += (raised - lift[s]) * easing(16, dt)
+            let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
+            let y = yaw + edge * 0.16 - side * wedge * 0.30, e = edge * 0.72 - side * wedge * 0.38
+            let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
+            var p = F3(x, 0, z) + R * lat + F * fore
+            let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
+            let ha = height(a.x, a.z), hb = height(b.x, b.z)
+            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10, f0.z))
+            let g = normalize(F3(r0.x, (height(r.x, r.z) - height(l.x, l.z)) / 0.24, r0.z))
+            let n = normalize(cross(g, f)), g2 = cross(f, n)
+            let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
+            p += uu * 0.004 + n * abs(sin(e)) * 0.02
+            skiMat[s] = basis(rr, uu, -f, p)
+            skiGPU[s] = F4(p.x, p.z, y, e)
+            skiDown[s] = lift[s] < 0.15 ? 1 : 0
+        }
+        updateSpray(edge: edge, wedge: wedge, R: R, F: F, dt: dt)
+        updateCamera(edge: edge, yaw: yaw, dt: dt)
+    }
+
+    private func updateSpray(edge: Float, wedge: Float, R: F3, F: F3, dt: Float) {
+        let v = Float(motion.speed)
+        for s in 0..<2 where skiDown[s] > 0 {
+            let power = min(abs(edge) * 1.1 + wedge * 0.9 + 0.03, 1.2) * min(v / 12, 1.6)
+            emit += power * 1100 * dt
+            while emit > 1 {
+                emit -= 1; guard spray.count < 5000 else { continue }
+                let m = skiMat[s], along = -0.75 + rng.next() * 1.35
+                let out: Float = wedge > abs(edge) ? (s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
+                let p = (m * F4(-out * 0.04, 0.0, along, 1)).xyz
+                let j = F3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5), k = rng.next()
+                let vel = F * v * (0.25 + 0.4 * k) + R * out * (0.6 + 2.6 * power * rng.next()) + F3(0, 0.3 + 2.4 * power * k * rng.next() - v * 0.14, 0) + j * 1.0
+                spray.append(P(p: p, v: vel, age: 0, life: 0.35 + 0.85 * rng.next(), size: 0.008 + 0.034 * k * k * min(power, 1)))
+            }
+        }
+        parts.removeAll(keepingCapacity: true)
+        var i = 0
+        while i < spray.count {
+            var q = spray[i]; q.age += dt
+            q.v.y -= 6.5 * dt; q.v *= exp(-1.8 * dt); q.p += q.v * dt
+            if q.age > q.life { spray.swapAt(i, spray.count - 1); spray.removeLast(); continue }
+            let g = height(q.p.x, q.p.z); if q.p.y < g { q.p.y = g; q.v *= 0.6 }
+            spray[i] = q; i += 1
+            let t = q.age / q.life
+            parts.append(Part(p: F4(q.p, q.size * (1 + 3.0 * t)), c: F4((1 - t) * min(q.age * 30, 1) * (q.size > 0.03 ? 0.30 : 0.6), 0, 0, 0)))
+        }
+    }
+
+    private func updateCamera(edge: Float, yaw: Float, dt: Float) {
+        camYaw += (yaw * 0.80 - camYaw) * easing(5, dt)
+        camRoll += (edge * 0.10 - camRoll) * easing(6, dt)
+        view += ((firstPerson ? 1 : 0) - view) * easing(7, dt)
+        let speed = Float(motion.speed) / 25
+        let F = F3(sin(camYaw), 0, -cos(camYaw))
+        var e3 = focus - F * (2.75 + speed * 0.5) + F3(0, 1.62, 0)
+        e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
+        let l3 = focus + F * 3.4 + F3(0, -0.02, 0)
+        let e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42, 0), l1 = e1 + F * 3 + F3(0, -1.60, 0)
+        eye = mix(e3, e1, t: view)
+        fwd = normalize(mix(l3, l1, t: view) - eye)
+        let r = normalize(cross(fwd, F3(0, 1, 0))), u = cross(r, fwd)
+        right = r * cos(camRoll) - u * sin(camRoll); up = cross(right, fwd)
+        tanY = tan((mixf(50, 68, view) + min(speed, 1.2) * 10) * .pi / 360)
+    }
+
+    /// Trees and trail markers near the camera, generated from their row number so they never change.
+    func scenery() -> [[Inst]] {
+        var out: [[Inst]] = [[], [], []]
+        let first = Int(floor((motion.z - 280) / 5)), last = Int(ceil((motion.z + 22) / 5))
+        rows = rows.filter { $0.key >= first && $0.key <= last }
+        for k in first...last {
+            if rows[k] == nil { rows[k] = makeRow(k) }
+            for t in rows[k]! {
+                var m = t.m; let x = Float(t.x - origin.x), z = Float(t.z - origin.y)
+                m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
+                out[t.kind].append(Inst(m: m, color: t.kind == 2 ? (k % 4 == 0 ? F4(0.9, 0.10, 0.03, 1) : F4(0.02, 0.2, 0.8, 1)) : F4(1, 1, 1, 1)))
+            }
+        }
+        return out
+    }
+    private func makeRow(_ k: Int) -> [(kind: Int, x: Double, z: Double, m: float4x4)] {
+        var r = RNG(k &* 7919 &+ 13), a: [(kind: Int, x: Double, z: Double, m: float4x4)] = []
+        for side in [-1.0, 1.0] {
+            for i in 0..<7 {
+                let z = (Double(k) + Double(r.next())) * 5
+                let spread = 15.5 + pow(Double(r.next()), 1.3) * (i < 3 ? 14 : 75)
+                let s = 0.55 + 0.85 * r.next(), g = r.next() * 6.28, tilt = (r.next() - 0.5) * 0.08
+                if r.next() < 0.22 { continue }
+                let y = normalize(F3(tilt, 1, tilt * 0.5)), xx = normalize(cross(y, F3(sin(g), 0, cos(g)))), zz = cross(xx, y)
+                a.append((r.next() < 0.5 ? 0 : 1, Snow.pathCenter(z) + side * spread, z, basis(xx * s, y * s * (0.9 + 0.35 * r.next()), zz * s, .zero)))
+            }
+            if k % 4 == 0 { let z = Double(k) * 5; a.append((2, Snow.pathCenter(z) + side * 12.2, z, matrix_identity_float4x4)) }
+        }
+        return a
+    }
+}

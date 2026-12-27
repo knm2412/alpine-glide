@@ -1,0 +1,211 @@
+import Foundation
+import Metal
+import MetalPerformanceShaders
+import QuartzCore
+import simd
+
+struct Uniforms {
+    var viewProj = float4x4(), shadowNear = float4x4(), shadowFar = float4x4()
+    var cam = F4(), right = F4(), up = F4(), fwd = F4(), sunDir = F4(), sunCol = F4(), zenith = F4(), horizon = F4()
+    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4()
+}
+
+final class Renderer {
+    let device: MTLDevice, queue: MTLCommandQueue
+    var renderScale = 0.65
+    private(set) var gpuMS = 0.0
+
+    private let lib: MTLLibrary
+    private var pipes: [String: MTLRenderPipelineState] = [:]
+    private let trackPipe: MTLComputePipelineState
+    private let depthWrite: MTLDepthStencilState, shadowDepth: MTLDepthStencilState
+    private let meshes: [(buf: MTLBuffer, n: Int)]            // tree, tree, pole, ski
+    private let patch: Grid, far: Grid, mount: Grid
+    private var tracks: [MTLTexture] = [], trackIndex = 0, prevTrack: SIMD2<Double>?, prevSki: [F4]?, prevOrigin = SIMD2<Double>(0, 0)
+    private let shNear: MTLTexture, shFar: MTLTexture
+    private var t: [String: MTLTexture] = [:], size = SIMD2(0, 0)
+    private let blurA: MPSImageGaussianBlur, blurB: MPSImageGaussianBlur
+    private let gate = DispatchSemaphore(value: 2)
+    private let hdr = MTLPixelFormat.rgba16Float
+
+    private struct Grid {
+        var n: SIMD2<UInt32>, idx: MTLBuffer, count: Int
+        init(_ d: MTLDevice, _ w: Int, _ h: Int) {
+            var a = [UInt32](); a.reserveCapacity((w - 1) * (h - 1) * 6)
+            for y in 0..<h - 1 { for x in 0..<w - 1 {
+                let i = UInt32(y * w + x), W = UInt32(w); a += [i, i + 1, i + W, i + 1, i + W + 1, i + W]
+            } }
+            n = SIMD2(UInt32(w), UInt32(h)); count = a.count
+            idx = d.makeBuffer(bytes: a, length: a.count * 4, options: .storageModeShared)!
+        }
+    }
+
+    init() throws {
+        guard let d = MTLCreateSystemDefaultDevice(), let q = d.makeCommandQueue() else { throw NSError(domain: "No Metal GPU", code: 1) }
+        device = d; queue = q
+        let url = Bundle.main.url(forResource: "Shaders", withExtension: "metal") ?? Bundle.module.url(forResource: "Shaders", withExtension: "metal")!
+        let library = try d.makeLibrary(source: String(contentsOf: url, encoding: .utf8), options: nil)
+        lib = library
+        trackPipe = try d.makeComputePipelineState(function: library.makeFunction(name: "trackUpdate")!)
+        func ds(_ f: MTLCompareFunction) -> MTLDepthStencilState {
+            let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
+        }
+        depthWrite = ds(.greater); shadowDepth = ds(.less)
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski()]
+        meshes = models.map {
+            (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
+        }
+        patch = Grid(d, 420, 420); far = Grid(d, 360, 360); mount = Grid(d, 720, 110)
+        func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ u: MTLTextureUsage) -> MTLTexture {
+            let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
+            x.usage = u; x.storageMode = .private; return d.makeTexture(descriptor: x)!
+        }
+        tracks = (0..<2).map { _ in tex(.r16Float, 2048, 2048, [.shaderRead, .shaderWrite]) }
+        shNear = tex(.depth32Float, 2048, 2048, [.renderTarget, .shaderRead]); shFar = tex(.depth32Float, 3072, 3072, [.renderTarget, .shaderRead])
+        blurA = MPSImageGaussianBlur(device: d, sigma: 3.5); blurB = MPSImageGaussianBlur(device: d, sigma: 18)
+        blurA.edgeMode = .clamp; blurB.edgeMode = .clamp
+
+        func pipe(_ name: String, _ v: String, _ f: String?, _ c: [MTLPixelFormat], depth: Bool = false, blend: Bool = false) throws {
+            let p = MTLRenderPipelineDescriptor(); p.vertexFunction = library.makeFunction(name: v)
+            if let f { p.fragmentFunction = library.makeFunction(name: f) }
+            for (i, k) in c.enumerated() { p.colorAttachments[i].pixelFormat = k }
+            if depth { p.depthAttachmentPixelFormat = .depth32Float }
+            if blend {
+                let a = p.colorAttachments[0]!; a.isBlendingEnabled = true
+                a.sourceRGBBlendFactor = .one; a.destinationRGBBlendFactor = .oneMinusSourceAlpha
+                a.sourceAlphaBlendFactor = .zero; a.destinationAlphaBlendFactor = .one
+            }
+            pipes[name] = try d.makeRenderPipelineState(descriptor: p)
+        }
+        let gb: [MTLPixelFormat] = [.rgba8Unorm, .rgba16Float]
+        try pipe("mesh", "meshV", "meshF", gb, depth: true)
+        try pipe("patch", "patchV", "snowF", gb, depth: true)
+        try pipe("far", "farV", "snowF", gb, depth: true)
+        try pipe("mount", "mountV", "snowF", gb, depth: true)
+        try pipe("meshSh", "meshShadowV", nil, [], depth: true)
+        try pipe("patchSh", "patchShadowV", nil, [], depth: true)
+        try pipe("ao", "fsV", "aoF", [.r8Unorm]); try pipe("aoBlur", "fsV", "aoBlurF", [.r8Unorm])
+        try pipe("light", "fsV", "lightF", [hdr]); try pipe("ssr", "fsV", "ssrF", [hdr])
+        try pipe("spray", "sprayV", "partF", [hdr], blend: true); try pipe("fall", "fallV", "partF", [hdr], blend: true)
+        try pipe("bright", "fsV", "brightF", [hdr]); try pipe("tone", "fsV", "toneF", [.rgba8Unorm])
+        try pipe("fxaa", "fsV", "fxaaF", [.bgra8Unorm])
+    }
+
+    private func resize(_ w: Int, _ h: Int) {
+        guard size != SIMD2(w, h) else { return }
+        size = SIMD2(w, h)
+        func make(_ n: String, _ f: MTLPixelFormat, _ k: Int, _ extra: MTLTextureUsage = []) {
+            let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: max(w / k, 1), height: max(h / k, 1), mipmapped: false)
+            x.usage = [.renderTarget, .shaderRead, extra]; x.storageMode = .private; t[n] = device.makeTexture(descriptor: x)!
+        }
+        make("depth", .depth32Float, 1); make("ga", .rgba8Unorm, 1); make("gb", .rgba16Float, 1)
+        make("ao0", .r8Unorm, 2); make("ao1", .r8Unorm, 2); make("lit", hdr, 1); make("hdr", hdr, 1); make("ldr", .rgba8Unorm, 1)
+        make("br", hdr, 4); make("b1", hdr, 4, .shaderWrite); make("b2", hdr, 4, .shaderWrite)
+    }
+
+    func draw(_ w: World, to target: MTLTexture, prepare: ((MTLCommandBuffer) -> Void)? = nil, wait: Bool = false) {
+        gate.wait()
+        resize(Int(Double(target.width) * renderScale), Int(Double(target.height) * renderScale))
+        let cb = queue.makeCommandBuffer()!
+        cb.addCompletedHandler { [weak self, gate] b in
+            gate.signal(); if b.error != nil { print("GPU error:", b.error!) }
+            let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
+            DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
+        }
+        var u = uniforms(w)
+        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: World.colors[$0]) }]
+        let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
+        let UL = MemoryLayout<Uniforms>.stride
+
+        // Ski tracks.
+        let src = tracks[trackIndex], dst = tracks[1 - trackIndex]; trackIndex = 1 - trackIndex
+        let ce = cb.makeComputeCommandEncoder()!
+        ce.setComputePipelineState(trackPipe); ce.setTexture(src, index: 0); ce.setTexture(dst, index: 1); ce.setBytes(&u, length: UL, index: 0)
+        ce.dispatchThreads(MTLSize(width: 2048, height: 2048, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 16, depth: 1)); ce.endEncoding()
+
+        func grid(_ e: MTLRenderCommandEncoder, _ g: Grid) {
+            var n = g.n; e.setVertexBytes(&n, length: 8, index: 0)
+            e.drawIndexedPrimitives(type: .triangle, indexCount: g.count, indexType: .uint32, indexBuffer: g.idx, indexBufferOffset: 0)
+        }
+        func mesh(_ e: MTLRenderCommandEncoder, _ i: Int) {
+            guard !instances[i].isEmpty else { return }
+            e.setVertexBuffer(meshes[i].buf, offset: 0, index: 0); e.setVertexBuffer(ib[i], offset: 0, index: 1)
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: meshes[i].n, instanceCount: instances[i].count)
+        }
+        // Shadows: a tight map for skis and grooves, a wide one for the forest.
+        for (tex, near) in [(shNear, true), (shFar, false)] {
+            let p = MTLRenderPassDescriptor(); p.depthAttachment.texture = tex; p.depthAttachment.loadAction = .clear
+            p.depthAttachment.clearDepth = 1; p.depthAttachment.storeAction = .store
+            let e = cb.makeRenderCommandEncoder(descriptor: p)!
+            e.setDepthStencilState(shadowDepth); e.setDepthClipMode(.clamp); e.setDepthBias(1, slopeScale: 1.5, clamp: 0.002)
+            var m = near ? u.shadowNear : u.shadowFar
+            if near {
+                e.setRenderPipelineState(pipes["patchSh"]!); e.setVertexBytes(&u, length: UL, index: 2); e.setVertexTexture(dst, index: 0); grid(e, patch)
+            }
+            e.setRenderPipelineState(pipes["meshSh"]!); e.setVertexBytes(&m, length: 64, index: 2)
+            for i in near ? [3] : [0, 1, 2] { mesh(e, i) }
+            e.endEncoding()
+        }
+        // G-buffer.
+        let gp = MTLRenderPassDescriptor()
+        for (i, n) in ["ga", "gb"].enumerated() { gp.colorAttachments[i].texture = t[n]; gp.colorAttachments[i].loadAction = .clear; gp.colorAttachments[i].storeAction = .store }
+        gp.depthAttachment.texture = t["depth"]; gp.depthAttachment.loadAction = .clear; gp.depthAttachment.clearDepth = 0; gp.depthAttachment.storeAction = .store
+        let e = cb.makeRenderCommandEncoder(descriptor: gp)!
+        e.setDepthStencilState(depthWrite); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
+        e.setVertexTexture(dst, index: 0); e.setFragmentTexture(dst, index: 0)
+        e.setRenderPipelineState(pipes["mesh"]!); for i in [3, 0, 1, 2] { mesh(e, i) }
+        for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
+        e.endEncoding()
+
+        func pass(_ name: String, _ out: MTLTexture, _ inputs: [MTLTexture?]) {
+            let p = MTLRenderPassDescriptor(); p.colorAttachments[0].texture = out; p.colorAttachments[0].loadAction = .dontCare; p.colorAttachments[0].storeAction = .store
+            let e = cb.makeRenderCommandEncoder(descriptor: p)!
+            e.setRenderPipelineState(pipes[name]!); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
+            for (i, x) in inputs.enumerated() { e.setFragmentTexture(x, index: i) }
+            e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3); e.endEncoding()
+        }
+        pass("ao", t["ao0"]!, [t["depth"], t["gb"]])
+        pass("aoBlur", t["ao1"]!, [t["depth"], t["ao0"]])
+        pass("light", t["lit"]!, [t["depth"], t["ga"], t["gb"], t["ao1"], shNear, shFar])
+        pass("ssr", t["hdr"]!, [t["depth"], t["ga"], t["gb"], t["lit"], t["ao1"]])
+
+        let pp = MTLRenderPassDescriptor(); pp.colorAttachments[0].texture = t["hdr"]; pp.colorAttachments[0].loadAction = .load; pp.colorAttachments[0].storeAction = .store
+        let pe = cb.makeRenderCommandEncoder(descriptor: pp)!
+        pe.setVertexBytes(&u, length: UL, index: 2); pe.setFragmentBytes(&u, length: UL, index: 0); pe.setFragmentTexture(t["depth"], index: 0)
+        if !w.parts.isEmpty {
+            pe.setRenderPipelineState(pipes["spray"]!)
+            pe.setVertexBuffer(device.makeBuffer(bytes: w.parts, length: w.parts.count * MemoryLayout<Part>.stride, options: .storageModeShared)!, offset: 0, index: 0)
+            pe.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: w.parts.count)
+        }
+        if u.misc.x > 0.01 { pe.setRenderPipelineState(pipes["fall"]!); pe.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: 6000) }
+        pe.endEncoding()
+
+        pass("bright", t["br"]!, [t["hdr"]])
+        blurA.encode(commandBuffer: cb, sourceTexture: t["br"]!, destinationTexture: t["b1"]!)
+        blurB.encode(commandBuffer: cb, sourceTexture: t["br"]!, destinationTexture: t["b2"]!)
+        pass("tone", t["ldr"]!, [t["hdr"], t["b1"], t["b2"]])
+        pass("fxaa", target, [t["ldr"]])
+        prepare?(cb); cb.commit(); if wait { cb.waitUntilCompleted() }
+    }
+
+    private func uniforms(_ w: World) -> Uniforms {
+        var u = Uniforms(); let m = w.mood, near: Float = 0.08, aspect = Float(size.x) / Float(size.y), tx = w.tanY * aspect
+        u.viewProj = perspective(tanX: tx, tanY: w.tanY, near: near) * viewMatrix(eye: w.eye, right: w.right, up: w.up, fwd: w.fwd)
+        let patchC = w.focus + F3(0, 0, -2.0)
+        u.shadowNear = shadowMatrix(center: patchC, sun: m.sun, extent: 7, depth: 14, size: 2048)
+        u.shadowFar = shadowMatrix(center: w.focus + F3(0, -12, -52), sun: m.sun, extent: 85, depth: 160, size: 3072)
+        u.cam = F4(w.eye, w.time); u.right = F4(w.right, tx); u.up = F4(w.up, w.tanY); u.fwd = F4(w.fwd, near)
+        u.sunDir = F4(m.sun, m.night); u.sunCol = F4(m.sunCol, m.exposure); u.zenith = F4(m.zenith, m.cloud); u.horizon = F4(m.horizon, m.aurora)
+        u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(0.27), Float(w.motion.speed))
+        // Snap the detailed patch to its own grid so the snow does not shimmer.
+        let cell: Float = 12.0 / 419
+        u.origin = F4(Float(w.origin.x), Float(w.origin.y), (patchC.x / cell).rounded() * cell, (patchC.z / cell).rounded() * cell)
+        let now = SIMD2(w.motion.x, w.motion.z), old = prevTrack ?? SIMD2(1e6, 1e6), o = w.origin; prevTrack = now
+        u.track = F4(Float(now.x - o.x), Float(now.y - o.y), Float(old.x - o.x), Float(old.y - o.y))
+        u.res = F4(Float(size.x), Float(size.y), 1 / Float(size.x), 1 / Float(size.y))
+        u.ski0 = w.skiGPU[0]; u.ski1 = w.skiGPU[1]; u.skiDown = w.skiDown
+        let sh = F4(Float(prevOrigin.x - o.x), Float(prevOrigin.y - o.y), 0, 0), ps = prevSki ?? w.skiGPU
+        u.skiPrev0 = ps[0] + sh; u.skiPrev1 = ps[1] + sh; prevSki = w.skiGPU; prevOrigin = o
+        return u
+    }
+}

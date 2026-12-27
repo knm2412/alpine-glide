@@ -1,1 +1,51 @@
-print("stub")
+import AppKit
+import Metal
+import SkiInput
+
+let args = CommandLine.arguments
+func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
+
+/// Renders without a window: --snapshot out.png [--mood 0-3] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
+func snapshot(_ path: String) throws {
+    let r = try Renderer(), w = World(), g = GuidedTest(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
+    w.setMood(Int(opt("--mood") ?? "0")!); w.firstPerson = args.contains("--fp"); hud.running = !args.contains("--start"); r.renderScale = Double(opt("--scale") ?? "0.75")!
+    let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
+    let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
+    var gpu = 0.0
+    for i in 0..<frames {
+        let t = Double(i) / 60, s = sin(t * 1.5) * 17
+        var f = [Finger(id: 1, pos: .init(46, 37)), Finger(id: 2, pos: .init(76, 37))]
+        if i > 10 {
+            switch pose {
+            case "carve": f[0].pos.x += s; f[1].pos.x += s; f[0].pos.y += s * 0.25; f[1].pos.y -= s * 0.25
+            case "wedge": f[0].pos.x -= 11; f[1].pos.x += 11
+            case "stagger": f[0].pos.y += 14; f[1].pos.y -= 14
+            case "lift": if i > frames - 60 { f.removeFirst() }
+            default: break
+            }
+        }
+        if args.contains("--morph") && i == frames - 150 { w.nextMood() }
+        w.tracker.update(f); w.step(w.tracker.advance(to: t), dt: dt); g.step(w.tracker, dt: Double(dt))
+        if i > frames - 130 {
+            let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)
+            if i > frames - 60 { gpu += CACurrentMediaTime() - a }
+        }
+    }
+    print(String(format: "CPU+GPU %.1f ms/frame at %.2fx, speed %.1f m/s", gpu / 59 * 1000, r.renderScale, w.motion.speed))
+    var px = [UInt8](repeating: 0, count: W * H * 4)
+    tex.getBytes(&px, bytesPerRow: W * 4, from: MTLRegionMake2D(0, 0, W, H), mipmapLevel: 0)
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    let ctx = CGContext(data: &px, width: W, height: H, bitsPerComponent: 8, bytesPerRow: W * 4, space: cs, bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)!
+    if !args.contains("--nohud") {
+        ctx.scaleBy(x: 2, y: 2); NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        hud.draw(CGSize(width: W / 2, height: H / 2), w, g, Metrics())
+    }
+    let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!); try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
+}
+
+if let p = opt("--snapshot") {
+    do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }
+} else {
+    let app = NSApplication.shared, delegate = App()
+    app.setActivationPolicy(.regular); app.delegate = delegate; app.run()
+}

@@ -1,6 +1,6 @@
 # Alpine Glide: plan
 
-A skiing game for the MacBook trackpad. Each finger is one ski.
+A skiing game for the MacBook trackpad. Each finger is one ski on a macbook trackpad.
 
 ## Decisions
 - **Controls:** direct skis. Each ski follows its finger. Slide both to carve, spread to snowplow, one ahead to stagger. Gravity gives speed.

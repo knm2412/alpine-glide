@@ -1,0 +1,113 @@
+import Metal
+import simd
+
+struct Vert { var pos: F4, nrm: F4 }     // pos.w = material, nrm.w = shader parameter
+
+struct MeshBuilder {
+    var v: [Vert] = []
+    mutating func tri(_ a: Vert, _ b: Vert, _ c: Vert) { v += [a, b, c] }
+    mutating func quad(_ p: [F3], _ n: F3, _ mat: Float) {
+        let q = p.map { Vert(pos: F4($0, mat), nrm: F4(n, 0)) }
+        tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3])
+    }
+    mutating func box(_ c: F3, _ h: F3, _ mat: Float, taper: Float = 1) {
+        func p(_ x: Float, _ y: Float, _ z: Float) -> F3 {
+            let k: Float = y > 0 ? taper : 1; return c + F3(x * h.x * k, y * h.y, z * h.z * k)
+        }
+        quad([p(-1, 1, -1), p(1, 1, -1), p(1, 1, 1), p(-1, 1, 1)], F3(0, 1, 0), mat)
+        for (a, b) in [((-1, -1), (1, -1)), ((1, -1), (1, 1)), ((1, 1), (-1, 1)), ((-1, 1), (-1, -1))] as [((Float, Float), (Float, Float))] {
+            let q = [p(a.0, -1, a.1), p(b.0, -1, b.1), p(b.0, 1, b.1), p(a.0, 1, a.1)]
+            quad(q, normalize(cross(q[1] - q[0], q[3] - q[0])), mat)
+        }
+    }
+    mutating func tube(_ a: F3, _ b: F3, _ r: Float, _ mat: Float, sides: Int = 10) {
+        let d = normalize(b - a), s = normalize(cross(d, abs(d.y) < 0.9 ? F3(0, 1, 0) : F3(1, 0, 0))), t = cross(d, s)
+        for i in 0..<sides {
+            let n = [i, i + 1].map { k -> F3 in let g = Float(k) / Float(sides) * 2 * .pi; return s * cos(g) + t * sin(g) }
+            let q = [(a, n[0]), (a, n[1]), (b, n[1]), (b, n[0])].map { Vert(pos: F4($0.0 + $0.1 * r, mat), nrm: F4($0.1, 0)) }
+            tri(q[0], q[1], q[2]); tri(q[0], q[2], q[3])
+            quad([b, b + n[0] * r, b + n[1] * r, b], d, mat)
+        }
+    }
+
+    /// A 1.75 m carving ski with sidecut, camber, upturned tip, steel edges and binding. Tip points to -z.
+    static func ski() -> [Vert] {
+        var m = MeshBuilder(); let n = 72, len: Float = 1.75
+        struct S { var z: Float, w: Float, y: Float, th: Float }
+        let st = (0...n).map { i -> S in
+            let t = Float(i) / Float(n), k = (t - 0.46) / 0.54
+            var w = 0.037 + 0.026 * k * k
+            if t > 0.93 { let e = (t - 0.93) / 0.07; w *= sqrt(max(1 - e * e, 0.012)) }
+            if t < 0.025 { w *= 0.75 + 10 * t }
+            let tip = max((t - 0.85) / 0.15, 0), tail = max((0.05 - t) / 0.05, 0)
+            return S(z: len * (0.5 - t), w: w, y: 0.12 * tip * tip + 0.012 * tail * tail,
+                     th: 0.006 + 0.013 * max(0, 1 - pow(abs(t - 0.47) / 0.42, 2)))
+        }
+        func nrm(_ i: Int) -> F3 {
+            let a = st[max(i - 1, 0)], b = st[min(i + 1, n)]
+            return normalize(cross(F3(0, b.y + b.th - a.y - a.th, b.z - a.z), F3(1, 0, 0)) * -1)
+        }
+        for i in 0..<n {
+            let a = st[i], b = st[i + 1]
+            var na = nrm(i), nb = nrm(i + 1); if na.y < 0 { na = -na }; if nb.y < 0 { nb = -nb }
+            func q(_ s: S, _ x: Float, _ y: Float, _ nn: F3, _ mat: Float) -> Vert { Vert(pos: F4(x, s.y + y, s.z, mat), nrm: F4(nn, 0)) }
+            // Slightly crowned topsheet: flat centre, rolled shoulders.
+            let xs: [Float] = [-1, -0.82, 0, 0.82, 1], ys: [Float] = [-0.003, 0, 0.0008, 0, -0.003], tx: [Float] = [-0.6, -0.12, 0, 0.12, 0.6]
+            for k in 0..<4 {
+                func c(_ s: S, _ nn: F3, _ k: Int) -> Vert { q(s, xs[k] * s.w, s.th + ys[k], normalize(nn + F3(tx[k], 0, 0)), 2) }
+                let p = [c(a, na, k), c(a, na, k + 1), c(b, nb, k + 1), c(b, nb, k)]
+                m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+            }
+            for s: Float in [-1, 1] {
+                let N = F3(s, 0, 0)
+                for (y0, y1, mat) in [(Float(0), Float(0.003), Float(3)), (0.003, -1, 5)] {
+                    let ta = y1 < 0 ? a.th - 0.003 : y1, tb = y1 < 0 ? b.th - 0.003 : y1
+                    let p = [q(a, s * a.w, y0, N, mat), q(b, s * b.w, y0, N, mat), q(b, s * b.w, tb, N, mat), q(a, s * a.w, ta, N, mat)]
+                    m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+                }
+            }
+            let D = F3(0, -1, 0), p = [q(a, -a.w, 0, D, 4), q(a, a.w, 0, D, 4), q(b, b.w, 0, D, 4), q(b, -b.w, 0, D, 4)]
+            m.tri(p[0], p[1], p[2]); m.tri(p[0], p[2], p[3])
+        }
+        // Binding: plate, toe piece, heel piece and brake arms.
+        m.box(F3(0, 0.023, 0.06), F3(0.030, 0.006, 0.25), 5, taper: 0.94)
+        m.box(F3(0, 0.040, -0.125), F3(0.031, 0.014, 0.045), 5, taper: 0.75)
+        m.box(F3(0, 0.062, -0.105), F3(0.026, 0.010, 0.026), 2, taper: 0.7)
+        m.box(F3(-0.027, 0.054, -0.070), F3(0.006, 0.010, 0.022), 3); m.box(F3(0.027, 0.054, -0.070), F3(0.006, 0.010, 0.022), 3)
+        m.box(F3(0, 0.042, 0.235), F3(0.029, 0.016, 0.055), 5, taper: 0.8)
+        m.box(F3(0, 0.070, 0.225), F3(0.021, 0.018, 0.030), 2, taper: 0.65)
+        m.box(F3(0, 0.088, 0.262), F3(0.014, 0.005, 0.030), 3, taper: 0.8)
+        for s: Float in [-1, 1] { m.tube(F3(s * 0.040, 0.030, 0.13), F3(s * 0.047, 0.052, 0.30), 0.0035, 3) }
+        return m.v
+    }
+
+    /// Conifer built from drooping branch tiers. nrm.w runs 0 at the trunk to 1 at the branch tip.
+    static func tree(seed: Int) -> [Vert] {
+        var m = MeshBuilder(), r = RNG(seed); let tiers = 17, seg = 26
+        m.tube(F3(0, -0.5, 0), F3(0, 1.4, 0), 0.13, 7, sides: 7)
+        for t in 0..<tiers {
+            let k = Float(t) / Float(tiers - 1), y = 0.75 + 6.6 * pow(k, 0.92), rad = (1.75 * pow(1 - k, 0.85) + 0.12), hh = 0.55 + 0.55 * (1 - k)
+            let turn = r.next() * 6.28
+            let rim = (0..<seg).map { i -> F3 in
+                let g = Float(i) / Float(seg) * 2 * .pi + turn, tip = i % 2 == 0
+                let q = rad * (tip ? 0.85 + 0.35 * r.next() : 0.50 + 0.12 * r.next())
+                return F3(cos(g) * q, y - (tip ? 0.24 * rad : 0.05) - r.next() * 0.08, sin(g) * q)
+            }
+            let top = F3(0, y + hh, 0)
+            for i in 0..<seg {
+                let a = rim[i], b = rim[(i + 1) % seg]
+                var fn = normalize(cross(b - top, a - top)); if fn.y < 0 { fn = -fn }
+                func out(_ p: F3) -> F3 { normalize(fn + normalize(F3(p.x, 0.5, p.z)) * 0.6) }
+                func w(_ j: Int) -> Float { j % 2 == 0 ? 1 : 0.55 }
+                let va = Vert(pos: F4(a, 6), nrm: F4(out(a), w(i))), vb = Vert(pos: F4(b, 6), nrm: F4(out(b), w(i + 1)))
+                m.tri(Vert(pos: F4(top, 6), nrm: F4(out((a + b) / 2), 0.05)), va, vb)
+                let under = F3(0, y + hh * 0.25, 0)
+                m.tri(Vert(pos: F4(under, 6), nrm: F4(0, -1, 0, 1)), Vert(pos: F4(a, 6), nrm: F4(0, -1, 0, 1)), Vert(pos: F4(b, 6), nrm: F4(0, -1, 0, 1)))
+            }
+        }
+        return m.v
+    }
+    static func pole() -> [Vert] {
+        var m = MeshBuilder(); m.tube(F3(0, -0.4, 0), F3(0, 1.25, 0), 0.028, 8); m.tube(F3(0, 1.25, 0), F3(0, 1.5, 0), 0.029, 8); return m.v
+    }
+}
