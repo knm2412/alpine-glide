@@ -67,7 +67,9 @@ final class Sound {
             // The quietest moment in the middle is the gap between the two letters.
             let w = 1764, blocks = (0..<said.count / w).map { b in said[b * w..<(b + 1) * w].reduce(0) { $0 + $1 * $1 } }
             let mid = Int(Double(blocks.count) * 0.25)..<max(Int(Double(blocks.count) * 0.65), Int(Double(blocks.count) * 0.25) + 1)
-            if let g = mid.min(by: { blocks[$0] < blocks[$1] }) { second = Double((g + 1) * w) / R }
+            if let g = mid.min(by: { blocks[$0] < blocks[$1] }) {
+                let loudest = blocks[g...].max()!, on = blocks[g...].firstIndex { $0 > loudest * 0.10 } ?? g + 1; second = Double(on * w) / R      // where the "O" really starts
+            }
         }
         let n = Int((start + max(second + 1.7, Double(said.count) / R + 0.4)) * R); var out = [(Double, Double)](repeating: (0, 0), count: n), seed: UInt32 = 7
         func punch(_ at: Double, _ size: Double) {
