@@ -39,11 +39,13 @@ final class HUD {
         b.lineWidth = 2; b.lineCapStyle = .round; HUD.green.setStroke(); b.stroke()
     }
 
+    static let showFPS = true       // temporary: set to false to remove the counter at the top right
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
         let t = w.tracker, W = size.width, H = size.height
         for s in 0..<2 {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
+        defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
         guard g.running else { menu(size, w, g); return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
