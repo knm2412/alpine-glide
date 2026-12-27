@@ -26,9 +26,9 @@ extension HUD {
             .draw(in: CGRect(origin: .zero, size: s), angle: 0)
         NSAttributedString(string: "Alpine Glide", attributes: [.font: NSFont.systemFont(ofSize: 58, weight: .black, width: .expanded), .foregroundColor: NSColor.white, .kern: -1.5])
             .draw(at: CGPoint(x: 60, y: H - 116))
-        gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
 
         warm()
+        gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
         let oh: CGFloat = min(58, (H - 240) / 11 - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
         option(x, "home", .home, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: false, radius: 21)

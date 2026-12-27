@@ -83,11 +83,17 @@ final class Autoplay {
     private func say(_ ok: Bool, _ s: String) { if ok { passed += 1 } else { failed += 1 }; print((ok ? "ok    " : "FAIL  ") + s + String(format: "  (lowest %.0f fps)", slowest)); fflush(stdout) }
     private func reset() { clock = 0; slowest = 999; phase = 0 }
 
-    private var bot = SportBot(), sportStep = 0, mark0 = 0
+    private var clicked = false, bot = SportBot(), sportStep = 0, mark0 = 0
     /// Both sports from the menu, played by the computer: a jump, a pause, then the start of a flight, and back to the menu.
     private func sports(_ now: Double, _ dt: Double) {
         let w = app.world
         switch sportStep {
+        case 0 where !clicked:
+            if app.state.title { if clock > 1 { app.choose(.enter); clock = 0 } } else if clock > 0.4 {      // click the real buttons, where they are drawn
+                func press(_ id: String) -> Bool { guard let h = app.hud.hits.first(where: { $0.id == id }) else { return false }; app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true); return true }
+                let a = press("gear1") && w.board && app.state.profile.ride == 1, b = press("gear0") && !w.board && app.state.profile.ride == 0
+                say(a && b, "Clicking Snowboard and Skis switches between them"); if CommandLine.arguments.contains("--board") { _ = press("gear1") }; clicked = true; reset()
+            }
         case 0: if clock > 1 { app.choose(.enter); app.choose(.page(.jumping)); mark0 = app.state.profile.spare + app.state.profile.coins * 25; app.choose(.jump(1)); say(w.jumper != nil && app.state.running, "Jumping page opens a hill"); reset(); sportStep = 1 }
         case 1:
             app.touched(bot.fingers(w, dt: dt), at: now)
@@ -371,8 +377,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     func myTurn(_ s: School) { s.skipDemo(); restart() }
     func openLesson(_ i: Int) { state.lesson = i; state.page = .school; start(.lesson(School(state.profile.lessons[i]))); if state.running { restart() } }
     private func nextLesson() { openLesson((state.lesson + 1) % state.profile.lessons.count) }
-    func click(_ p: CGPoint) {
-        guard !isAutoplaying, !state.running, let h = hud.hits.last(where: { $0.rect.contains(p) }) else { return }
+    func click(_ p: CGPoint, testing: Bool = false) {
+        guard !isAutoplaying || testing, !state.running, let h = hud.hits.last(where: { $0.rect.contains(p) }) else { return }
         choose(h.hit)
     }
     /// Back to the title screen, from the menu or any of its pages.
