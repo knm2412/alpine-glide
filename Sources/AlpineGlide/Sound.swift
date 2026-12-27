@@ -105,8 +105,8 @@ final class Sound {
             let pulse = 0.75 + 0.25 * cos(2 * .pi * 12 * t), loud = min(t / 0.03, 1) * (0.11 + 0.10 * up) * exp(-after * 1.7) * pulse, air = (rush - rush2) * 0.16 * up * up * exp(-after * 14)
             out[i].0 += lo.0 * loud + air; out[i].1 += lo.1 * loud + air
         }
-        punch(start, 1.7); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.36)                         // B flat, short
-        punch(start + second, 2.3); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.46)      // up to C, held
+        punch(start, 1.45); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.36)                         // B flat, short
+        punch(start + second, 1.95); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.46)      // up to C, held
         var dull = 0.0; for (i, x) in said.enumerated() {
             let j = Int((start + lead) * R) + i, fade = min(Double(said.count - i) / 5000, 1); guard j < n else { break }
             dull += (tanh(Double(x) * 1.8) - dull) * 0.6; out[j].0 += dull * fade * 1.05; out[j].1 += dull * fade * 1.05
