@@ -38,7 +38,7 @@ final class HUD {
         text("Alpine Glide", CGPoint(x: c.x, y: c.y + 28), 58, .bold, .white, align: 0.5)
         text("Trackpad Lab", CGPoint(x: c.x, y: c.y - 4), 20, .medium, dim, align: 0.5)
         text("Press Space, then rest two fingers on the trackpad", CGPoint(x: c.x, y: c.y - 64), 17, .semibold, .white, align: 0.5)
-        text("The pointer is hidden while you ski. Press Esc to get it back.", CGPoint(x: c.x, y: c.y - 90), 13, .regular, dim, align: 0.5)
+        text("The pointer is hidden while you ski. Press Esc to get it back, or Command-Q to quit.", CGPoint(x: c.x, y: c.y - 90), 13, .regular, dim, align: 0.5)
     }
 
     private func prompt(_ p: CGPoint, _ g: GuidedTest) {

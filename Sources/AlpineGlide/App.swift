@@ -38,6 +38,13 @@ final class TrackpadView: NSView {
     override func keyDown(with e: NSEvent) { if !e.isARepeat { app.key(e) } }
 }
 
+/// Fills the screen without macOS full screen, which would put the game on a Space that swipes can slide away.
+final class GameWindow: NSWindow {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { true }
+    override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
+}
+
 final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDelegate {
     let world = World(), hud = HUD(); var guided = GuidedTest(), metrics = Metrics()
     private var renderer: Renderer!, window: NSWindow!, view: MTKView!, pad: TrackpadView!
@@ -53,15 +60,17 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             let a = NSAlert(); a.messageText = "Alpine Glide could not start its graphics"; a.informativeText = "\(error)"; a.runModal(); NSApp.terminate(nil); return
         }
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
-        window = NSWindow(contentRect: NSScreen.main!.visibleFrame, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
-        window.title = "Alpine Glide"; window.collectionBehavior = [.fullScreenPrimary]; window.delegate = self; window.isReleasedWhenClosed = false
+        let windowed = CommandLine.arguments.contains("--windowed")
+        window = GameWindow(contentRect: windowed ? NSScreen.main!.visibleFrame : NSScreen.main!.frame,
+                            styleMask: windowed ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless], backing: .buffered, defer: false)
+        window.title = "Alpine Glide"; window.delegate = self; window.isReleasedWhenClosed = false
         view = MTKView(frame: .zero, device: renderer.device); view.colorPixelFormat = .bgra8Unorm; view.preferredFramesPerSecond = NSScreen.main!.maximumFramesPerSecond
         (view.layer as? CAMetalLayer)?.maximumDrawableCount = 3
         pad = TrackpadView(self); window.contentView = NSView()
         for v in [view!, pad!] as [NSView] { v.frame = window.contentView!.bounds; v.autoresizingMask = [.width, .height]; window.contentView!.addSubview(v) }
         view.delegate = self
         window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true)
-        if !CommandLine.arguments.contains("--windowed") { window.toggleFullScreen(nil) }
+        if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.start() } }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ n: Notification) { setLock(false) }
@@ -69,12 +78,23 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
 
     private func setLock(_ on: Bool) {
         guard on != locked else { return }; locked = on
+        shieldGestures(on)
         if on {
             // Touches go to whatever is under the pointer, so park it in the middle and freeze it.
             let f = window.frame, h = NSScreen.screens[0].frame.height
             CGWarpMouseCursorPosition(CGPoint(x: f.midX, y: h - f.midY)); CGAssociateMouseAndMouseCursorPosition(0); NSCursor.hide()
         } else { CGAssociateMouseAndMouseCursorPosition(1); NSCursor.unhide() }
     }
+    /// Keeps system swipes (switch screens, Mission Control, Notification Center) from interrupting play.
+    /// This belongs to the running app, so macOS undoes it by itself if the game quits or crashes.
+    private func shieldGestures(_ on: Bool) {
+        NSApp.presentationOptions = on ? [.hideDock, .hideMenuBar, .disableProcessSwitching, .disableHideApplication] : []
+        // Stationary and on every Space: even if a swipe gets through, the game stays put on top.
+        window.collectionBehavior = on ? [.canJoinAllSpaces, .stationary, .fullScreenAuxiliary, .ignoresCycle] : [.managed]
+        window.level = on ? .screenSaver : .normal
+        if on { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad) }
+    }
+    private func start() { guard !hud.running, NSApp.isActive else { return }; hud.running = true; setLock(true) }
     private func pause() { hud.running = false; setLock(false); world.tracker.releaseAll() }
 
     func fingerID(_ o: NSObjectProtocol & NSCopying) -> Int {
@@ -90,7 +110,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     func key(_ e: NSEvent) {
         if e.keyCode == 53 { pause(); return }
         switch e.charactersIgnoringModifiers?.lowercased() {
-        case " ": if !hud.running { hud.running = true; setLock(true) }
+        case " ": start()
         case "c": world.firstPerson.toggle()
         case "t": world.nextMood()
         case "h": hud.showPanels.toggle()
@@ -108,7 +128,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         // Trade a little sharpness for a steady frame rate, checked every second.
         if now - scaleCheck > 1 {
             scaleCheck = now
-            if CommandLine.arguments.contains("--log") { print(String(format: "%.0f fps, GPU %.1f ms, scale %.2f, drawable %.0fx%.0f", metrics.fps, metrics.gpu, renderer.renderScale, view.drawableSize.width, view.drawableSize.height)); fflush(stdout) }
+            if CommandLine.arguments.contains("--log") { print(String(format: "%.0f fps, GPU %.1f ms, scale %.2f, drawable %.0fx%.0f, playing %d, active %d, shield %lu, level %d, covers screen %d", metrics.fps, metrics.gpu, renderer.renderScale, view.drawableSize.width, view.drawableSize.height,
+                hud.running ? 1 : 0, NSApp.isActive ? 1 : 0, NSApp.currentSystemPresentationOptions.rawValue, window.level.rawValue, window.frame == window.screen?.frame ? 1 : 0)); fflush(stdout) }
             let budget = 1000 / Double(view.preferredFramesPerSecond)
             // Act on missed frames, or on frames long enough to queue up and add touch lag. Lighter GPU load
             // than that is ignored, because the GPU just lowers its clock and the timing misleads.

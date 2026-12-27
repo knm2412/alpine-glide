@@ -24,6 +24,9 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 | R | Restart the guided test |
 | N | Skip a test step |
 | H | Hide or show the panels |
+| Command-Q | Quit |
+
+While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.
 
 ## Build and run
 
