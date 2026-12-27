@@ -1,4 +1,5 @@
 import AppKit
+import simd
 import SkiInput
 
 enum Page: Int, CaseIterable {
@@ -64,53 +65,80 @@ extension HUD {
     }
 
     // MARK: title
-    /// The very first screen. The "li" of Glide is the pair of skis you own, which stand straight and then drop outwards.
+    /// The very first screen. The "li" of Glide is the pair of skis you own. They stand straight, then drop outwards and bounce.
     func title(_ s: CGSize, _ g: GameState) {
-        let W = s.width, H = s.height, night = NSColor(srgbRed: 0.015, green: 0.03, blue: 0.07, alpha: 1)
-        NSGradient(colors: [0.30, 0.55, 0.40, 0.05].map { night.withAlphaComponent($0) }, atLocations: [0, 0.45, 0.75, 1], colorSpace: .sRGB)!.draw(in: CGRect(origin: .zero, size: s), angle: 90)
+        let W = s.width, H = s.height, deep = NSColor(srgbRed: 0.10, green: 0.03, blue: 0.26, alpha: 1), teal = NSColor(srgbRed: 0.00, green: 0.32, blue: 0.40, alpha: 1)
+        NSGradient(colors: [teal.withAlphaComponent(0.72), deep.withAlphaComponent(0.66), deep.withAlphaComponent(0.42)], atLocations: [0, 0.55, 1], colorSpace: .sRGB)!.draw(in: CGRect(origin: .zero, size: s), angle: 90)
         warm()
-        let size = min(W * 0.115, H * 0.22), sh = NSShadow(); sh.shadowColor = night.withAlphaComponent(0.6); sh.shadowBlurRadius = 22
+        let size = min(W * 0.127, H * 0.25), sh = NSShadow(); sh.shadowColor = NSColor(srgbRed: 0.03, green: 0.01, blue: 0.10, alpha: 0.65); sh.shadowBlurRadius = 22
         let font = NSFont.systemFont(ofSize: size, weight: .black, width: .expanded)
         func word(_ t: String) -> NSAttributedString { NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: -size * 0.02, .shadow: sh]) }
-        let a = word("Alpine G"), b = word("de"), gap = size * 0.78, x = (W - a.size().width - gap - b.size().width) / 2, y = H * 0.50, base = y - font.descender
+        let a = word("Alpine G"), b = word("de"), gap = size * 0.80, x = (W - a.size().width - gap - b.size().width) / 2, y = H * 0.50, base = y - font.descender
         a.draw(at: CGPoint(x: x, y: y)); b.draw(at: CGPoint(x: x + a.size().width + gap, y: y))
-        let t = max(forceHover != nil || forceTitle != nil ? forceTitle ?? 9 : CACurrentMediaTime() - titleAt - 0.8, 0)
-        let lean = CGFloat(1 - cos(t * 7) * exp(-t * 3.2)) * 9, tall = size * 0.86, wide = size * 0.17, k = Skin.all[g.profile.skin], mid = x + a.size().width + gap * 0.47
-        for (side, c) in [(CGFloat(-1), k.left), (1, k.right)] {
+        let lean = CGFloat(Self.fall((forceTitle ?? CACurrentMediaTime() - titleAt) - 3)), tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
+        for side in [0, 1] {
+            let k: CGFloat = side == 0 ? -1 : 1
             NSGraphicsContext.saveGraphicsState()
-            let m = NSAffineTransform(); m.translateX(by: mid + side * size * 0.125, yBy: base); m.rotate(byDegrees: 90 - side * lean); m.concat()
-            bigSki(tall, wide, display(c), k.pattern, sh)
+            let m = NSAffineTransform(); m.translateX(by: mid + k * size * 0.125, yBy: base - size * 0.02); m.rotate(byDegrees: -k * lean); m.concat(); sh.set()
+            skiPicture(g.profile.skin, side).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: tall))
             NSGraphicsContext.restoreGraphicsState()
         }
-        let r = CGRect(x: W / 2 - 150, y: y - 96, width: 300, height: 64), id = "enter", paint = Page.ski.color, h = heat[id] ?? 0
-        let below = CGRect(x: r.minX, y: 0, width: r.width, height: r.minY + 18)
-        if h > 0.3 { bleed(below, NSBezierPath(rect: below), paint, (h - 0.3) / 0.7) }      // over the edge and all the way down
-        option(r, id, .enter, paint, selected: false, radius: 14)
-        if h > 0 { bleed(r, NSBezierPath(roundedRect: r, xRadius: 14, yRadius: 14), paint, min(h / 0.4, 1)) }
+        let r = CGRect(x: W / 2 - 150, y: y - 158, width: 300, height: 64)
+        option(r, "enter", .enter, NSColor(srgbRed: 0.93, green: 0.16, blue: 0.48, alpha: 1), selected: false, radius: 14)
         text("Continue", CGPoint(x: r.midX, y: r.midY - 16), 27, .bold, align: 0.5)
     }
-    /// A ski lying along x from its tail at 0, with a waist and a pointed tip.
-    private func bigSki(_ n: CGFloat, _ w: CGFloat, _ c: NSColor, _ p: Float, _ shadow: NSShadow) {
-        let q = w / 2, b = NSBezierPath(), dark = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1), r = CGRect(x: 0, y: -q, width: n, height: w)
-        b.move(to: CGPoint(x: q * 0.5, y: -q * 0.92))
-        b.curve(to: CGPoint(x: n * 0.82, y: -q), controlPoint1: CGPoint(x: n * 0.3, y: -q * 0.62), controlPoint2: CGPoint(x: n * 0.55, y: -q * 0.62))
-        b.curve(to: CGPoint(x: n, y: 0), controlPoint1: CGPoint(x: n * 0.92, y: -q), controlPoint2: CGPoint(x: n * 0.985, y: -q * 0.5))
-        b.curve(to: CGPoint(x: n * 0.82, y: q), controlPoint1: CGPoint(x: n * 0.985, y: q * 0.5), controlPoint2: CGPoint(x: n * 0.92, y: q))
-        b.curve(to: CGPoint(x: q * 0.5, y: q * 0.92), controlPoint1: CGPoint(x: n * 0.55, y: q * 0.62), controlPoint2: CGPoint(x: n * 0.3, y: q * 0.62))
-        b.curve(to: CGPoint(x: q * 0.5, y: -q * 0.92), controlPoint1: CGPoint(x: -q * 0.1, y: q * 0.8), controlPoint2: CGPoint(x: -q * 0.1, y: -q * 0.8)); b.close()
-        NSGraphicsContext.saveGraphicsState(); shadow.set(); dark.setFill(); b.fill(); NSGraphicsContext.restoreGraphicsState()
-        NSGraphicsContext.saveGraphicsState(); b.addClip(); pattern(p, r, c, dark)
-        c.setFill(); CGRect(x: n * 0.74, y: -q, width: n * 0.26, height: w).fill(); CGRect(x: 0, y: -q, width: n * 0.16, height: w).fill()
-        NSGraphicsContext.restoreGraphicsState()
-        NSColor.white.setStroke(); b.lineWidth = max(w * 0.09, 1.5); b.stroke()
-        dark.setFill(); for (a, l) in [(CGFloat(0.30), CGFloat(0.09)), (0.47, 0.07)] { NSBezierPath(roundedRect: CGRect(x: n * a, y: -q * 0.78, width: n * l, height: q * 1.56), xRadius: 3, yRadius: 3).fill() }      // binding
+    /// Degrees each ski leans out, `t` seconds after it tips over: a fall, then smaller and smaller bounces.
+    static func fall(_ t: Double) -> Double {
+        let end = 11.0, drop = 0.40; if t <= 0 { return 0 }; if t < drop { return end * (t / drop) * (t / drop) }
+        var u = t - drop
+        for (time, up) in [(0.36, 5.0), (0.25, 2.3), (0.17, 1.0), (0.11, 0.4)] { if u < time { let q = u / time; return end - 4 * up * q * (1 - q) }; u -= time }
+        return end
+    }
+    /// The skis as they look in the game, seen from above with the tip up. The patterns must match material 2 in Shaders.metal.
+    private func skiPicture(_ skin: Int, _ side: Int) -> NSImage {
+        if let c = skiPictures[skin * 2 + side] { return c }
+        let k = Skin.all[skin], color = side == 0 ? k.left : k.right, dark = F3(0.012, 0.016, 0.026), w = 150, h = 720; var px = [UInt8](repeating: 0, count: w * h * 4)
+        func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
+        func part(_ v: Float) -> Float { v - v.rounded(.down) }
+        for j in 0..<h { for i in 0..<w {
+            let z = (Float(j) + 0.5) / Float(h) * 1.75 - 0.875, x = ((Float(i) + 0.5) / Float(w) - 0.5) * 0.136, t = 0.5 - z / 1.75, q = (t - 0.46) / 0.54
+            var half = 0.037 + 0.026 * q * q
+            if t > 0.93 { let e = (t - 0.93) / 0.07; half *= sqrt(max(1 - e * e, 0)) }; if t < 0.025 { half *= 0.75 + 10 * t }
+            let cover = min(max((half - abs(x)) / 0.0010 + 0.5, 0), 1); if cover <= 0 { continue }
+            var g: Float
+            switch Int(k.pattern) {
+            case 1: g = step(0.35, -0.75, z)
+            case 2: g = (floor(z / 0.03 + 100) + floor(x / 0.03 + 100)).truncatingRemainder(dividingBy: 2)
+            case 3: g = step(0.004, 0, abs(x - (abs(part(z * 6) - 0.5) - 0.25) * 0.13) - 0.010)
+            case 4: g = step(0.022, 0.019, length(SIMD2(x, (part(z * 12) - 0.5) / 12)))
+            case 5: g = step(0.013, 0.011, abs(x)) + step(0.003, 0.001, abs(abs(x) - 0.026))
+            default: g = z > 0.05 ? 0 : step(0.004, 0, abs(part((z + x * 1.6) * 5) - 0.5) - 0.13 * step(0.1, -0.85, z))
+            }
+            var c = mix(dark, color, t: min(g, 1))
+            if z < -0.60 { c = max(c, mix(color, dark, t: step(-0.84, -0.60, z))) }
+            if z > 0.50 && z < 0.74 { c = color }
+            if abs(z - 0.49) < 0.006 || abs(abs(x) - 0.034) < 0.0012 && abs(z) < 0.62 { c = F3(repeating: 0.85) }
+            if abs(x) > half - 0.0045 { c = F3(0.62, 0.64, 0.68) }                      // steel edge
+            // Binding: plate, toe piece, heel piece and brake arms, each with a lit upper edge.
+            func block(_ zc: Float, _ hz: Float, _ hx: Float, _ tone: F3) { if abs(z - zc) < hz && abs(x) < hx { c = tone * (z - zc < -hz + 0.010 ? 2.6 : 1) + (abs(x) > hx - 0.003 ? 0.05 : 0) } }
+            block(0.06, 0.25, 0.031, F3(repeating: 0.035)); block(-0.125, 0.050, 0.034, F3(repeating: 0.012)); block(-0.105, 0.026, 0.024, color); block(-0.070, 0.016, 0.031, F3(repeating: 0.5))
+            block(0.235, 0.060, 0.032, F3(repeating: 0.012)); block(0.225, 0.032, 0.022, color); block(0.270, 0.014, 0.014, F3(repeating: 0.6))
+            if abs(abs(x) - 0.043) < 0.0022 && z > 0.13 && z < 0.30 { c = F3(repeating: 0.45) }
+            // Lacquer: a soft streak of light down one side, darker shoulders, and the bend of the tip.
+            let e = x / max(half, 0.001), shine = exp(-pow((e + 0.42) / 0.16, 2)) * 0.16, bend = z < -0.68 ? 1 - 0.45 * exp(-pow((z + 0.735) / 0.035, 2)) + 0.25 * step(-0.80, -0.86, z) : 1
+            c = c * (1.08 - 0.42 * e * e * e * e) * bend + shine
+            let o = (j * w + i) * 4; for n in 0..<3 { px[o + n] = UInt8(min(pow(min(max(c[n], 0), 1), 1 / 2.2), 1) * 255 * cover) }; px[o + 3] = UInt8(255 * cover)
+        } }
+        let data = CGDataProvider(data: Data(px) as CFData)!
+        let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
+        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[skin * 2 + side] = image; return image
     }
     /// Colour builds up in whatever is pointed at, and drains from the rest. Hits from the last frame decide what that is.
     private func warm() {
         let now = CACurrentMediaTime(), dt = min(now - lastMenu, 0.05); lastMenu = now
         if let m = mouse { focus = hits.first { $0.rect.contains(m) }?.id }
         for id in Set(heat.keys).union(focus.map { [$0] } ?? []) {
-            let on = id == focus, v = (heat[id] ?? 0) + (on ? 1 : -1) * CGFloat(dt) / (id == "enter" ? on ? 1.1 : 0.5 : on ? 0.42 : 0.30)
+            let on = id == focus, v = (heat[id] ?? 0) + (on ? 1 : -1) * CGFloat(dt) / (on ? 0.42 : 0.30)
             heat[id] = v <= 0 ? nil : min(v, 1)
         }
         if let f = forceHover { focus = f; heat[f] = forceHeat }
@@ -124,7 +152,7 @@ extension HUD {
         let shape = NSBezierPath(roundedRect: r, xRadius: radius, yRadius: radius)
         NSColor(srgbRed: 0.05, green: 0.08, blue: 0.14, alpha: 0.72).setFill(); shape.fill()
         if selected { color.withAlphaComponent(0.42).setFill(); shape.fill() }
-        if let h = heat[id], id != "enter" { bleed(r, shape, color, h) }
+        if let h = heat[id] { bleed(r, shape, color, h) }
         if selected { NSColor.white.setStroke(); let b = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: radius - 1, yRadius: radius - 1); b.lineWidth = 2; b.stroke() }
         hits.append((r, id, hit))
     }

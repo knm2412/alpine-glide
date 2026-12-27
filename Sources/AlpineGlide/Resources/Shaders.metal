@@ -58,7 +58,7 @@ static float fbm(float2 p, int oct) {
 struct Spot { float s, k, c, w; int i; };       // metres from the start, 0..1 on the trail proper, its middle, its half width
 static Spot spot(float z, Hill H) {             // must match Snow.place and pathCenter in Swift
     Spot o; o.i = 0; o.s = H.b[0].w - z; float total = H.b[0].y + 90;
-    if (o.s > total) { o.i = 1; o.s -= total; }
+    if (o.s > total && H.b[1].y > 0) { o.i = 1; o.s -= total; }
     float4 a = H.a[o.i], b = H.b[o.i];
     if (b.y > 1e8) { o.k = 0; o.w = 13; o.c = H.h.x * (a.x * sin(z / a.y) + a.z * sin(z / a.w)); return o; }
     o.k = smoothstep(0.0, 1.0, (o.s - 20) / 90) * smoothstep(0.0, 1.0, (b.y - o.s) / 90);
@@ -148,11 +148,11 @@ kernel void trackUpdate(texture2d<float, access::read> src [[texture(0)]],
         float4 S = mix(u.skiPrev[i], u.ski[i], k / 8.0);
         float2 q = now - S.xy; float c = cos(S.z), s = sin(S.z);
         float across = q.x * c + q.y * s, along = q.x * s - q.y * c;
-        float al = smoothstep(0.80, 0.70, abs(along));
+        float al = along > 0 ? smoothstep(0.93, 0.86, along) : smoothstep(0.80, 0.70, -along);     // cut right up to the bent tip
         float w = 0.056;
         float inside = smoothstep(w + 0.055, w - 0.004, abs(across)) * al;
         float tilt = clamp(across * tan(S.w * 0.9), -0.05, 0.07);
-        float cut = inside * (0.105 + 1.3 * tilt);
+        float cut = inside * (0.088 + 1.3 * tilt);
         d = max(d, cut);
         float side = across * sign(S.w + 1e-4);
         float berm = exp(-pow((abs(across) - 0.150) / 0.042, 2)) * al * (0.018 + 0.05 * abs(S.w) * step(side, 0.0));

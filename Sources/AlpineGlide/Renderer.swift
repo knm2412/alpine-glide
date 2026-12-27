@@ -53,7 +53,7 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.map { MeshBuilder.rail($0) }
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.map { MeshBuilder.rail($0) } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation()]
         func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
@@ -116,7 +116,7 @@ final class Renderer {
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
-        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails()
+        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails() + w.chairs
         let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
         let UL = MemoryLayout<Uniforms>.stride
         // Trees are the heaviest thing here, so draw only those that can be seen or can cast a shadow in view.
@@ -214,7 +214,7 @@ final class Renderer {
         u.viewProj = perspective(tanX: tx, tanY: w.tanY, near: near) * viewMatrix(eye: w.eye, right: w.right, up: w.up, fwd: w.fwd)
         let patchC = w.focus + F3(0, 0, -2.0)
         u.shadowNear = shadowMatrix(center: patchC, sun: m.sun, extent: 7, depth: 14, size: 2048)
-        u.shadowFar = shadowMatrix(center: w.focus + F3(0, -12, -52), sun: m.sun, extent: 85, depth: 160, size: 3072)
+        u.shadowFar = shadowMatrix(center: w.focus + (w.ride == nil ? F3(0, -12, -52) : F3(0, 12, 52)), sun: m.sun, extent: 85, depth: 160, size: 3072)
         u.cam = F4(w.eye, w.time); u.right = F4(w.right, tx); u.up = F4(w.up, w.tanY); u.fwd = F4(w.fwd, near)
         u.sunDir = F4(m.sun, m.night); u.sunCol = F4(m.sunCol, m.exposure); u.zenith = F4(m.zenith, m.cloud); u.horizon = F4(m.horizon, m.aurora)
         u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(Snow.slope), Float(w.motion.speed))
@@ -230,7 +230,7 @@ final class Renderer {
         let now0 = Snow.shape, then = Snow.next ?? .open
         func sway(_ t: TrailShape) -> F4 { F4(Float(t.amp1), Float(t.len1), Float(t.amp2), Float(t.len2)) }
         u.ta0 = sway(now0); u.ta1 = sway(then)
-        u.tb0 = F4(Float(now0.width), Float(now0.length), Float(now0.phase), Float(Snow.start)); u.tb1 = F4(Float(then.width), Float(then.length), Float(then.phase), 0)
+        u.tb0 = F4(Float(now0.width), Float(now0.length), Float(now0.phase), Float(Snow.start)); u.tb1 = F4(Float(then.width), Snow.next == nil && !now0.isOpen ? 0 : Float(then.length), Float(then.phase), 0)
         u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.skiDown.z = w.wasted
         return u
     }

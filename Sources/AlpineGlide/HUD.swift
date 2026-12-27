@@ -25,6 +25,7 @@ final class HUD {
     var mouse: CGPoint?, focus: String?, heat: [String: CGFloat] = [:], lastMenu = 0.0
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
     var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
+    var skiPictures: [Int: NSImage] = [:]
     private var airShown: Float = -10
     private var trail: [[CGPoint]] = [[], []]
     let dim = NSColor(white: 1, alpha: 0.72)
@@ -52,6 +53,7 @@ final class HUD {
         }
         defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
         guard g.running else { if g.title { title(size, g) } else { menu(size, w, g) }; return }
+        if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime)); return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
@@ -159,10 +161,19 @@ final class HUD {
         text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
         let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
         text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
-        for (k, (key, what)) in [("Space", "Keep going to \(n.name)"), ("R", "Ski it again"), ("Esc", "Menu")].enumerated() {
+        for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("R", "Ski it again"), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
         }
+    }
+    private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat) {
+        let x = s.width / 2, y = s.height - 96, r = CGRect(x: x - 150, y: y - 58, width: 300, height: 6)
+        text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); text("\(m.run), \(m.place)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
+        NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
+        NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
+        text("Space  skip the lift     Esc  menu", CGPoint(x: s.width - 24, y: s.height - 28), 11, .medium, dim, align: 1)
+        // Fades in from white, and back out at the top.
+        let f = max(1 - k * 14, (k - 0.95) * 20, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }
     }
     /// Points still at risk, with the time left until they are safe.
     private func stack(_ p: CGPoint, _ w: World) {

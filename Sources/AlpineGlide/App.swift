@@ -116,18 +116,19 @@ final class Autoplay {
     private func ride(_ now: Double) {
         let w = app.world, m = w.motion
         if phase == 0 { if clock > 1 { first = Int(opt("--ride")!)!; app.choose(.trail(first)); reset(); phase = 1 }; return }
+        if w.ride != nil { rode = true; clock = 0; return }
         let x = clock > 0.5 ? trailSteer(m) : 0
         app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
         if phase == 1 && w.finished && m.speed < 1 {
             let q = Mountain.all[first]
             say(slowest > 50 && app.state.profile.times[q.name] != nil, String(format: "Trail: %@ (%@), %d m finished in %.1f s", q.name, q.run, q.length, w.trailTime))
-            app.keepGoing(); reset(); phase = 2
+            app.keepGoing(); reset(); phase = 2; rode = false
         } else if phase == 1 && clock > 150 { say(false, String(format: "Trail: not finished, %.0f m down at %.0f m/s", w.along, m.speed)); finish() }
         if phase == 2 && clock > 12 {
-            say(w.trail == World.after(first) && !w.finished && w.along > 60 && slowest > 50, String(format: "Kept going into %@: %.0f m down after 12 s", Mountain.all[w.trail ?? 0].name, w.along)); finish()
+            say(rode && w.trail == World.after(first) && !w.finished && w.along > 60 && slowest > 50, String(format: "Took the lift up %@: %.0f m down after 12 s", Mountain.all[w.trail ?? 0].name, w.along)); finish()
         }
     }
-    private var before = 0, flattest = 0.0
+    private var rode = false, before = 0, flattest = 0.0
     /// Skis over the flag beside a ski jump. It must go flat, then stand up again.
     private func flags(_ now: Double) {
         let w = app.world, m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)
@@ -277,15 +278,17 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .trail(let i): world.setTrail(i); state.grade = Mountain.all[i].grade
         }
         start(.free); if state.running { world.skyCycle = true; restart() }
+        if state.running, case .trail = r, !isAutoplaying || opt("--ride") != nil { world.startLift() }
     }
-    /// From the finish of one trail straight into the next.
+    /// From the finish of one trail, up the lift to the next.
     func keepGoing() {
-        world.tricks.bank(); tally(); world.continueTrail(); guard let i = world.trail else { return }
-        state.run = .trail(i); state.grade = Mountain.all[i].grade; state.profile.trail = i; world.tracker.recenter(); saveProfile()
+        world.tricks.bank(); tally(); guard let i = world.trail.map(World.after) else { return }
+        state.profile.trail = i; saveProfile(); ski(.trail(i))
     }
     private func pause() {
         guard state.running else { return }
         if world.motion.crash == 0 { world.tricks.bank(); tally() }       // leaving on your feet keeps what you earned
+        if world.ride != nil { restart() }
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
@@ -354,7 +357,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
-            if world.trail != nil && k == "r" { restart() } else if world.finished && go { keepGoing() }
+            if world.ride != nil { if go || k == "r" { restart() } } else if world.trail != nil && k == "r" { restart() } else if world.finished && go { keepGoing() }
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }

@@ -161,6 +161,36 @@ struct MeshBuilder {
         m.quad([F3(-w, y, 0.02), F3(w, y, 0.02), F3(w + 0.5, -0.5, -0.25), F3(-w - 0.5, -0.5, -0.25)], normalize(F3(0, 0.5, -1)), 12)
         return m.v
     }
+    /// A chairlift chair hanging from its grip at the origin, facing +z. The seat is 2.5 m down.
+    static func chair() -> [Vert] {
+        var m = MeshBuilder(); let w: Float = 1.0
+        m.box(F3(0, -0.02, 0), F3(0.07, 0.09, 0.22), 5); m.tube(F3(0, 0, 0), F3(0, -0.9, -0.42), 0.035, 3); m.tube(F3(0, -0.9, -0.42), F3(0, -1.45, -0.42), 0.035, 3)
+        m.tube(F3(-w, -1.45, -0.42), F3(w, -1.45, -0.42), 0.03, 3)
+        for s: Float in [-1, 1] {
+            m.tube(F3(s * w, -1.45, -0.42), F3(s * w, -2.52, -0.30), 0.026, 3); m.tube(F3(s * w, -2.52, -0.30), F3(s * w, -2.52, 0.28), 0.026, 3)
+            m.tube(F3(s * w, -2.05, -0.34), F3(s * w, -2.16, 0.46), 0.018, 3)
+        }
+        m.box(F3(0, -2.49, 0), F3(w - 0.03, 0.045, 0.29), 10); m.box(F3(0, -2.10, -0.33), F3(w - 0.03, 0.27, 0.035), 10)
+        m.tube(F3(-w, -2.16, 0.46), F3(w, -2.16, 0.46), 0.022, 3); m.tube(F3(-0.42, -2.16, 0.46), F3(0.42, -2.16, 0.46), 0.036, 5)
+        return m.v
+    }
+    /// A lift tower. The origin is at cable height, between the two cables.
+    static func liftTower() -> [Vert] {
+        var m = MeshBuilder(); m.tube(F3(0, -16, 0), F3(0, 0.5, 0), 0.26, 10, sides: 16); m.box(F3(0, 0.45, 0), F3(2.5, 0.13, 0.16), 10)
+        for s: Float in [-1, 1] {
+            m.box(F3(s * 2, 0.24, 0), F3(0.05, 0.10, 0.9), 5)
+            for i in 0..<4 { let z = -0.66 + 0.44 * Float(i); m.tube(F3(s * 2 - 0.05, 0.16, z), F3(s * 2 + 0.05, 0.16, z), 0.14, 5, sides: 14) }
+        }
+        return m.v
+    }
+    static func cable() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0, 1), 0.022, 10, sides: 6); return m.v }
+    /// The top station: a wheel the cable turns around, under a roof.
+    static func liftStation() -> [Vert] {
+        var m = MeshBuilder(); m.tube(F3(0, -0.06, 0), F3(0, 0.06, 0), 2.0, 5, sides: 36); m.tube(F3(0, -8, 0), F3(0, 0.9, 0), 0.35, 5, sides: 16)
+        m.box(F3(0, 1.25, 0.4), F3(3.0, 0.40, 3.2), 10); m.box(F3(0, 1.70, 0.4), F3(3.2, 0.10, 3.4), 12)
+        for s: Float in [-1, 1] { m.box(F3(s * 2.7, -3.4, 3.0), F3(0.14, 4.4, 0.14), 5) }
+        return m.v
+    }
     static func pole() -> [Vert] {
         var m = MeshBuilder(); m.tube(F3(0, -0.4, 0), F3(0, 1.62, 0), 0.022, 8)
         for i in 0..<10 {

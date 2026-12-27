@@ -51,39 +51,61 @@ final class World {
 
     func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
     func setTerrain(_ t: Terrain) {
-        trail = nil; morphT = 1; Snow.shape = t.shape; Snow.next = nil; Snow.start = 0; finished = false; trailTime = 0
+        trail = nil; Snow.shape = t.shape; Snow.next = nil; Snow.start = 0; finished = false; trailTime = 0
         terrain = t; setMood(t.mood); trees = t.trees; peak = t.peak
         Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; Snow.ramp = t.ramp; Snow.patches = t.patches; motion.hillChanged(centerShift: 0)
     }
+    // MARK: chairlift
+    /// Seconds into the ride up to the start of a trail, or nil when skiing.
+    private(set) var ride: Double?
+    private(set) var chairs: [[Inst]] = [[], [], [], []]        // chairs, towers, cable, top station
+    static let rideTime = 9.0, liftX = -17.0, liftFrom = -92.0, liftTo = 4.0
+    func startLift() { restart(); ride = 0; stepLift(0) }
+    /// Height of the cable, sharing the shape of the hill but none of its bumps, and coming down at the top.
+    private func cable(_ z: Double) -> Float {
+        let g = [-16.0, -8, 0, 8, 16].reduce(0) { $0 + Double(height(Float(Self.liftX - origin.x), Float(z + $1 - origin.y))) } / 5, k = clamp((z - Self.liftTo + 26) / 26, 0, 1)
+        return Float(g + 9.6 - 5.9 * k * k * (3 - 2 * k))
+    }
+    private func stepLift(_ dt: Float) {
+        let t = min(ride! + Double(dt), Self.rideTime); ride = t
+        if t >= Self.rideTime { restart(); return }
+        origin = .zero; spray = []; parts = []; skiDown = .zero
+        let k = t / Self.rideTime, z = Self.liftFrom + (Self.liftTo - Self.liftFrom) * (k < 0.8 ? k * 10 / 9 : 1 - pow((1 - k) / 0.2, 2) / 9)      // slows down for the top
+        let grey = F4(0.16, 0.20, 0.25, 1), red = F4(0.60, 0.03, 0.03, 1), X = Float(Self.liftX)
+        func chair(_ x: Float, _ z: Double, _ flip: Float, _ sway: Float) -> float4x4 {
+            let c = cos(sway), n = sin(sway); return basis(F3(flip, 0, 0), F3(0, c, n), F3(0, -n * flip, c * flip), F3(x, cable(z), Float(z)))
+        }
+        let gap = 13.0, mine = chair(X, z, 1, 0.035 * sin(time * 1.3))
+        chairs[0] = (-3...10).filter { $0 != 0 && z + Double($0) * gap < Self.liftTo + 2 }.map { Inst(m: chair(X, z + Double($0) * gap, 1, 0.03 * sin(time * 1.2 + Float($0) * 2)), color: red) } + [Inst(m: mine, color: red)]
+        let past = (z - Self.liftFrom).truncatingRemainder(dividingBy: gap)      // empty chairs coming back down
+        chairs[0] += (0...9).map { Inst(m: chair(X + 4, Self.liftTo - past - Double($0) * gap, -1, 0), color: red) }
+        chairs[1] = stride(from: Self.liftTo - 24, to: Self.liftFrom - 40, by: -28).map { Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(X + 2, cable($0), Float($0))), color: grey) }
+        chairs[2] = [X, X + 4].flatMap { x in stride(from: Self.liftFrom - 40, to: Self.liftTo + 9, by: 4).map { a in
+            let p = F3(x, cable(a), Float(a)), q = F3(x, cable(min(a + 4, Self.liftTo + 9)), Float(min(a + 4, Self.liftTo + 9))); return Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), q - p, p), color: F4(0.03, 0.03, 0.035, 1)) } }
+        chairs[3] = [Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(X + 2, cable(Self.liftTo + 9), Float(Self.liftTo + 9))), color: red)]
+
+        // Skis hang from the seat, tips up a little, each swinging on its own.
+        func at(_ p: F3) -> F3 { (mine * F4(p, 1)).xyz }
+        for s in 0..<2 {
+            let side: Float = s == 0 ? 1 : -1, w = sin(time * 1.5 + Float(s) * 1.3)      // facing uphill, left is +x
+            let f = normalize(F3(side * 0.05 + 0.03 * w, 0.10 + 0.05 * w, 1)), r = normalize(cross(f, F3(0, 1, 0))), u = cross(r, f)
+            skiMat[s] = basis(r, u, -f, at(F3(side * 0.17, -3.02 + 0.02 * w, 1.02)))
+        }
+        eye = at(F3(0, -1.72, -0.12)); focus = F3(X, height(X, Float(z)), Float(z))
+        let look = F3(0.10 * sin(time * 0.35), -0.13, 1), v = normalize(look), r = normalize(cross(v, F3(0, 1, 0)))
+        fwd = v; right = r; up = cross(r, v); tanY = tan(70 * .pi / 360)
+    }
+
     // MARK: trails
     private(set) var trail: Int?, finished = false, trailTime = 0.0
     private(set) var finishedNow = false        // set for one step
     static let startLine = 30.0
     /// Metres down the trail, from the start.
     var along: Double { Snow.start - motion.z }
-    private var morphFrom = Terrain.school, morphT: Float = 1
-    func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i; Snow.next = Mountain.all[Self.after(i)].terrain.shape }
+    func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i }
     static func after(_ i: Int) -> Int { (i + 1) % Mountain.all.count }
-    /// Keep going: the next trail starts at the bottom of this one, and the mountains change around it.
-    func continueTrail() {
-        guard let i = trail, finished else { return }
-        let n = Self.after(i), t = Mountain.all[n].terrain
-        morphFrom = terrain; morphFrom.peak = peak; terrain = t; morphT = 0; trail = n
-        Snow.start -= Snow.shape.length + Snow.runout; Snow.shape = t.shape; Snow.next = Mountain.all[Self.after(n)].terrain.shape
-        if moodT > 0.5 { moodFrom = moodTo }; moodTo = t.mood; moodT = 0
-        finished = false; trailTime = 0; runStart = motion.distance; skies = 0; turn = nil; moguls.leave(); tricks.resetScore(); lastTrick = nil; restartedAt = time - 1
-    }
-    private func morph(_ dt: Float) {
-        guard morphT < 1 else { return }
-        morphT = min(morphT + dt / 4, 1); let a = morphFrom, b = terrain, k = morphT * morphT * (3 - 2 * morphT), d = Double(k)
-        func m(_ x: Double, _ y: Double) -> Double { x + (y - x) * d }
-        Snow.slope = m(a.slope, b.slope); Snow.bump = m(a.bump, b.bump); Snow.mogul = m(a.mogul, b.mogul); Snow.ramp = m(a.ramp, b.ramp); trees = a.trees + (b.trees - a.trees) * k
-        // The old mountains sink away, then the new ones rise.
-        let v = abs(k * 2 - 1), q = k < 0.5 ? a.peak : b.peak; peak = F4(q.x * v, q.y, q.z * v, q.w)
-        motion.hillChanged(centerShift: 0)
-    }
     private func runTrail(_ dt: Float) {
-        finishedNow = false; morph(dt)
+        finishedNow = false
         guard trail != nil, !finished else { return }
         if along > Self.startLine { trailTime += Double(dt) }
         if along >= Snow.shape.length { finished = true; finishedNow = true; if motion.crash == 0 { tricks.bank() } }
@@ -96,18 +118,18 @@ final class World {
             return [Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(Float(Snow.pathCenter(z) - origin.x), Float(Snow.smooth(Snow.pathCenter(z), z) + Snow.slope * (z - origin.y)), Float(z - origin.y))), color: c)]
         }
         let green = F4(0.01, 0.30, 0.13, 1), red = F4(0.55, 0.015, 0.02, 1)
-        return [at(Self.startLine, green) + at(Snow.shape.length + Snow.runout + Self.startLine, green), at(Snow.shape.length, red)]
+        return [at(Self.startLine, green), at(Snow.shape.length, red)]
     }
     /// Trees line a cut trail closely, and stand further back on open slopes.
     private func treeSide(_ side: Double, _ z: Double) -> Double { (side < 0 ? -1 : 1) * (Snow.edge(z) + (abs(side) - 13) * (1 - 0.35 * Snow.inTrail(z))) }
 
     private(set) var stackNews: (points: Int, time: Float)?      // the last stack banked (+) or lost (-)
     private(set) var restartedAt: Float = -10, polesAt: Float = -10
-    private var polesOut: Float = 0, sink: Float = 0.095
+    private var polesOut: Float = 0, sink: Float = 0.078
     private(set) var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; if morphT < 1, let i = trail { setTrail(i) }
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[], [], [], []]
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
@@ -130,6 +152,7 @@ final class World {
     func step(_ input: SkiControl, dt: Float, fingerDt: Double? = nil) {
         var c = input; if finished && !motion.airborne { c.steer = 0; c.wedge = 1; c.jump = nil }       // pull up after the finish
         time += dt; moodT = min(moodT + dt / 3, 1)
+        if ride != nil { stepLift(dt); return }
         if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.roam = skyCycle
         if c.poles && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
@@ -155,7 +178,7 @@ final class World {
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
         let clear = Float(motion.clearance), onRail = motion.rail != nil, air = motion.airborne || onRail
-        sink += ((air ? -0.02 : 0.095) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
+        sink += ((air ? -0.02 : 0.078) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
         // Skis rest on the ramp and hang straight over its lip. In the air, only the plain snow below counts.
         let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
         func under(_ x: Float, _ z: Float) -> Float {
@@ -185,7 +208,7 @@ final class World {
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
             p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + press * 0.24 - side * daffy * 0.85, f0.z))
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85, f0.z))
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
@@ -321,12 +344,13 @@ final class World {
     /// Trees and trail flags near the camera, generated from their row number so they never change.
     func scenery() -> [[Inst]] {
         var out: [[Inst]] = [[], [], []]
-        let first = Int(floor((motion.z - 280) / 5)), last = Int(ceil((motion.z + 22) / 5))
+        let first = Int(floor((motion.z - (ride == nil ? 280 : 110)) / 5)), last = Int(ceil((motion.z + (ride == nil ? 22 : 170)) / 5))
         rows = rows.filter { $0.key >= first && $0.key <= last }
         for k in first...last {
             for t in row(k) where t.kind != 2 || Self.flagged(k) {
                 let grow = t.kind == 2 ? 1 : min(max((trees - t.rank) * 12, 0), 1); if grow <= 0 { continue }     // trees rise and sink as hills change
                 var m = t.m; let x = Float(Snow.pathCenter(t.z) + (t.kind == 2 ? t.side * (Snow.edge(t.z) - 0.8) : treeSide(t.side, t.z)) - origin.x), z = Float(t.z - origin.y)
+                if ride != nil && t.kind != 2 && abs(Double(x) + origin.x - Self.liftX - 2) < 6 { continue }      // the lift has its own clearing
                 m.columns.0 *= grow; m.columns.1 *= grow; m.columns.2 *= grow
                 if t.kind == 2 { m = bend(k * 2 + (t.side > 0 ? 1 : 0)) * m }
                 m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
