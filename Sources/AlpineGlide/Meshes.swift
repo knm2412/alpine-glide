@@ -119,14 +119,6 @@ struct MeshBuilder {
             b.box(F3(0.088, 0.028, 0), F3(0.032, 0.005, 0.045), 23, taper: 0.9)                               // toe pad
             b.box(F3(-0.060, 0.028, 0), F3(0.045, 0.005, 0.040), 23, taper: 0.9)
             for k: Float in [-1, 1] { b.box(F3(-0.045, 0.042, k * 0.052), F3(0.070, 0.022, 0.005), 5, taper: 0.8) }    // side rails
-            for i in 0..<8 {       // a curved highback behind the heel, leaning forward a little
-                let g0 = (Float(i) / 8 - 0.5) * 2.3, g1 = (Float(i + 1) / 8 - 0.5) * 2.3
-                func at(_ g: Float, _ h: Float, _ r: Float) -> F3 { F3(-0.060 - cos(g) * (0.056 + r) + h * 0.16, 0.030 + h * (1 - 0.16 * abs(g)), sin(g) * (0.054 + r) * (1 - h * 0.9)) }
-                let nn = normalize(F3(-cos((g0 + g1) / 2), 0.12, sin((g0 + g1) / 2)))
-                b.quad([at(g0, 0, 0), at(g1, 0, 0), at(g1, 0.20, 0), at(g0, 0.20, 0)], nn, 5)
-                b.quad([at(g0, 0.045, 0.004), at(g1, 0.045, 0.004), at(g1, 0.165, 0.004), at(g0, 0.165, 0.004)], nn, 23)
-                b.quad([at(g0, 0.20, 0), at(g1, 0.20, 0), at(g1, 0.20, 0.004), at(g0, 0.20, 0.004)], F3(0, 1, 0), 5)
-            }
             for (x, h, half, mat) in [(Float(-0.012), Float(0.112), Float(0.024), Float(5)), (0.078, 0.070, 0.017, 5)] {      // padded ankle and toe straps
                 for i in 0..<10 {
                     func at(_ i: Int, _ x: Float, _ o: Float) -> F3 { let g = Float(i) / 10 * .pi; return F3(x + 0.022 * sin(g), 0.030 + sin(g) * (h - 0.030 + o), -cos(g) * (0.055 + o)) }

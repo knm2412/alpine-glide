@@ -54,6 +54,25 @@ static float vn(float2 p) {
     int2 n = int2(i);
     return mix(mix(h1(n), h1(n + int2(1, 0)), u.x), mix(h1(n + int2(0, 1)), h1(n + int2(1, 1)), u.x), u.y);
 }
+// The same noise with its random values looked up in a texture instead of worked out. It repeats every 1024 cells.
+constexpr sampler noiseS(filter::linear, address::repeat);
+static float vn(float2 p, texture2d<float> t) {
+    float2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6 - 15) + 10); float4 g = t.gather(noiseS, (i + 1) / 1024);
+    return mix(mix(g.w, g.z, u.x), mix(g.x, g.y, u.x), u.y);
+}
+static float2 vn2(float2 p, texture2d<float> t) {      // two different noises at once, for fine grain
+    float2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6 - 15) + 10); return t.sample(noiseS, (i + u + 0.5) / 1024, level(0)).rg;
+}
+static float fbm(float2 p, int oct, texture2d<float> t) {
+    float a = 0.5, s = 0;
+    for (int i = 0; i < oct; i++) { s += a * vn(p, t); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + 13.7; a *= 0.5; }
+    return s;
+}
+static float3 vnd(float2 p) {                          // the noise and its slope
+    float2 i = floor(p), f = p - i, u = f * f * f * (f * (f * 6 - 15) + 10), du = 30 * f * f * (f * (f - 2) + 1); int2 n = int2(i);
+    float a = h1(n), b = h1(n + int2(1, 0)), c = h1(n + int2(0, 1)), d = h1(n + int2(1, 1)), k = a - b - c + d;
+    return float3(a + (b - a) * u.x + (c - a) * u.y + k * u.x * u.y, du * (float2(b - a, c - a) + k * u.yx));
+}
 static float fbm(float2 p, int oct) {
     float a = 0.5, s = 0;
     for (int i = 0; i < oct; i++) { s += a * vn(p); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + 13.7; a *= 0.5; }
@@ -84,9 +103,10 @@ static float profile(float s, Hill H) {
     float4 p = H.piece[i]; float t = s - p.x; return p.y + t * (p.z + 0.5 * p.w * t);
 }
 static float mogulC(float cx, float z) { return 0.5 + 0.5 * cos(PI * cx / 4.6) * cos(PI * z / 14); }
-static float baseH(float2 w, Hill H) {          // must match Snow.bumps in Swift
+static float swell(float2 w, Hill H) { return H.h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5)); }
+static float3 swellD(float2 w, Hill H) { return H.h.y * (2.2 * (vnd(w / 38) - float3(0.5, 0, 0)) * float3(1, 1 / 38.0, 1 / 38.0) + 0.7 * (vnd(w / 11 + 17) - float3(0.5, 0, 0)) * float3(1, 1 / 11.0, 1 / 11.0)); }
+static float baseH(float2 w, Hill H, float n) { // must match Snow.bumps in Swift. `n` is the swell there
     Spot q = spot(w.y, H); float cx = w.x - q.c;
-    float n = H.h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
     float d = max(abs(cx) - q.w, 0.0);
     if (H.form.x > 0) return n * smoothstep(0.0, 12.0, d) + mix(-1.6, 1.0, smoothstep(0.0, 1.0, (q.s - H.form.x + 5) / 45)) * (7 * (1 - exp(-d * d / 250)) + d * 0.1) - profile(q.s, H);
     if (H.form.y > 0) { float v = fract(q.s / 260); n += H.form.y * (v - smoothstep(0.0, 1.0, (v - 0.80) / 0.12)) * q.k; }
@@ -99,6 +119,7 @@ static float baseH(float2 w, Hill H) {          // must match Snow.bumps in Swif
     }
     return n;
 }
+static float baseH(float2 w, Hill H) { return baseH(w, H, swell(w, H)); }
 static float ign(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
 
 // ---------------------------------------------------------------- sky
@@ -142,14 +163,17 @@ static float3 ambient(float3 n, constant U &u) {
 }
 
 // ---------------------------------------------------------------- ski tracks (persistent snow deformation)
-kernel void trackUpdate(texture2d<float, access::read> src [[texture(0)]],
-                        texture2d<float, access::write> dst [[texture(1)]],
-                        constant U &u [[buffer(0)]], uint2 id [[thread_position_in_grid]]) {
-    float size = src.get_width();
+kernel void noiseFill(texture2d<float, access::write> t [[texture(0)]], uint2 id [[thread_position_in_grid]]) {
+    int2 i = int2(id); i -= select(int2(0), int2(1024), i >= 512); t.write(float4(h1(i), h1(i + int2(5003, 91)), 0, 0), id);
+}
+// Runs only on the ground near the skis and on ground just coming into range. The rest of the texture keeps its grooves.
+kernel void trackUpdate(texture2d<float, access::read_write> map [[texture(0)]],
+                        constant U &u [[buffer(0)]], constant int2 &from [[buffer(1)]], uint2 at [[thread_position_in_grid]]) {
+    float size = map.get_width(); uint2 id = uint2((int2(at) + from) & (int(size) - 1));
     float2 uvw = (float2(id) + 0.5) / size * WIN;
     float2 now = u.track.xy + (fract((uvw - u.track.xy) / WIN + 0.5) - 0.5) * WIN;
     float2 old = u.track.zw + (fract((uvw - u.track.zw) / WIN + 0.5) - 0.5) * WIN;
-    float d = any(abs(now - old) > 1.0) ? 0.0 : src.read(id).r;   // texel wrapped to new ground
+    float d = any(abs(now - old) > 1.0) ? 0.0 : map.read(id).r;   // texel wrapped to new ground
     for (int i = 0; i < 2; i++) {
         if (u.skiDown[i] < 0.5) continue;
         if (length(now - u.ski[i].xy) > 2.2) continue;
@@ -171,7 +195,7 @@ kernel void trackUpdate(texture2d<float, access::read> src [[texture(0)]],
         if (d < 0.004) d = min(d, -berm);
         }
     }
-    dst.write(float4(d, 0, 0, 0), id);
+    map.write(float4(d, 0, 0, 0), id);
 }
 constexpr sampler wrapS(filter::linear, address::repeat);
 constexpr sampler linS(filter::linear, address::clamp_to_edge);
@@ -379,6 +403,7 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
 }
 
 struct TO { float4 clip [[position]]; float3 p; float kind [[flat]]; };
+struct FS { float4 clip [[position]]; float2 uv; };
 static float3 patchPos(uint vid, constant uint2 &n, texture2d<float> tr, constant U &u) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) - 0.5;
     float2 r = u.origin.zw + g * 12.0;
@@ -428,43 +453,72 @@ static float mountH(float2 p, float4 k) {
     }
     return -900 + smoothstep(900.0, 4200.0, r) * h;
 }
+// The same again with looked-up noise, for each pixel.
+static float peaks(float2 p, int oct, texture2d<float> t) {
+    float s = 0, a = 0.5; float2 q = p / 900 + 7.3; float w = 1;
+    for (int i = 0; i < oct; i++) {
+        float n = 1 - abs(vn(q, t) * 2 - 1); n *= n; s += a * n * w; w = saturate(n * 1.6);
+        q = float2(1.6 * q.x + 1.2 * q.y, -1.2 * q.x + 1.6 * q.y) + 5.1; a *= 0.48;
+    }
+    return s;
+}
+static float mountH(float2 p, float4 k, texture2d<float> t) {
+    float r = length(p), h = 560 + 1150 * k.x * peaks(p * 0.62 + k.y * 400, 7, t);
+    if (k.z > 0.01) {       // one famous peak standing over the rest
+        float2 q = (p - float2(500, -5200)) / 1000; q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y);
+        float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4, 4, t));
+        float cone = exp(-length(q) * 1.45) * 1.12 - 0.10 * smoothstep(0.16, 0.0, length(q));
+        h = max(h, 560 + 1420 * k.z * mix(sharp, cone, k.w));
+    }
+    return -900 + smoothstep(900.0, 4200.0, r) * h;
+}
 vertex TO mountV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1);
     float r = mix(600.0, 8000.0, g.y * g.y * 0.6 + g.y * 0.4), a = g.x * 2 * PI;
     float2 p = float2(sin(a), cos(a)) * r;
     TO o; o.p = float3(p.x, mountH(p, u.peak), p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
 }
-fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]]) {
+// The snow is coloured in two steps. Its meshes are made of tiny triangles, and colouring those directly repeats the work several times
+// for each pixel. So the meshes only leave a mark, and snowF then colours each visible pixel once.
+fragment GB markF(TO i [[stage_in]], constant U &u [[buffer(0)]]) {
+    if (i.kind > 0.5 && i.kind < 1.5) { float2 q = abs(i.p.xz - u.origin.zw); if (max(q.x, q.y) < 5.95) discard_fragment(); }
+    GB o; o.a = 0; o.b = float4(0, 1, 0, -1 - i.kind); return o;
+}
+static float3 rayAt(float2 uv, constant U &u);
+static float linZ(float d, constant U &u);
+struct Spotted { float3 p; float kind; };
+fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]], depth2d<float> dt [[texture(1)]], texture2d<float> nz [[texture(2)]]) {
+    if (was.b.w > -0.5) return was;
+    Spotted i; i.kind = -1 - was.b.w; i.p = u.cam.xyz + rayAt(f.uv, u) * linZ(dt.read(uint2(f.clip.xy)), u);
     GB o;
     if (i.kind > 1.5) {
         float2 p = i.p.xz - u.cam.xz; float e = 6 + length(p) * 0.0025;
-        float h = mountH(p, u.peak);
-        float3 n = normalize(float3(h - mountH(p + float2(e, 0), u.peak), e, h - mountH(p + float2(0, e), u.peak)));
+        float h = mountH(p, u.peak, nz);
+        float3 n = normalize(float3(h - mountH(p + float2(e, 0), u.peak, nz), e, h - mountH(p + float2(0, e), u.peak, nz)));
         float2 rq = float2(p.x + p.y * 0.4, h * 1.3 + p.y * 0.6);
-        n = normalize(n + (float3(fbm(rq / 34, 3), 0.5, fbm(rq / 34 + 40, 3)) - 0.5) * 1.1 * (1.15 - n.y));
-        float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3) - 0.45));
-        o.a = float4(mix(float3(0.86, 0.90, 0.96), float3(0.10, 0.10, 0.115) * (0.6 + vn(p / 16)), rock), 0.95);
+        n = normalize(n + (float3(fbm(rq / 34, 3, nz), 0.5, fbm(rq / 34 + 40, 3, nz)) - 0.5) * 1.1 * (1.15 - n.y));
+        float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3, nz) - 0.45));
+        o.a = float4(mix(float3(0.86, 0.90, 0.96), float3(0.10, 0.10, 0.115) * (0.6 + vn(p / 16, nz)), rock), 0.95);
         o.b = float4(n, 0); return o;
     }
     float2 r = i.p.xz, w = r + u.origin.xy;
-    if (i.kind > 0.5) { float2 q = abs(r - u.origin.zw); if (max(q.x, q.y) < 5.95) discard_fragment(); }
     float dist = length(i.p - u.cam.xyz), e = 0.03 + dist * 0.004;
-    float h = baseH(w, u.hill);
-    float2 g = float2(baseH(w + float2(e, 0), u.hill) - h, baseH(w + float2(0, e), u.hill) - h) / e + float2(0, u.misc.z);
+    float3 sw = swellD(w, u.hill); float h = baseH(w, u.hill, sw.x);
+    float2 g = float2(baseH(w + float2(e, 0), u.hill, sw.x + sw.y * e) - h, baseH(w + float2(0, e), u.hill, sw.x + sw.z * e) - h) / e + float2(0, u.misc.z);
     float trk = trackAt(tr, r, u);
     if (dist < 14) {
         float te = WIN / tr.get_width() * 1.2;
         g -= float2(trackAt(tr, r + float2(te, 0), u) - trackAt(tr, r - float2(te, 0), u),
                     trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
     }
-    Spot sp = spot(w.y, u.hill); float cx = w.x - sp.c, piste = smoothstep(sp.w - 0.5, sp.w - 2.5, abs(cx) + 2 * (vn(w / 3) - 0.5));
+    Spot sp = spot(w.y, u.hill); float cx = w.x - sp.c, piste = smoothstep(sp.w - 0.5, sp.w - 2.5, abs(cx) + 2 * (vn2(w / 3, nz).x - 0.5));
     float rough = saturate(mogulH(sp, u.hill) * 3); bool hillRough = rough > 0;       // mounds are skied-out snow, never groomed
     // Untouched powder lies in soft pillows.
-    if (dist < 70) g += (float2(vn(w * 1.7), vn(w * 1.7 + 57)) - 0.5) * 0.14 * smoothstep(70.0, 20.0, dist);
+    if (dist < 70) g += (vn2(w * 1.7, nz) - 0.5) * 0.14 * smoothstep(70.0, 20.0, dist);
     // Grain and soft wind ripples.
     float k = smoothstep(16.0, 2.0, dist);
-    if (k > 0) g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
-    if (dist < 60) g += (float2(vn(w * 9), vn(w * 9 + 57)) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
+    if (k > 0) g += (vn2(w * 42, nz) - 0.5) * 0.22 * k;
+    if (dist < 60) g += (vn2(w * 9, nz) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
     o.a = float4(0.90, 0.93, 0.97, 0.82);
     if (u.hill.h.w > 0) {     // blue dye along the lip and edges, as on real jumps
         float2 q = rampUV(w.x, sp, u.hill); float soft = 0.02 + dist * 0.004;
@@ -494,7 +548,6 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
 }
 
 // ---------------------------------------------------------------- screen-space passes
-struct FS { float4 clip [[position]]; float2 uv; };
 vertex FS fsV(uint i [[vertex_id]]) {
     float2 p = float2((i << 1) & 2, i & 2); FS o; o.clip = float4(p * 2 - 1, 0, 1); o.uv = float2(p.x, 1 - p.y); return o;
 }

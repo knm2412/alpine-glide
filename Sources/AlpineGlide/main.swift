@@ -69,10 +69,10 @@ func snapshot(_ path: String) throws {
     }
     // --bench: frames sent back to back, as fast as the Mac can draw them.
     if args.contains("--bench") {
-        for q in ["none", "near", "wide", "trees", "patch", "far", "mount", "ao", "aoBlur", "light", "ssr", "bright", "tone", "fxaa", "none"] where args.contains("--parts") {
+        for q in ["none", "snow", "near", "wide", "trees", "patch", "mount", "ao", "light", "ssr", "none"] where args.contains("--parts") {
             r.skip = [q]; for _ in 0..<30 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
-            let a = CACurrentMediaTime(); for _ in 0..<79 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
-            print(String(format: "without %@: %.1f ms", q, (CACurrentMediaTime() - a) / 80 * 1000))
+            let a = CACurrentMediaTime(); for _ in 0..<49 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
+            print(String(format: "without %@: %.1f ms", q, (CACurrentMediaTime() - a) / 50 * 1000))
         }
         r.skip = []; for _ in 0..<60 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
         let a = CACurrentMediaTime(); for _ in 0..<239 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)

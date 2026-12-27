@@ -79,6 +79,7 @@ Pick **Skis** or **Snowboard** at the top of the menu. Both wear the same skins,
 Put one finger above the other. The upper one is your front foot, the nose. The lower one is your back foot, the tail. Side by side also works, and then the left finger is the front.
 
 - **Turn:** slide both fingers sideways
+- **Poles:** none. They are only for skis
 - **Brake:** twist your fingers, front one way and back the other. The board goes sideways and stops you
 - **Jump:** throw both fingers forward and off
 
@@ -106,7 +107,7 @@ Board School teaches 19 snowboard tricks:
 Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica.
 
 1. Press Space to go. Pulling back on the ramp makes you faster.
-2. Throw both fingers forward when the bar turns green. Time slows down for it, and you still take off if you miss it.
+2. Throw both fingers forward when the bar is in the green. The golden spot near the end sends you furthest. Time slows down for it, and you still fly past the K point if you miss it.
 3. Put your fingers back down and follow the words above the dot to keep your balance.
 4. Push one finger forward just before you land for more style points.
 
@@ -141,7 +142,7 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | Arrows, Tab, Space | Choose on the start screen. The pointer works too |
 | Space | In a lesson: skip the demo, or watch it again. On a trail: skip the lift, or take it to the next trail |
 | E | Focus: slow time |
-| R | Take the poles out or put them away. In the trackpad test, start again |
+| R | Take the poles out or put them away (skis only). In the trackpad test, start again |
 | N | Next lesson, or skip a test step |
 | C | Switch between third person and first person |
 | T | Change the sky now |

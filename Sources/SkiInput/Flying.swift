@@ -14,15 +14,18 @@ public struct JumpHill {
     public let k: Double, size: Double            // the K point and the hill size, in metres of flight
     public private(set) var pieces: [Piece] = [], lip = 0.0, length = 0.0
     public private(set) var kAt = 0.0, sizeAt = 0.0      // the same two, as metres from the gate
-    public private(set) var lift = 0.0            // set so that a good jump just reaches the K point
+    public private(set) var lift = 0.0            // set so that a good jump sails well past the K point
     public var flying: Bool { k >= 170 }
+
+    /// How far past the K point a good jump goes.
+    public static let carry = 1.2
 
     public init(k: Double, size: Double) {
         self.k = k; self.size = size
         let v = 10.5 + 1.31 * k.squareRoot(); var a = 20.0, b = 200.0
         for _ in 0..<30 { let q = (a + b) / 2; build(q, v); if runIn(0.0010) < v { a = q } else { b = q } }
         a = 0.001; b = 0.03
-        for _ in 0..<30 { lift = (a + b) / 2; if fly(speed: v, kick: 0.8, wobble: 0.28) < k { a = lift } else { b = lift } }
+        for _ in 0..<30 { lift = (a + b) / 2; if fly(speed: v, kick: 0.8, wobble: 0.28) < k * Self.carry { a = lift } else { b = lift } }
     }
     private mutating func build(_ straight: Double, _ v: Double) {
         let steep = 0.70, table = 0.19, curve = 0.40 * v * v / 9; pieces = []; lip = straight + curve + 7
@@ -72,19 +75,23 @@ public final class JumpRun: Flier {
     public init(_ h: JumpHill) { hill = h }
 
     /// How well the jumper springs off alone when nobody throws.
-    static let unaided = 0.35
+    static let unaided = 0.7
     /// Seconds until the lip.
     public private(set) var toLip = 99.0
     public func go() { if phase == .gate { phase = .running } }
     static func leave(_ v: Double, _ kick: Double) -> (Double, Double) { let c = 0.982, s = 0.187, up = 2.4 * kick; return (v * c + up * s, -v * s + up * c) }
     /// Lift holds the jumper up, square to the path, and drag slows them. Both are best when balanced.
     static func air(_ vx: inout Double, _ vy: inout Double, _ lift: Double, _ r: Double, _ dt: Double) {
-        let v = (vx * vx + vy * vy).squareRoot(), L = lift * v * (1 - 0.15 * r * r), D = lift * v * 0.60 * (1 + 0.8 * r * r)
+        let v = (vx * vx + vy * vy).squareRoot(), L = lift * v * (1 - 0.04 * r * r), D = lift * v * 0.60 * (1 + 0.15 * r * r)
         let ax = -vy * L - vx * D, ay = vx * L - vy * D - 9.81
         vx += ax * dt; vy += ay * dt
     }
     /// How good a push is, thrown `t` seconds before the lip. Best just before it.
     public static func timing(_ t: Double, power: Double) -> Double { let d = (t - 0.07) / (t > 0.07 ? 0.34 : 0.20); return exp(-d * d) * (0.65 + 0.35 * power) }
+
+    /// The golden spot: a throw this many seconds before the lip gives an extra strong spring, however hard it is.
+    public static let golden = 0.03...0.14
+    static func spring(_ t: Double, power: Double) -> Double { golden.contains(t) ? 1.6 : max(timing(t, power: power), 0.8) }
 
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
         m.tookOff = nil; m.landed = nil; m.thump = nil; time += dt; since += dt
@@ -98,15 +105,15 @@ public final class JumpRun: Flier {
             m.speed = JumpHill.roll(m.speed, slope, 0.0015 - 0.0010 * tuck, dt)
             let on = m.speed / (1 + slope * slope).squareRoot() * dt; m.z -= on; m.distance += m.speed * dt; pitch = -atan(slope)
             toLip = (hill.lip - s - on) / max(m.speed, 1); m.edge += (clamp(c.steer, -1, 1) * 0.15 - m.edge) * 6 * dt
-            if let p = c.jump, toLip < 1.3, early == nil { early = (max(Self.timing(toLip, power: p), 0.5), toLip) }      // any throw near the lip is a fair one
+            if let p = c.jump, toLip < 1.3, early == nil { early = (Self.spring(toLip, power: p), toLip) }      // any throw near the lip is a fair one
             if toLip <= 0 {
                 y = -hill.drop(hill.lip - 0.001); (vx, vy) = Self.leave(m.speed, early?.q ?? Self.unaided); takeoff = early.map { ($0.q, $0.t) }; kicked = early != nil
-                phase = .flying; since = 0; m.airborne = true; m.airTime = 0; m.peak = 0; m.tookOff = early?.q ?? 0; toLip = 0; m.edge = 0
+                phase = .flying; since = 0; m.airborne = true; m.airTime = 0; m.peak = 0; m.tookOff = min(early?.q ?? 0, 1); toLip = 0; m.edge = 0
                 tipping = SIMD2(sin(seed * 5.1) > 0 ? 0.25 : -0.25, sin(seed * 3.3) > 0 ? 0.2 : -0.2)
             }
         case .flying:
             // A push a moment too late still gives a little.
-            if !kicked, since < 0.25, let p = c.jump { kicked = true; let q = max(Self.timing(-since, power: p), 0.5); vy += 2.4 * (q - Self.unaided); takeoff = (q, -since) }
+            if !kicked, since < 0.25, let p = c.jump { kicked = true; let q = max(Self.timing(-since, power: p), 0.8); vy += 2.4 * (q - Self.unaided); takeoff = (q, -since) }
             if !kicked && since >= 0.25 { kicked = true; takeoff = (0, -9) }
             balance(c, fingers, both, dt)
             let r = lost ? 1.35 : (lean.x * lean.x + lean.y * lean.y).squareRoot(); wobble += min(r, 1) * dt

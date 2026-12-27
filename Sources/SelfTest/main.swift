@@ -73,9 +73,12 @@ do {
     check(h.pieces.count == 8, "the hill has the eight pieces the shader expects")
     var gap = 0.0; for i in 1..<Int(h.length * 10) { gap = max(gap, abs(h.drop(Double(i) / 10) - h.drop(Double(i - 1) / 10))) }; check(gap < 0.6, "the hill has no holes in it")
     check(abs(Snow.bumps(0, -h.kAt) + h.drop(h.kAt)) < 0.001 && abs(h.metres(h.kAt) - 125) < 0.01, "the K line is painted 125 m from the lip")
-    let ok = h.fly(speed: v, kick: 0.8, wobble: 0.28), best = h.fly(speed: v + 0.8, kick: 1, wobble: 0.05), poor = h.fly(speed: v - 0.5, kick: 0, wobble: 0.6)
-    check(abs(ok - 125) < 1 && best > 130 && best < 165 && poor < 112, String(format: "a poor jump goes %.0f m, a good one %.0f m, a superb one %.0f m", poor, ok, best))
+    let ok = h.fly(speed: v, kick: 0.8, wobble: 0.28), best = h.fly(speed: v + 0.8, kick: 1, wobble: 0.05), poor = h.fly(speed: v - 0.5, kick: 0.7, wobble: 0.6)
+    check(abs(ok - 125 * JumpHill.carry) < 1 && best > ok + 3 && best < 185 && poor > 125 && poor < ok, String(format: "a poor jump goes %.0f m, a good one %.0f m, a superb one %.0f m", poor, ok, best))
     check(JumpRun.timing(0.07, power: 1) > 0.99 && JumpRun.timing(0.9, power: 1) < 0.05 && JumpRun.timing(-0.4, power: 1) < 0.05, "timing: best at the lip, nothing for far too early or late")
+    func leap(_ at: Double) -> Double { let j = JumpRun(h), m = SkiMotion(); m.flier = j; m.restart(); j.go(); var t = 0.0, c = SkiControl(), done = false
+        while j.phase != .done && t < 60 { c.jump = !done && j.toLip < at ? 0.5 : nil; if c.jump != nil { done = true }; m.step(c, dt: 1 / 120); t += 1 / 120 }; return j.result!.fell ? 0 : j.result!.metres }
+    let gold = leap(0.09), green = leap(0.3), soon = leap(1.0); check(gold > green + 6 && gold > soon + 6 && green > 125 && soon > 125, String(format: "the golden spot goes furthest: %.0f m against %.0f m in the green and %.0f m far too early", gold, green, soon))
     let j = JumpRun(h), m = SkiMotion(); m.flier = j; m.restart(); j.go(); var t = 0.0; while j.phase != .done && t < 60 { m.step(SkiControl(), dt: 1 / 60); t += 1 / 60 }
     check(j.result?.fell == false && m.x.isFinite && m.speed == 0, "with no hands at all the jumper still gets down")
     Snow.jump = nil

@@ -27,7 +27,7 @@ extension HUD {
     private func steps3(_ s: CGSize, _ time: Double, _ g: GameState) {
         let k: CGFloat = 1.7, w = 121 * k + 24, h = 74 * k + 96, gap: CGFloat = 16, x0 = max((s.width - 3 * w - 2 * gap) / 2, g.showPanels ? 372 : 0), y: CGFloat = 96
         let one: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]
-        let all: [(String, String, [SIMD2<Double>], [SIMD2<Double>], Lesson.Move)] = [("1. Throw", "When the bar turns green", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick), ("2. Balance", "Fingers down, small slides", one, [.init(58, 37), .init(88, 37)], .hold), ("3. Land", "One finger forward", one, [.init(46, 55), .init(76, 37)], .hold)]
+        let all: [(String, String, [SIMD2<Double>], [SIMD2<Double>], Lesson.Move)] = [("1. Throw", "When the bar turns gold", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick), ("2. Balance", "Fingers down, small slides", one, [.init(58, 37), .init(88, 37)], .hold), ("3. Land", "One finger forward", one, [.init(46, 55), .init(76, 37)], .hold)]
         for (i, t) in all.enumerated() {
             let r = CGRect(x: x0 + CGFloat(i) * (w + gap), y: y, width: w, height: h), p = CGRect(x: r.minX + 12, y: r.maxY - 12 - 74 * k, width: 121 * k, height: 74 * k)
             panel(r, 16, 0.78); NSColor(white: 1, alpha: 0.08).setFill(); NSBezierPath(roundedRect: p, xRadius: 9, yRadius: 9).fill(); guide(p, k, feet(t.2), feet(t.3), t.4, time)
@@ -50,15 +50,18 @@ extension HUD {
             steps3(s, Double(w.time), g)
         case .running:
             // The bar fills towards the lip: let go inside the green.
-            let r = CGRect(x: x - 210, y: s.height * 0.24, width: 420, height: 16), span = 2.2, zone = 0.34, k = CGFloat(1 - j.toLip / span), soon = j.toLip < zone
+            let r = CGRect(x: x - 260, y: s.height * 0.24, width: 520, height: 20), span = 1.3, zone = 0.34, k = CGFloat(1 - j.toLip / span), soon = j.toLip < zone, gold = JumpRun.golden.contains(j.toLip)
             guard j.toLip < span else { title(CGPoint(x: x, y: top.y + 20), "Get ready", "Rest both fingers low on the trackpad. Pulling back a little makes you faster")
                 move(s, "Next: throw both fingers forward", Lesson.hands(board: false).from, Lesson.hands(board: false).to, .flick, Double(w.time)); return }
-            bar(r, k * 0.94, soon ? HUD.green : .white)
-            HUD.green.setStroke(); let z = NSBezierPath(roundedRect: CGRect(x: r.minX + r.width * 0.94 * CGFloat(1 - zone / span), y: r.minY - 5, width: r.width * 0.94 * CGFloat(zone / span) + 4, height: 26), xRadius: 6, yRadius: 6); z.lineWidth = 3; z.stroke()
-            text(soon ? "Throw forward now!" : "Wait for the green", CGPoint(x: x, y: r.maxY + 14), soon ? 34 : 20, .black, soon ? HUD.green : .white, align: 0.5)
+            bar(r, k * 0.94, gold ? HUD.gold : soon ? HUD.green : .white)
+            HUD.green.setStroke(); let z = NSBezierPath(roundedRect: CGRect(x: r.minX + r.width * 0.94 * CGFloat(1 - zone / span), y: r.minY - 5, width: r.width * 0.94 * CGFloat(zone / span) + 4, height: 30), xRadius: 6, yRadius: 6); z.lineWidth = 3; z.stroke()
+            func along(_ t: Double) -> CGFloat { r.minX + r.width * 0.94 * CGFloat(1 - t / span) }
+            let spot = CGRect(x: along(JumpRun.golden.upperBound), y: r.minY - 9, width: along(JumpRun.golden.lowerBound) - along(JumpRun.golden.upperBound), height: 38), sp = NSBezierPath(roundedRect: spot, xRadius: 6, yRadius: 6)
+            HUD.gold.withAlphaComponent(gold ? 1 : 0.65).setFill(); sp.fill(); HUD.gold.setStroke(); sp.lineWidth = 3; sp.stroke()
+            text(gold ? "Now! Golden spot!" : soon ? "Throw forward" : "Aim for the gold", CGPoint(x: x, y: r.maxY + 18), soon ? 34 : 20, .black, gold ? HUD.gold : soon ? HUD.green : .white, align: 0.5)
         case .flying:
             text(String(format: "%.0f m", j.metres), CGPoint(x: x, y: top.y - 58), 64, .heavy, j.metres >= site.hill.k ? HUD.green : .white, align: 0.5)
-            if w.motion.airTime < 1.5, let t = j.takeoff { let q = t.quality; text(q > 0.85 ? "Perfect take-off" : q > 0.5 ? "Good take-off" : t.early < 0 ? "Too late" : "Too early", CGPoint(x: x, y: top.y - 92), 22, .bold, q > 0.5 ? HUD.green : HUD.gold, align: 0.5) }
+            if w.motion.airTime < 1.5, let t = j.takeoff { let q = t.quality; text(q > 1 ? "Golden take-off!" : q < 0.5 ? "No throw" : t.early < 0.03 ? "Good, a little late" : "Good, a little early", CGPoint(x: x, y: top.y - 92), 22, .bold, q > 1 ? HUD.gold : HUD.green, align: 0.5) }
             bubble(CGPoint(x: x, y: s.height * 0.22), j.lean, j.lost)
             if !j.lost && !(w.motion.clearance < 9 && w.motion.climb < 0 && w.motion.airTime > 1) {
                 let l = j.lean, off = !w.tracker.control.down[0] || !w.tracker.control.down[1], side = abs(l.x) > abs(l.y), far = max(abs(l.x), abs(l.y)) > 0.22
@@ -89,7 +92,7 @@ extension HUD {
         }
         let old = g.lastJump?[1], best = q.fell ? "" : old.map { q.points > $0 ? String(format: "     New best, up %.1f", q.points - $0) : String(format: "     Best %.1f", $0) } ?? "     First jump here"
         text(String(format: "%.1f points", q.points) + best, CGPoint(x: x, y: r.maxY - 236), 18, .bold, q.points > old ?? -1 && !q.fell ? HUD.green : .white, align: 0.5)
-        let t = w.jumper?.takeoff, tip = q.fell ? "Tip: follow the words above the dot, with small finger moves" : t == nil || t!.early < -1 ? "Tip: throw both fingers forward when the bar turns green" : t!.quality < 0.5 ? (t!.early < 0 ? "Tip: throw a little sooner" : "Tip: wait a little longer before you throw") : !q.telemark ? "Tip: push one finger forward just before you land for more style points" : "Tip: pull back on the ramp to go faster, and hold the dot still"
+        let t = w.jumper?.takeoff, tip = q.fell ? "Tip: follow the words above the dot, with small finger moves" : t == nil || t!.early < -1 ? "Tip: throw both fingers forward when the bar reaches the gold" : t!.quality <= 1 ? (t!.early < 0.03 ? "Tip: throw a little sooner" : "Tip: wait a little longer before you throw") : !q.telemark ? "Tip: push one finger forward just before you land for more style points" : "Tip: pull back on the ramp to go faster, and hold the dot still"
         text(tip, CGPoint(x: x, y: r.minY - 26), 16, .bold, HUD.gold, align: 0.5)
         choices(r, [("Space", "Jump again"), ("N", "Next hill"), ("Esc", "Menu")])
     }

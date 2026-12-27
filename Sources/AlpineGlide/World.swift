@@ -349,7 +349,8 @@ final class World {
         if offAt != nil && dt > 0 { c = SkiControl(); c.down = [true, true]; c.steer = motion.heading > 0.2 && motion.heading < 2.9 ? -0.5 : 0 }
         if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.roam = skyCycle
-        if c.poles && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
+        if board { motion.poles.out = false }      // snowboarders ride without poles
+        if c.poles && !board && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
         let from = SIMD2(motion.x, motion.z)
         motion.step(c, dt: Double(dt)); if offAt != nil && dt > 0 { slideOff(Double(dt)) }
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
@@ -479,7 +480,7 @@ final class World {
 
     /// Snow thrown out from under both skis at take-off and landing.
     func burst(_ n: Int, _ power: Float, _ F: F3, _ R: F3) {
-        for i in 0..<n where spray.count < 5000 {
+        for i in 0..<n * 2 / 5 where spray.count < 1200 {
             let g = rng.next() * 6.283, k = rng.next()
             var p = (skiMat[i % 2] * F4((rng.next() - 0.5) * (board ? 0.30 : 0.12), 0, -0.8 + rng.next() * 1.6, 1)).xyz; p.y = height(p.x, p.z) + 0.02
             let v = F * Float(motion.speed) * (0.35 + 0.35 * rng.next()) + (R * cos(g) + F * sin(g)) * power * (0.4 + 0.9 * k)
@@ -491,16 +492,16 @@ final class World {
         let v = Float(motion.speed)
         for s in 0..<2 where skiDown[s] > 0 {
             let power = min(abs(edge) * 1.1 + wedge * 0.9 + 0.30, 1.4) * min(v / 12, 1.8)
-            emit += power * (board ? 2600 : 1300) * dt
+            emit += power * (board ? 700 : 350) * dt
             while emit > 1 {
-                emit -= 1; guard spray.count < 5000 else { continue }
+                emit -= 1; guard spray.count < 1200 else { continue }
                 let m = skiMat[s], along = -0.75 + rng.next() * 1.35
                 let straight = abs(edge) < 0.2 && wedge < 0.2      // running straight, powder parts to both sides
                 let out: Float = straight ? (rng.next() < 0.5 ? -1 : 1) : wedge > abs(edge) ? (board ? (rng.next() < 0.5 ? -1 : 1) : s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
                 let p = (m * F4(-out * (board ? 0.12 : 0.04), 0.0, along, 1)).xyz
                 let j = F3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5), k = rng.next()
-                let vel = F * v * (0.25 + 0.4 * k) + R * out * (0.6 + 2.6 * power * rng.next()) + F3(0, 0.3 + 2.4 * power * k * rng.next() - v * 0.14, 0) + j * 1.0
-                spray.append(P(p: p, v: vel, age: 0, life: 0.45 + 1.0 * rng.next(), size: 0.010 + 0.048 * k * k * min(power, 1)))
+                let vel = F * v * (0.25 + 0.4 * k) + R * out * (0.6 + 2.6 * power * rng.next()) + F3(0, 0.2 + 1.5 * power * k * rng.next() - v * 0.14, 0) + j * 1.0
+                spray.append(P(p: p, v: vel, age: 0, life: 0.35 + 0.6 * rng.next(), size: 0.010 + 0.034 * k * k * min(power, 1)))
             }
         }
         parts.removeAll(keepingCapacity: true)

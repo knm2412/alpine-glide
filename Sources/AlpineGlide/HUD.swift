@@ -79,7 +79,7 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: T - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  pause"
+            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     " + gear("R  poles     ", "") + "C  view     T  next sky     H  panels     Esc  pause"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil && !w.motion.onRamp { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }

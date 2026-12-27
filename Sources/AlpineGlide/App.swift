@@ -363,7 +363,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
     /// Time eases off for the take-off and the balancing on a jumping hill, and for tricks under the parachute.
     private var sportPace: Double {
-        if let j = world.jumper { return j.phase == .running && j.toLip < 0.9 ? 0.55 : j.phase == .flying ? 0.8 : 1 }
+        if let j = world.jumper { return j.phase == .running && j.toLip < 0.9 ? 0.5 : j.phase == .flying ? 0.8 : 1 }
         return world.wing?.stunt != nil ? max(state.profile.airTime, 0.6) : 1
     }
     private(set) var pace = 1.0         // how fast time is meant to run
@@ -448,7 +448,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             else if go { if world.jumper?.phase == .gate { world.jumper?.go() } else if world.jumper?.phase == .done || world.finished { restart() } }
             return
         }
-        if k == "r", case .free = state.mode { world.tracker.doubleClicked(); return }      // poles
+        if k == "r", !world.board, case .free = state.mode { world.tracker.doubleClicked(); return }      // poles
         if k == "e", case .free = state.mode { world.toggleFocus(); return }
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
