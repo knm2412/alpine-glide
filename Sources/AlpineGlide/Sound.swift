@@ -4,57 +4,83 @@ import AVFoundation
 final class Sound {
     var enabled = true
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
-    private let wasted: AVAudioPCMBuffer
+    private var wasted: AVAudioPCMBuffer
+    private let announcer = AVSpeechSynthesizer()
     private var own: AVAudioPlayer?
     /// A sound of the player's own, kept on their Mac and never part of the project: "wasted" as mp3, m4a, wav or aiff.
     static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Alpine Glide")
 
     init() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        let s = Sound.wastedSamples(), b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.count))!
-        b.frameLength = b.frameCapacity
-        for i in s.indices { b.floatChannelData![0][i] = s[i].0; b.floatChannelData![1][i] = s[i].1 }
-        wasted = b
+        wasted = Sound.buffer(Sound.knockout([], 22050), f)
         for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
         own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
+        Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
     }
-    func playWasted() {
-        guard enabled else { return }
-        if let o = own { o.currentTime = 0; o.play(); return }
-        if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
-        player.stop(); player.scheduleBuffer(wasted); player.play()
+    private static func buffer(_ s: [(Float, Float)], _ f: AVAudioFormat) -> AVAudioPCMBuffer {
+        let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.count))!; b.frameLength = b.frameCapacity
+        for i in s.indices { b.floatChannelData![0][i] = s[i].0; b.floatChannelData![1][i] = s[i].1 }
+        return b
     }
 
-    /// Written from scratch: a light tap, then a soft bell chord that dips a little as it fades.
-    static func wastedSamples() -> [(Float, Float)] {
-        let rate = 44100.0, length = 2.4, n = Int(rate * length), lead = 0.10
-        var dry = [(Double, Double)](repeating: (0, 0), count: n), sub = 0.0, body = 0.0, air = 0.0, thud = 0.0, seed: UInt32 = 7, low = (0.0, 0.0), phase = [Double](repeating: 0, count: 6)
-        let drone = [196.0, 293.7, 493.9]      // G, D and B: a plain major chord, so it sounds more like "oops" than doom
-        let plate = [(392.0, 1.0), (493.9, 0.7), (587.3, 0.6), (784.0, 0.35), (1174.7, 0.12)]      // a soft bell, in tune with the chord
-        for i in 0..<n {
-            let now = Double(i) / rate, t = now - lead
-            seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1
-            air += (white - air) * 0.25; thud += (white - thud) * 0.035
-            if t < 0 { let u = now / lead; dry[i] = (air * u * u * 0.06, air * u * u * 0.06); continue }
-            sub += 2 * .pi * (98 + 40 * exp(-t * 8)) / rate; body += 2 * .pi * (196 + 90 * exp(-t * 16)) / rate
-            let hit = sin(sub) * exp(-t * 3) * min(t / 0.015, 1) * 0.14 + sin(body) * exp(-t * 9) * min(t / 0.01, 1) * 0.16 + thud * exp(-t * 16) * 0.25
-            let sag = pow(2, -2.0 / 12 * min(t / 1.6, 1)), swell = (1 - exp(-t * 5)) * exp(-max(t - 0.4, 0) * 1.6); var l = 0.0, r = 0.0
-            for (k, f) in drone.enumerated() { for side in 0..<2 {
-                let j = k * 2 + side; phase[j] += f * sag * (side == 0 ? 0.9955 : 1.0045) / rate; phase[j] -= floor(phase[j]); let saw = phase[j] * 2 - 1; if side == 0 { l += saw } else { r += saw }
-            } }
-            let cut = 0.012 + 0.09 * exp(-t * 1.8); low.0 += (l - low.0) * cut; low.1 += (r - low.1) * cut
-            let ring = plate.reduce(0.0) { $0 + sin(2 * .pi * $1.0 * sag * t) * $1.1 * exp(-t * (1.8 + $1.0 / 420)) } * min(t / 0.006, 1) * 0.11
-            dry[i] = (hit + ring + low.0 * swell * 0.16, hit + ring + low.1 * swell * 0.16)
+    /// The Mac's own voice says "K.O." into memory, once, when the game opens.
+    static func sayKO(_ who: AVSpeechSynthesizer, _ done: @escaping ([Float], Double) -> Void) {
+        let u = AVSpeechUtterance(string: "Kay, Oh!"); u.rate = 0.40; u.pitchMultiplier = 0.8
+        u.voice = ["com.apple.eloquence.en-US.Rocko", "com.apple.voice.super-compact.en-GB.Daniel"].lazy.compactMap { AVSpeechSynthesisVoice(identifier: $0) }.first ?? AVSpeechSynthesisVoice(language: "en-US")
+        var all: [Float] = [], rate = 22050.0, ended = false
+        who.write(u) { b in
+            guard let p = b as? AVAudioPCMBuffer else { return }
+            var part: [Float] = []; let n = Int(p.frameLength), step = p.format.isInterleaved ? Int(p.format.channelCount) : 1
+            if let d = p.floatChannelData { part = (0..<n).map { d[0][$0 * step] } } else if let d = p.int16ChannelData { part = (0..<n).map { Float(d[0][$0 * step]) / 32768 } } else if let d = p.int32ChannelData { part = (0..<n).map { Float(d[0][$0 * step]) / 2147483648 } }
+            let r = p.format.sampleRate
+            DispatchQueue.main.async {
+                if n > 0 { all += part; rate = r } else if !ended { ended = true; if all.contains(where: { abs($0) > 0.01 }) { done(all, rate) } }
+            }
         }
-        // The space around it: four echoes a side, each feeding back and losing its brightness.
-        var wet = [(Double, Double)](repeating: (0, 0), count: n)
-        for side in 0..<2 { for ms in side == 0 ? [61.0, 83, 107, 139] : [67.0, 89, 113, 149] {
-            let d = Int(ms / 1000 * rate); var line = [Double](repeating: 0, count: d), dull = 0.0
-            for i in 0..<n { let o = line[i % d]; dull += (o - dull) * 0.22; line[i % d] = (side == 0 ? dry[i].0 : dry[i].1) + dull * 0.62; if side == 0 { wet[i].0 += dull * 0.25 } else { wet[i].1 += dull * 0.25 } }
-        } }
-        let out = (0..<n).map { i -> (Double, Double) in let end = min((length - Double(i) / rate) / 0.9, 1); return ((dry[i].0 + wet[i].0 * 0.45) * end, (dry[i].1 + wet[i].1 * 0.45) * end) }
-        let peak = out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }
-        return out.map { (Float($0.0 / peak * 0.3), Float($0.1 / peak * 0.3)) }
+    }
+    /// Written from scratch, like the end of a round in an arcade: a punch on "K", then a bigger one with a bright synth chord on "O".
+    /// `voice` may be empty, and then the punches and chords play alone.
+    static func knockout(_ voice: [Float], _ rate: Double) -> [(Float, Float)] {
+        let R = 44100.0, start = 0.05; var said: [Float] = [], second = 0.62
+        let top = voice.map { abs($0) }.max() ?? 0
+        if top > 0, let a = voice.firstIndex(where: { abs($0) > top * 0.04 }), let z = voice.lastIndex(where: { abs($0) > top * 0.02 }), z > a + 100 {
+            let v = Array(voice[a...z]), step = rate / R * 0.80      // slowed, so it is deeper
+            said = (0..<Int(Double(v.count - 1) / step)).map { let q = Double($0) * step, k = Int(q), f = Float(q - Double(k)); return (v[k] * (1 - f) + v[k + 1] * f) / top }
+            // The quietest moment in the middle is the gap between the two letters.
+            let w = 1764, blocks = (0..<said.count / w).map { b in said[b * w..<(b + 1) * w].reduce(0) { $0 + $1 * $1 } }
+            let mid = Int(Double(blocks.count) * 0.25)..<max(Int(Double(blocks.count) * 0.65), Int(Double(blocks.count) * 0.25) + 1)
+            if let g = mid.min(by: { blocks[$0] < blocks[$1] }) { second = Double((g + 1) * w) / R }
+        }
+        let n = Int((start + max(second + 1.7, Double(said.count) / R + 0.4)) * R); var out = [(Double, Double)](repeating: (0, 0), count: n), seed: UInt32 = 7
+        func punch(_ at: Double, _ size: Double) {
+            var turn = 0.0, crack = 0.0; for i in 0..<Int(0.6 * R) {
+                let t = Double(i) / R, j = Int(at * R) + i; guard j < n else { break }
+                seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1; crack += (white - crack) * 0.35
+                turn += 2 * .pi * (62 + 150 * exp(-t * 28)) / R
+                let x = (sin(turn) * exp(-t * 9) * 0.55 + crack * (exp(-t * 30) * 0.5 + exp(-t * 9) * 0.10)) * min(t / 0.002, 1) * size; out[j].0 += x; out[j].1 += x
+            }
+        }
+        func chord(_ at: Double, _ notes: [Double], _ hold: Double, _ size: Double) {
+            var ph = [Double](repeating: 0.3, count: notes.count * 2), lo = (0.0, 0.0), lo2 = (0.0, 0.0)
+            for i in 0..<Int((hold + 1.3) * R) {
+                let t = Double(i) / R, j = Int(at * R) + i; guard j < n else { break }; var l = 0.0, r = 0.0
+                let scoop = pow(2, -0.6 / 12 * exp(-t * 30))
+                for (k, f) in notes.enumerated() { for side in 0..<2 { let q = k * 2 + side; ph[q] += f * scoop * (side == 0 ? 0.997 : 1.003) / R; ph[q] -= floor(ph[q]); if side == 0 { l += ph[q] * 2 - 1 } else { r += ph[q] * 2 - 1 } } }
+                let open = 0.06 + 0.30 * exp(-t * 4); lo.0 += (l - lo.0) * open; lo.1 += (r - lo.1) * open; lo2.0 += (lo.0 - lo2.0) * open; lo2.1 += (lo.1 - lo2.1) * open
+                let loud = min(t / 0.006, 1) * (t < hold ? exp(-t * 1.2) : exp(-hold * 1.2) * exp(-(t - hold) * 9)) * size / Double(notes.count)
+                out[j].0 += lo2.0 * loud; out[j].1 += lo2.1 * loud
+            }
+        }
+        punch(start, 0.6); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.45)                         // B flat, short
+        punch(start + second, 0.9); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.62)      // up to C, held
+        var dull = 0.0; for (i, x) in said.enumerated() {
+            let j = Int(start * R) + i, fade = min(Double(said.count - i) / 5000, 1); guard j < n else { break }
+            dull += (tanh(Double(x) * 1.8) - dull) * 0.6; out[j].0 += dull * fade * 0.62; out[j].1 += dull * fade * 0.62
+        }
+        // Two quick echoes that cross from side to side, then a clean fade.
+        for (late, amount) in [(0.11, 0.22), (0.23, 0.13)] { let d = Int(late * R); let dry = out; for i in d..<n { out[i].0 += dry[i - d].1 * amount; out[i].1 += dry[i - d].0 * amount } }
+        let peak = max(out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }, 0.001)
+        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.55 / peak; return (Float(x.0 * end), Float(x.1 * end)) }
     }
 }
