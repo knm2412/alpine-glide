@@ -17,7 +17,7 @@ final class Sound {
         own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
         // The player's own voice saying "K.O.", if they have put a recording in the folder. It stays on their Mac.
-        for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 0.82), f); return } }
+        for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 0.91), f); return } }
         Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
     }
     func playWasted() {
