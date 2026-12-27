@@ -46,7 +46,7 @@ final class GameWindow: NSWindow {
 }
 
 final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDelegate {
-    let world = World(), hud = HUD(); var guided = GuidedTest(), metrics = Metrics()
+    let world = World(), hud = HUD(); var guided = GuidedTest(jumps: App.controlsPassed), metrics = Metrics()
     private var renderer: Renderer!, window: NSWindow!, view: MTKView!, pad: TrackpadView!
     private var scaleCheck = CACurrentMediaTime() + 2, last = CACurrentMediaTime(), locked = false, saved = false
     private var idMap: [NSObject: Int] = [:], nextID = 1
@@ -104,7 +104,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func touched(_ f: [Finger], at time: Double) {
         guard hud.running else { return }
-        world.tracker.update(f); eventTimes.append(time); if pending == nil { pending = time }
+        world.tracker.update(f, at: time); eventTimes.append(time); if pending == nil { pending = time }
         if logRows < 60000 { for x in f { log += String(format: "%.4f,%d,%.3f,%.3f\n", time, x.id, x.pos.x, x.pos.y); logRows += 1 } }
     }
     func key(_ e: NSEvent) {
@@ -115,6 +115,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case "t": world.nextMood()
         case "h": hud.showPanels.toggle()
         case "n": if hud.running { guided.skip() }
+        case "j": guided = GuidedTest(jumps: true); saved = false
         case "r": guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0
         default: break
         }
@@ -141,6 +142,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         let c = world.tracker.advance(to: now)
         world.step(c, dt: Float(dt)); if hud.running { guided.step(world.tracker, dt: dt) }
+        if world.motion.landed != nil { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         if guided.done && !saved { saved = true; save() }
         guard v.drawableSize.width > 0, let d = v.currentDrawable else { return }
         if let p = pending {
@@ -159,21 +161,30 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         let a = latencies.sorted(); metrics.latency = a[a.count / 2]; metrics.p95 = a[min(a.count - 1, a.count * 95 / 100)]
     }
 
+    // The app lives in <project>/build, so results land next to the source.
+    static let results = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("TestResults")
+    /// Once the control test has been passed, open straight into jump practice.
+    static var controlsPassed: Bool {
+        struct R: Codable { var passed: Int, total: Int }
+        guard let d = try? Data(contentsOf: results.appendingPathComponent("latest.json")), let r = try? JSONDecoder().decode(R.self, from: d) else { return false }
+        return r.passed == r.total
+    }
+
     private struct Report: Codable {
+        var releases: [Release]
         var date: Date, passed: Int, total: Int, steps: [GuidedTest.Step], jitterMM: Double?
         var touchHz: Double?, latencyMedianMS: Double?, latencyP95MS: Double?, fps: Double, gpuMS: Double, padWidthMM: Double, padHeightMM: Double
     }
     private func save() {
         let l = allLatencies.sorted(), r = rates.sorted(), n = l.count
-        let rep = Report(date: Date(), passed: guided.passed, total: guided.steps.count, steps: guided.steps, jitterMM: guided.jitterMM,
+        let rep = Report(releases: world.tracker.releases, date: Date(), passed: guided.passed, total: guided.steps.count, steps: guided.steps, jitterMM: guided.jitterMM,
                          touchHz: r.isEmpty ? nil : r[r.count / 2], latencyMedianMS: n > 0 ? l[n / 2] * 1000 : nil, latencyP95MS: n > 0 ? l[min(n - 1, n * 95 / 100)] * 1000 : nil,
                          fps: metrics.fps, gpuMS: metrics.gpu, padWidthMM: world.tracker.padSize.x, padHeightMM: world.tracker.padSize.y)
-        // The app lives in <project>/build, so results land next to the source.
-        let dir = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("TestResults")
+        let dir = App.results
         let enc = JSONEncoder(); enc.outputFormatting = [.prettyPrinted, .sortedKeys]; enc.dateEncodingStrategy = .iso8601
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try enc.encode(rep).write(to: dir.appendingPathComponent("latest.json")); try log.write(to: dir.appendingPathComponent("touches.csv"), atomically: true, encoding: .utf8)
+            try enc.encode(rep).write(to: dir.appendingPathComponent(guided.isJumps ? "jumps.json" : "latest.json")); try log.write(to: dir.appendingPathComponent(guided.isJumps ? "jump-touches.csv" : "touches.csv"), atomically: true, encoding: .utf8)
         } catch { NSLog("Could not save results: \(error)") }
     }
 }

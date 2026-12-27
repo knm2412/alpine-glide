@@ -24,6 +24,8 @@ final class World {
 
     private struct P { var p: F3, v: F3, age: Float, life: Float, size: Float }
     private var spray: [P] = [], emit: Float = 0, rng = RNG(77)
+    private var shown = [SIMD2<Double>](repeating: .zero, count: 2), blend = [SIMD2<Double>](repeating: .zero, count: 2), session = 0
+    private var dip: Float = 0, dipV: Float = 0, airPitch: Float = 0
     private var lift = [Float](repeating: 0, count: 2), camYaw: Float = 0, camRoll: Float = 0, view: Float = 0
     private var moodFrom = 0, moodTo = 0, moodT: Float = 1
     private var rows: [Int: [(kind: Int, x: Double, z: Double, m: float4x4)]] = [:]
@@ -49,11 +51,16 @@ final class World {
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading)
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = Float(c.wedge)
         focus = F3(x, height(x, z), z)
+        let clear = Float(motion.clearance), air = motion.airborne
+        // Tips rise on the way up and drop to meet the snow on the way down.
+        airPitch += ((air ? max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
+        if c.session != session { session = c.session; for s in 0..<2 { blend[s] = shown[s] - c.offset[s] } }
 
         for s in 0..<2 {
-            let side: Float = s == 0 ? -1 : 1, off = c.offset[s]
+            let side: Float = s == 0 ? -1 : 1, off = c.offset[s] + blend[s]
+            shown[s] = off; blend[s] *= Double(exp(-9 * dt))
             // A single lifted finger raises that ski. With no fingers down both skis just glide.
-            let raised: Float = !c.down[s] && c.down[1 - s] ? 1 : 0
+            let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
             let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
             let y = yaw + edge * 0.16 - side * wedge * 0.30, e = edge * 0.72 - side * wedge * 0.38
@@ -61,18 +68,30 @@ final class World {
             var p = F3(x, 0, z) + R * lat + F * fore
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = height(a.x, a.z), hb = height(b.x, b.z)
-            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10, f0.z))
+            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + clear
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch, f0.z))
             let g = normalize(F3(r0.x, (height(r.x, r.z) - height(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
             p += uu * 0.004 + n * abs(sin(e)) * 0.02
             skiMat[s] = basis(rr, uu, -f, p)
             skiGPU[s] = F4(p.x, p.z, y, e)
-            skiDown[s] = lift[s] < 0.15 ? 1 : 0
+            skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
+        if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
+        if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
         updateSpray(edge: edge, wedge: wedge, R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
+    }
+
+    /// Snow thrown out from under both skis at take-off and landing.
+    private func burst(_ n: Int, _ power: Float, _ F: F3, _ R: F3) {
+        for i in 0..<n where spray.count < 5000 {
+            let g = rng.next() * 6.283, k = rng.next()
+            var p = (skiMat[i % 2] * F4((rng.next() - 0.5) * 0.12, 0, -0.8 + rng.next() * 1.6, 1)).xyz; p.y = height(p.x, p.z) + 0.02
+            let v = F * Float(motion.speed) * (0.35 + 0.35 * rng.next()) + (R * cos(g) + F * sin(g)) * power * (0.4 + 0.9 * k)
+            spray.append(P(p: p, v: v + F3(0, power * (0.3 + 0.8 * rng.next()) - Float(motion.speed) * 0.14, 0), age: 0, life: 0.45 + 0.8 * rng.next(), size: 0.010 + 0.040 * k * k))
+        }
     }
 
     private func updateSpray(edge: Float, wedge: Float, R: F3, F: F3, dt: Float) {
@@ -107,12 +126,14 @@ final class World {
         camYaw += (yaw * 0.80 - camYaw) * easing(5, dt)
         camRoll += (edge * 0.10 - camRoll) * easing(6, dt)
         view += ((firstPerson ? 1 : 0) - view) * easing(7, dt)
-        let speed = Float(motion.speed) / 25
+        let speed = Float(motion.speed) / 25, clear = Float(motion.clearance)
+        // Knees soaking up the landing: a damped spring.
+        dipV += (-dip * 130 - dipV * 15) * dt; dip = max(dip + dipV * dt, -0.45)
         let F = F3(sin(camYaw), 0, -cos(camYaw))
-        var e3 = focus - F * (2.75 + speed * 0.5) + F3(0, 1.62, 0)
+        var e3 = focus - F * (2.75 + speed * 0.5) + F3(0, 1.62 + clear * 0.55 + dip * 0.6, 0)
         e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
-        let l3 = focus + F * 3.4 + F3(0, -0.02, 0)
-        let e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42, 0), l1 = e1 + F * 3 + F3(0, -1.60, 0)
+        let l3 = focus + F * 3.4 + F3(0, -0.02 + clear * 0.55 + dip * 0.4, 0)
+        let e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42 + clear + dip, 0), l1 = e1 + F * 3 + F3(0, -1.60, 0)
         eye = mix(e3, e1, t: view)
         fwd = normalize(mix(l3, l1, t: view) - eye)
         let r = normalize(cross(fwd, F3(0, 1, 0))), u = cross(r, fwd)

@@ -32,10 +32,56 @@ public final class SkiMotion {
     public private(set) var edge = 0.0             // smoothed lean, -1...1
     public private(set) var distance = 0.0
 
+    // Jumping
+    public static let gravity = 7.5, hop = 2.6, leap = 6.6     // m/s², and take-off speed for the smallest and biggest throw
+    public private(set) var airborne = false
+    public private(set) var clearance = 0.0        // m above the snow
+    public private(set) var climb = 0.0            // m/s relative to the snow below
+    public private(set) var airTime = 0.0, peak = 0.0
+    public private(set) var tookOff: Double?       // jump power, on the frame of take-off
+    public private(set) var landed: Double?        // impact speed, on the frame of landing
+    public private(set) var lastAir: (time: Double, height: Double)?
+    private var y = 0.0, vy = 0.0, buffered: (power: Double, left: Double)?
+
     public init() {}
 
+    private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
+
     public func step(_ c: SkiControl, dt: Double) {
+        guard dt > 0 else { return }
+        let before = ground
+        steer(c, dt)
+        x += sin(heading) * speed * dt
+        z -= cos(heading) * speed * dt
+        distance += speed * dt
+        jump(c.jump, groundSpeed: (ground - before) / dt, dt)
+    }
+
+    private func jump(_ power: Double?, groundSpeed: Double, _ dt: Double) {
+        tookOff = nil; landed = nil
+        // A throw made just before touching down still counts.
+        if let power { buffered = (power, 0.15) } else if let b = buffered { buffered = b.left > dt ? (b.power, b.left - dt) : nil }
+        if airborne {
+            vy -= Self.gravity * dt; y += vy * dt
+            clearance = y - ground; climb = vy - groundSpeed; airTime += dt; peak = max(peak, clearance)
+            if clearance <= 0 {
+                landed = max(-climb, 0); lastAir = (airTime, peak)
+                airborne = false; clearance = 0; climb = 0
+            }
+        } else if let b = buffered {
+            buffered = nil; airborne = true; tookOff = b.power; airTime = 0; peak = 0
+            climb = Self.hop + (Self.leap - Self.hop) * b.power
+            y = ground; vy = groundSpeed + climb
+        }
+    }
+
+    private func steer(_ c: SkiControl, _ dt: Double) {
         edge += (c.steer - edge) * (1 - exp(-dt * 14))
+        if airborne {   // no snow to push on: a little rotation, no braking, only wind
+            heading = clamp(heading + edge * 0.45 * dt, -1.25, 1.25)
+            speed = max(speed - 0.0045 * speed * speed * dt, 0)
+            return
+        }
         // Carve: more lean, tighter turn. A gentle pull points the skis back downhill.
         heading += (edge * (0.75 + 6 / (speed + 6)) - heading * 0.55) * dt
         let off = x - Snow.pathCenter(z)
@@ -46,9 +92,5 @@ public final class SkiMotion {
         let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05
         let brake = c.wedge * (3.8 + speed * 0.4)
         speed = clamp(speed + (pull - drag - brake) * dt, 0, 32)
-
-        x += sin(heading) * speed * dt
-        z -= cos(heading) * speed * dt
-        distance += speed * dt
     }
 }

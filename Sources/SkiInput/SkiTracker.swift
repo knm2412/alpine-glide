@@ -35,13 +35,24 @@ public struct SkiControl {
     public var stagger = 0.0        // -1 right ski ahead ... +1 left ski ahead
     public var offset: [SIMD2<Double>] = [.init(0, 0), .init(0, 0)]  // mm from neutral, [left, right]
     public var down = [false, false]
+    public var jump: Double?        // set for one frame when both fingers are thrown: 0 hop ... 1 biggest
+    public var session = 0          // changes whenever neutral is reset, so visuals can blend the change
     public init() {}
+}
+
+/// Both fingers leaving the trackpad together, whether or not it was fast enough to jump.
+public struct Release: Codable {
+    public var forward: Double, sideways: Double   // mm/s
+    public var gap: Double                         // seconds between the two fingers leaving
+    public var jump: Double?                       // nil if it was only a lift
 }
 
 /// Turns raw touches into a left ski and a right ski that never swap.
 public final class SkiTracker {
     public static let left = 0, right = 1
     public static let steerRange = 28.0, wedgeRange = 26.0, staggerRange = 28.0   // mm for full input
+    public static let throwMin = 120.0, throwMax = 650.0   // mm/s forward for the smallest and biggest jump
+    static let throwGap = 0.12                             // both fingers must leave within this many seconds
 
     public var padSize = SIMD2<Double>(122, 74)
     public private(set) var ids: [Int?] = [nil, nil]
@@ -51,6 +62,11 @@ public final class SkiTracker {
     public private(set) var extraFingers = 0
     public private(set) var control = SkiControl()
 
+    public private(set) var releases: [Release] = []
+
+    private var history: [[(t: Double, p: SIMD2<Double>)]] = [[], []]
+    private var exits: [(t: Double, v: SIMD2<Double>)?] = [nil, nil]
+    private var pendingJump: Double?, session = 0
     private var filters = [OneEuro(), OneEuro()]
     private var paired = false        // both fingers have been down together since the last full lift
     private var lastTime: Double?
@@ -58,13 +74,19 @@ public final class SkiTracker {
     public init() {}
 
     /// Call for every trackpad event with every finger now touching.
-    public func update(_ fingers: [Finger]) {
+    public func update(_ fingers: [Finger], at time: Double? = nil) {
+        let now = time ?? lastTime ?? 0
         let byID = Dictionary(fingers.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         for s in 0..<2 {
             guard let id = ids[s] else { continue }
-            if let f = byID[id] { raw[s] = f.pos } else { ids[s] = nil }
+            if let f = byID[id] {
+                raw[s] = f.pos
+                history[s].append((now, f.pos)); history[s].removeAll { $0.t < now - 0.15 }
+            } else {
+                ids[s] = nil; exits[s] = (now, exitVelocity(s, now))
+            }
         }
-        if ids[0] == nil && ids[1] == nil { paired = false }
+        if ids[0] == nil && ids[1] == nil && paired { paired = false; session += 1; judgeRelease() }
 
         let fresh = fingers.filter { $0.id != ids[0] && $0.id != ids[1] }.sorted { $0.pos.x < $1.pos.x }
         if ids[0] == nil && ids[1] == nil {
@@ -83,9 +105,9 @@ public final class SkiTracker {
         if ids[0] != nil && ids[1] != nil && !paired {
             // First contact came down on the wrong half: sort it out before play starts.
             if raw[0].x > raw[1].x {
-                ids.swapAt(0, 1); raw.swapAt(0, 1); smooth.swapAt(0, 1); filters.swapAt(0, 1)
+                ids.swapAt(0, 1); raw.swapAt(0, 1); smooth.swapAt(0, 1); filters.swapAt(0, 1); history.swapAt(0, 1)
             }
-            paired = true
+            paired = true; session += 1
             setNeutral()
         }
         extraFingers = max(0, fingers.count - ids.compactMap { $0 }.count)
@@ -98,6 +120,7 @@ public final class SkiTracker {
         lastTime = time
         var c = SkiControl()
         c.down = [ids[0] != nil, ids[1] != nil]
+        c.session = session; c.jump = pendingJump; pendingJump = nil
         for s in 0..<2 {
             smooth[s] = filters[s].step(raw[s], dt: dt)
             if paired { c.offset[s] = smooth[s] - neutral[s] }
@@ -114,12 +137,33 @@ public final class SkiTracker {
         return c
     }
 
-    public func releaseAll() { update([]) }
+    public func releaseAll() { update([]); pendingJump = nil }
+
+    /// Fastest forward movement in the moments before the finger left. A finger that paused first counts as still.
+    private func exitVelocity(_ s: Int, _ now: Double) -> SIMD2<Double> {
+        let h = history[s].filter { $0.t > now - 0.10 }
+        guard let last = h.last, now - last.t < 0.06 else { return .init(0, 0) }
+        var best = SIMD2(0.0, 0.0)
+        for i in h.indices { for j in h.indices where h[j].t - h[i].t >= 0.02 {
+            let v = (h[j].p - h[i].p) / (h[j].t - h[i].t)
+            if v.y > best.y { best = v }
+        } }
+        return best
+    }
+    private func judgeRelease() {
+        guard let a = exits[0], let b = exits[1] else { return }
+        let v = (a.v + b.v) / 2, gap = abs(a.t - b.t)
+        let thrown = gap <= Self.throwGap && v.y >= Self.throwMin && min(a.v.y, b.v.y) > Self.throwMin / 2 && v.y > abs(v.x)
+        let power = thrown ? clamp((v.y - Self.throwMin) / (Self.throwMax - Self.throwMin), 0, 1) : nil
+        releases.append(Release(forward: v.y, sideways: v.x, gap: gap, jump: power))
+        if let power { pendingJump = power }
+        exits = [nil, nil]
+    }
 
     private func claim(_ s: Int, _ f: Finger) {
         // Re-landing during play eases to the new spot; a fresh start snaps to it.
         ids[s] = f.id
-        raw[s] = f.pos
+        raw[s] = f.pos; history[s] = []
         if !paired { filters[s].reset(f.pos); smooth[s] = f.pos }
     }
 

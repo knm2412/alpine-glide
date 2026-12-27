@@ -7,6 +7,7 @@ struct Metrics { var fps = 0.0, gpu = 0.0, hz = 0.0, latency: Double?, p95: Doub
 final class HUD {
     var running = false, showPanels = true, note = ""
     static let cyan = NSColor(srgbRed: 0.30, green: 0.82, blue: 1, alpha: 1), orange = NSColor(srgbRed: 1, green: 0.52, blue: 0.24, alpha: 1)
+    private var airShown: Float = -10
     private var trail: [[CGPoint]] = [[], []]
 
     private func text(_ s: String, _ p: CGPoint, _ size: CGFloat, _ w: NSFont.Weight = .regular, _ c: NSColor = .white, align: CGFloat = 0) {
@@ -29,7 +30,7 @@ final class HUD {
         if !running { start(size); return }
         if showPanels { steps(CGPoint(x: 24, y: H - 24), g); pad(CGPoint(x: 24, y: 24), t); stats(CGPoint(x: W - 24, y: 24), w, m) }
         prompt(CGPoint(x: W / 2, y: H - 36), g)
-        text("C  view     T  next trail     R  restart     N  skip     H  panels     Esc  pause", CGPoint(x: W - 24, y: H - 40), 11, .medium, dim, align: 1)
+        text("C  view     T  next trail     J  jumps     R  full test     N  skip     H  panels     Esc  pause", CGPoint(x: W - 24, y: H - 40), 11, .medium, dim, align: 1)
     }
 
     private func start(_ s: CGSize) {
@@ -44,8 +45,8 @@ final class HUD {
     private func prompt(_ p: CGPoint, _ g: GuidedTest) {
         let title: String, hint: String
         if g.done {
-            title = g.passed == g.steps.count ? "Trackpad test passed" : "Test finished: \(g.passed) of \(g.steps.count) passed"
-            hint = "Results saved. Keep skiing, or press R to run it again."
+            title = g.passed == g.steps.count ? (g.isJumps ? "Jumps mastered" : "Trackpad test passed") : "Test finished: \(g.passed) of \(g.steps.count) passed"
+            hint = "Results saved. Keep skiing. Press J for jump practice or R for the full control test."
         } else { title = g.steps[g.index].title; hint = g.steps[g.index].hint }
         text(title, CGPoint(x: p.x, y: p.y - 62), 32, .bold, .white, align: 0.5)
         text(hint, CGPoint(x: p.x, y: p.y - 86), 15, .medium, NSColor(white: 1, alpha: 0.9), align: 0.5)
@@ -89,6 +90,11 @@ final class HUD {
 
     private func stats(_ p: CGPoint, _ w: World, _ m: Metrics) {
         text(String(format: "%.0f", w.motion.speed * 3.6), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
+        if w.motion.airborne || w.time - airShown < 2.5 {
+            let a = w.motion.airborne ? (w.motion.airTime, w.motion.peak) : (w.motion.lastAir ?? (0, 0))
+            if w.motion.airborne { airShown = w.time }
+            text(String(format: "Air %.1f s   %.1f m high", a.0, a.1), CGPoint(x: p.x, y: p.y + 206), 20, .bold, .white, align: 1)
+        }
         text("km/h", CGPoint(x: p.x, y: p.y + 138), 16, .semibold, dim, align: 1)
         let ms = { (v: Double?) in v.map { String(format: "%.0f ms", $0 * 1000) } ?? "–" }
         let rows = [("Touch updates", String(format: "%.0f Hz", m.hz)), ("Touch to screen", ms(m.latency)), ("Slowest 5%", ms(m.p95)),

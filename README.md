@@ -14,6 +14,7 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 | Spread apart | Snowplow, which brakes |
 | One forward, one back | Stagger your stance |
 | Lift one | That ski comes off the snow |
+| Throw both forward and off | Jump. Faster throws go higher |
 
 Wherever your two fingers land becomes "straight ahead". Gravity supplies the speed.
 
@@ -23,7 +24,8 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 | Esc | Pause and release the pointer |
 | C | Switch between third person and first person |
 | T | Change to the next trail mood |
-| R | Restart the guided test |
+| J | Practise jumps |
+| R | Run the full control test |
 | N | Skip a test step |
 | H | Hide or show the panels |
 | Command-Q | Quit |
@@ -40,7 +42,7 @@ open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
 ```
 
-The guided test saves its measurements to `TestResults/latest.json`.
+The guided test saves its measurements to `TestResults/latest.json`, and jump practice to `TestResults/jumps.json`.
 
 ## Code
 

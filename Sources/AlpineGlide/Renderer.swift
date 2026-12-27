@@ -143,7 +143,7 @@ final class Renderer {
                 e.setRenderPipelineState(pipes["patchSh"]!); e.setVertexBytes(&u, length: UL, index: 2); e.setVertexTexture(dst, index: 0); grid(e, patch)
             }
             e.setRenderPipelineState(pipes["meshSh"]!); e.setVertexBytes(&m, length: 64, index: 2)
-            for i in near ? [3] : [0, 1, 2] { mesh(e, i) }
+            for i in near ? [3] : [0, 1, 2, 3] { mesh(e, i) }
             e.endEncoding()
         }
         // G-buffer.

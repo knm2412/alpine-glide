@@ -77,6 +77,52 @@ do {
     check(r.heading > 0.3 && r.x > 0, "steering right turns right")
 }
 
+print("Jumps")
+/// Slides both fingers by (vx, vy) mm/s for `ms`, then lifts them `gap` seconds apart. Samples at the measured 76 Hz.
+func throwFingers(_ r: Rig, vx: Double = 0, vy: Double, ms: Double = 110, gap: Double = 0, pause: Double = 0) -> Double? {
+    var x = 0.0, y = 0.0, jump: Double?; let h = 1 / 76.0
+    func feed(_ n: Int) { r.t.update((n > 1 ? [Finger(id: 1, pos: .init(45 + x, 15 + y))] : []) + (n > 0 ? [Finger(id: 2, pos: .init(75 + x, 15 + y))] : []), at: r.now)
+        if let j = r.t.advance(to: r.now).jump { jump = j } }
+    r.now += h; feed(2); r.now += 0.5
+    for _ in 0..<Int(ms / 1000 / h) { r.now += h; x += vx * h; y += vy * h; feed(2) }
+    r.now += pause + h / 2; if gap > 0 { feed(1); r.now += gap }; feed(0); return jump
+}
+do {
+    let soft = throwFingers(Rig(), vy: 200), mid = throwFingers(Rig(), vy: 380), hard = throwFingers(Rig(), vy: 700, ms: 80)
+    check(soft != nil && mid != nil && hard != nil && soft! < mid! && mid! < hard!, "faster throws jump higher")
+    check((hard ?? 0) > 0.98, "a hard throw is a full jump")
+    check(throwFingers(Rig(), vy: 0) == nil, "just lifting both fingers does not jump")
+    check(throwFingers(Rig(), vy: -400) == nil, "pulling back does not jump")
+    check(throwFingers(Rig(), vx: 500, vy: 150) == nil, "a sideways flick does not jump")
+    check(throwFingers(Rig(), vy: 400, pause: 0.2) == nil, "sliding forward, stopping, then lifting does not jump")
+    check(throwFingers(Rig(), vy: 400, gap: 0.05) != nil, "fingers may leave 50 ms apart")
+    check(throwFingers(Rig(), vy: 400, gap: 0.3) == nil, "one finger leaving much later does not jump")
+    let r = Rig(); _ = throwFingers(r, vy: 400)
+    check(r.t.advance(to: r.now + 0.02).jump == nil, "one throw gives one jump")
+}
+func fly(_ power: Double) -> SkiMotion {
+    let m = SkiMotion(); var c = SkiControl(); for _ in 0..<300 { m.step(c, dt: 1 / 60.0) }
+    c.jump = power; m.step(c, dt: 1 / 60.0); c.jump = nil; c.wedge = 1; let v = m.speed
+    var n = 0; while m.airborne && n < 600 { m.step(c, dt: 1 / 60.0); n += 1 }
+    check(!m.airborne && m.landed != nil && m.clearance == 0 && v - m.speed < 4, String(format: "power %.1f: %.2f s, %.2f m high, lands at %.1f m/s", power, m.lastAir!.time, m.lastAir!.height, m.landed!))
+    return m
+}
+do { let a = fly(0), b = fly(1); check(b.lastAir!.height > a.lastAir!.height * 3, "big jumps are clearly bigger") }
+do {
+    let m = SkiMotion(); var c = SkiControl(); c.jump = 0; m.step(c, dt: 1 / 60.0); c.jump = nil
+    while m.climb > -2.2 { m.step(c, dt: 1 / 60.0) }
+    c.jump = 1; m.step(c, dt: 1 / 60.0); c.jump = nil; var again = false
+    for _ in 0..<12 { m.step(c, dt: 1 / 60.0); if m.tookOff != nil { again = true } }
+    check(again, "a throw just before landing jumps again")
+}
+do {
+    let r = Rig(), g = GuidedTest(jumps: true)
+    func rest() { r.t.update([Finger(id: 1, pos: .init(45, 15)), Finger(id: 2, pos: .init(75, 15))], at: r.now); for _ in 0..<40 { r.now += 1 / 60.0; r.t.advance(to: r.now); g.step(r.t, dt: 1 / 60.0) } }
+    rest(); _ = throwFingers(r, vy: 250); g.step(r.t, dt: 0.01); check(g.index == 2, "practice: jump passes"); rest()
+    _ = throwFingers(r, vy: 200); g.step(r.t, dt: 0.01); check(g.index == 3, "practice: a small throw does not pass the big jump"); rest()
+    _ = throwFingers(r, vy: 600); g.step(r.t, dt: 0.01); rest(); check(g.done, "practice: finishes")
+}
+
 print("Guided test")
 do {
     let r = Rig(), g = GuidedTest()
