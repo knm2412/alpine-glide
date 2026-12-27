@@ -6,6 +6,12 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 
 **Status:** early. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
+![Skiing down to Zermatt, with two fingers steering the two skis](docs/skiing.jpg)
+
+| | |
+|---|---|
+| ![The start screen](docs/title.jpg) | ![Speed flying through a ring](docs/flying.jpg) |
+
 ## Download and play
 
 **[Download Alpine Glide](https://github.com/knm2412/alpine-glide/releases/latest/download/Alpine-Glide.zip)** (free, under 1 MB)
