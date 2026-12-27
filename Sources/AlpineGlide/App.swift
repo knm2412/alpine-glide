@@ -79,9 +79,10 @@ final class Autoplay {
         if stop == trails.count + 1 {       // weave through the mounds until the sky has changed
             let x = sin(clock * 2 * .pi / 1.7) * 24
             app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
-            if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1 && app.world.moguls.best >= 5, String(format: "Hills: %d linked turns, sky changed at %.0f m", app.world.moguls.best, app.world.runDistance)); stop = 99; reset() }
+            if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1 && app.world.moguls.best >= 5, String(format: "Hills: %d linked turns, sky changed at %.0f m", app.world.moguls.best, app.world.runDistance)); stop += 1; reset(); app.choose(.trail(12)) }
             return
         }
+        if stop == trails.count + 2 { ramp(now); return }
         if free >= 0 { if free < combos.count { freeSki(now, dt) }; return }
         guard let s = app.state.school, i >= 0 else { return next() }
         if s.phase == .demo {       // on every other lesson, cut in halfway through the move
@@ -97,10 +98,31 @@ final class Autoplay {
         if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed"); next() }
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
+    /// Steers onto a ski jump, throws on it, does a backflip and catches it.
+    private func ramp(_ now: Double) {
+        let w = app.world, m = w.motion
+        func put(_ x: Double, _ y: Double, _ id: Int) { app.touched([Finger(id: id, pos: .init(46 + x, y)), Finger(id: id + 1, pos: .init(76 + x, y))], at: now) }
+        func turn() { phase += 1; clock = 0 }
+        let r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)
+        switch phase {
+        case 0:
+            let ahead = m.z - 12, off = Snow.pathCenter(ahead) + Snow.rampSide(k) - m.x
+            put(min(max((atan2(off, 12) - m.heading) * 60, -26), 26), 12, 800)
+            if r.k == k && r.s > 3 && r.s < Snow.rampLength { turn() }
+            if clock > 40 { say(false, "Ski jump: never reached a ramp"); stop = 99; reset() }
+        case 1: put(0, 12 + 62 * min(clock / 0.1, 1), 810); if clock > 0.1 { app.touched([], at: now); turn() }
+        case 2: if m.airborne && m.airTime > 0.15 { turn() } else if clock > 3 { say(false, "Ski jump: did not launch"); stop = 99; reset() }
+        case 3: put(0, 56 - 30 * min(max(clock - 0.03, 0) / 0.09, 1), 820); if clock > 0.15 { app.touched([], at: now); turn() }
+        case 4: if let q = w.tricks.cue, q.closing > 0.97 { put(0, 37, 830); turn() } else if !m.airborne { turn() }
+        default:
+            put(0, 37, 830); guard !m.airborne, let t = w.lastTrick else { return }
+            say(t.result.title == "Backflip" && m.offRamp, String(format: "Ski jump: %@ +%d, %.1f s in the air, %.1f m high", t.result.title, t.result.points, m.lastAir?.time ?? 0, m.lastAir?.height ?? 0)); stop = 99; reset()
+        }
+    }
     private func next() {
         i += 1; player = nil; reset()
         if let n = opt("--to").flatMap({ Int($0) }), i > n { finish(); return }
-        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.choose(.page(.ski)); return }
+        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.choose(.page(.ski)); Snow.ramp = 0; return }
         app.openLesson(i); app.world.firstPerson = i % 4 == 3
     }
     private func freeSki(_ now: Double, _ dt: Double) {
@@ -143,7 +165,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         do { renderer = try Renderer() } catch {
             let a = NSAlert(); a.messageText = "Alpine Glide could not start its graphics"; a.informativeText = "\(error)"; a.runModal(); NSApp.terminate(nil); return
         }
-        state.profile = Profile.load(); applyProfile(); world.setTerrain(.freeSki); world.menuPage = false
+        state.profile = Profile.load(); applyProfile(); world.setTerrain(.school); world.menuPage = false
         world.setMood(Int.random(in: 0..<2) == 0 ? 0 : 4)
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
@@ -190,7 +212,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.mode = m; state.running = true; world.menuPage = nil; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
         world.tricks.resetScore(); world.tricks.enabled = true; world.firstPerson = state.profile.view == 1
         if case .test = m { state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false }
-        if case .free = m {} else { world.setTerrain(.freeSki); world.skyCycle = false }
+        if case .free = m {} else { world.setTerrain(.school); world.skyCycle = false }
         setLock(true)
     }
     /// Free Ski, Hills or a mountain, always from the top.

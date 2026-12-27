@@ -20,7 +20,7 @@ struct U {
     float4 ski[2];   // rel x, z, yaw, edge
     float4 skiDown;  // left, right
     float4 skiPrev[2];
-    float4 hill;     // curve, bumpiness, mound height
+    float4 hill;     // curve, bumpiness, mound height, ski jump height
     float4 peak;     // height, seed, landmark size, volcano
 };
 struct Inst { float4x4 m; float4 color; };
@@ -51,6 +51,10 @@ static float fbm(float2 p, int oct) {
     return s;
 }
 static float pathC(float z, float4 hill) { return hill.x * (10 * sin(z / 90) + 5 * sin(z / 37)); }
+static float2 rampUV(float2 w, float4 hill) {      // across and along the nearest ski jump, in metres
+    float t = -w.y - 80, k = floor(t / 130);
+    return k < 0 ? float2(99) : float2(w.x - pathC(w.y, hill) - 5 * sin(2.4 * k + 0.7), t - k * 130);
+}
 static float baseH(float2 w, float4 hill) {   // must match Snow.bumps in Swift
     float n = hill.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
     float d = max(abs(w.x - pathC(w.y, hill)) - 13, 0.0);
@@ -58,6 +62,10 @@ static float baseH(float2 w, float4 hill) {   // must match Snow.bumps in Swift
     if (hill.z > 0) {
         float cx = w.x - pathC(w.y, hill), c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6);
         n += hill.z * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
+    }
+    if (hill.w > 0) {
+        float2 q = rampUV(w, hill); float v = q.y / 9;
+        if (q.y < 9.9) n += hill.w * smoothstep(0.0, 1.0, 3.6 - abs(q.x)) * (v < 1 ? v * v : 1 - (q.y - 9) / 0.9);
     }
     return n;
 }
@@ -216,7 +224,7 @@ vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)
 vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
     float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
-    float4 hill = u.hill; hill.z *= smoothstep(95.0, 55.0, length(r - u.origin.zw));    // mesh is too coarse for mounds far away
+    float4 hill = u.hill; hill.zw *= smoothstep(95.0, 55.0, length(r - u.origin.zw));    // mesh is too coarse for mounds far away
     TO o; o.p = float3(r.x, baseH(r + u.origin.xy, hill) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
     float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
@@ -280,6 +288,12 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
     g += (float2(vn(w * 42), vn(w * 42 + 91)) - 0.5) * 0.22 * k;
     g += (float2(vn(w * 9), vn(w * 9 + 57)) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
     o.a = float4(0.90, 0.93, 0.97, 0.82);
+    if (u.hill.w > 0) {     // blue dye along the lip and edges, as on real jumps
+        float2 q = rampUV(w, u.hill); float soft = 0.02 + dist * 0.004;
+        float lip = smoothstep(0.22 + soft, 0.22, abs(q.y - 8.65)) * step(abs(q.x), 2.9);
+        float side = smoothstep(0.09 + soft, 0.09, abs(abs(q.x) - 2.7)) * step(1.0, q.y) * step(q.y, 8.9);
+        o.a.rgb = mix(o.a.rgb, float3(0.05, 0.22, 0.85), 0.85 * max(lip, side));
+    }
     if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
         float c = 0.5 + 0.5 * cos(PI * cx / 2.8) * cos(PI * w.y / 6), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (11.5 - abs(cx)) / 2);
         o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75);

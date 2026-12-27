@@ -216,6 +216,45 @@ do {
     let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
     Snow.mogul = 0; Snow.slope = 0.27; Snow.curve = 1
 }
+print("Ski jumps")
+do {
+    Snow.ramp = 1.4; Snow.curve = 0; Snow.bump = 0
+    // Rides straight at the first jump, `aside` metres from its middle.
+    func ride(_ aside: Double, speed slope: Double = 0.27, thrown: Bool = false, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (air: Double, height: Double, out: [TrickResult], ramp: Bool) {
+        Snow.slope = slope
+        let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), out: [TrickResult] = [], used = false; m.restart(); c.down = [true, true]; c.session = 1
+        m.hillChanged(centerShift: Snow.rampSide(0) + aside)
+        for _ in 0..<1500 where m.z > -170 {
+            c.jump = nil; if thrown && !used && Snow.rampAt(m.z).s > 4 && Snow.rampAt(m.z).k == 0 { c.jump = 1; used = true }
+            fingers?(m, &c); m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if let r = e.result { out.append(r) }
+        }
+        return (m.lastAir?.time ?? 0, m.lastAir?.height ?? 0, out, m.offRamp)
+    }
+    let a = ride(0), b = ride(0, thrown: true), c = ride(6), slow = ride(0, speed: 0.17), fast = ride(0, speed: 0.40)
+    check(a.ramp && a.air > 1.2, String(format: "riding off a ramp launches: %.1f s, %.1f m high", a.air, a.height))
+    check(b.air > a.air + 0.5, String(format: "throwing on the ramp goes higher: %.1f s, %.1f m", b.air, b.height))
+    check(!c.ramp && c.air == 0, "skiing past a ramp does nothing")
+    check(slow.air > 0.8 && fast.air > slow.air && fast.air < 4, String(format: "faster means longer: %.1f s gentle, %.1f s steep", slow.air, fast.air))
+    check(a.out.count == 1 && a.out[0].title.hasPrefix("Big Air"), "one clean landing: \(a.out.map { $0.title })")
+    let d = ride(0) { m, c in   // 20 mm of slow steering while in the air
+        if m.airborne { let x = min(m.airTime * 60, 20); c.offset = [.init(x, 0), .init(x, 0)] }
+    }
+    check(d.out.allSatisfy { !$0.wipeout }, "slow steering off a ramp is not a trick: \(d.out.map { $0.title })")
+    for (when, want) in [(1.0, "Backflip"), (0.6, "Wipeout")] {    // a flick, let go, then a catch on time or too early
+        let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), title = ""; Snow.slope = 0.27; m.restart(); c.down = [true, true]; c.session = 1
+        m.hillChanged(centerShift: Snow.rampSide(0))
+        for _ in 0..<1500 where title.isEmpty {
+            if m.airborne {
+                let y = -28 * min(max(m.airTime - 0.1, 0) / 0.08, 1)
+                if m.airTime < 0.25 { c.offset = [.init(0, y), .init(0, y)] } else if c.session == 1 { c.down = [false, false] }
+                if let q = e.cue, q.loose, q.closing >= when - 0.03 { c.down = [true, true]; c.session = 2; c.offset = [.zero, .zero] }
+            }
+            m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if let r = e.result { title = r.title }
+        }
+        check(title == want, "flick off a ramp, caught at \(Int(when * 100))% of the turn: \(title)")
+    }
+    Snow.ramp = 0; Snow.curve = 1; Snow.bump = 1; Snow.slope = 0.27
+}
 print("Restart")
 do {
     let s = Sim(); s.jump(); s.move(9, A, B, 6); for _ in 0..<15 { s.frame([]) }

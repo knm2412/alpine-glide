@@ -2,10 +2,11 @@ import simd
 
 /// The shape of a slope and the peaks around it.
 struct Terrain {
-    var mood = 1, slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0
+    var mood = 1, slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0, ramp = 0.0
     var trees: Float = 0.78
     var peak = F4(1, 0, 0, 0)       // height, seed, landmark peak size, 0 sharp pyramid or 1 volcano
-    static let freeSki = Terrain()
+    static let school = Terrain()          // plain snow, for lessons and the menu
+    static let freeSki = Terrain(ramp: 1.4)
     static let hills = Terrain(mood: 0, slope: 0.18, curve: 0.45, bump: 0.5, mogul: 0.85, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 
@@ -17,7 +18,7 @@ struct Mountain {
 
     private static func m(_ n: String, _ p: String, _ g: Grade, _ mood: Int, _ slope: Double, _ curve: Double, _ bump: Double, _ trees: Float, _ height: Float, land: Float = 0, volcano: Bool = false) -> Mountain {
         let seed = Float(n.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }) / 10
-        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope, curve: curve, bump: bump, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
+        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope, curve: curve, bump: bump, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : 1.6, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
     }
     static let all: [Mountain] = [
         m("Buttermilk", "Colorado, USA", .easy, 1, 0.19, 0.6, 0.6, 0.75, 0.95),

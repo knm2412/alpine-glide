@@ -27,6 +27,9 @@ func snapshot(_ path: String) throws {
         if i > 10 {
             switch pose {
             case "carve": f[0].pos.x += s; f[1].pos.x += s; f[0].pos.y += s * 0.25; f[1].pos.y -= s * 0.25
+            case "ramp":   // steer for the nearest jump
+                let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
+                let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
             case "wedge": f[0].pos.x -= 11; f[1].pos.x += 11
             case "stagger": f[0].pos.y += 14; f[1].pos.y -= 14
             case "jump":   // throw 0.12 s long, --ago seconds before the picture is taken

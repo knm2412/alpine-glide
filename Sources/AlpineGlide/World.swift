@@ -52,7 +52,7 @@ final class World {
     func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
     func setTerrain(_ t: Terrain) {
         terrain = t; setMood(t.mood); trees = t.trees; peak = t.peak
-        Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; motion.hillChanged(centerShift: 0)
+        Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; Snow.ramp = t.ramp; motion.hillChanged(centerShift: 0)
     }
     private(set) var restartedAt: Float = -10
     /// Starts the run again from the top, with nothing left over from before.
@@ -97,6 +97,13 @@ final class World {
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
         let clear = Float(motion.clearance), air = motion.airborne
+        // Skis rest on the ramp and hang straight over its lip. In the air, only the plain snow below counts.
+        let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
+        func under(_ x: Float, _ z: Float) -> Float {
+            let X = Double(x) + origin.x, Z = Double(z) + origin.y
+            return height(x, z) - Float(Snow.kicker(X, Z)) + (air ? 0 : Float(Snow.kicker(X, Z, held: onRamp)))
+        }
+        if motion.tookOff != nil && motion.offRamp { airPitch = Float(2 * Snow.ramp / Snow.rampLength) }
         // Tips rise on the way up and drop to meet the snow on the way down.
         airPitch += ((air ? max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
         if c.session != session { session = c.session; for s in 0..<2 { blend[s] = shown[s] - c.offset[s] } }
@@ -117,10 +124,10 @@ final class World {
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
             var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
-            let ha = height(a.x, a.z), hb = height(b.x, b.z)
-            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + clear + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
+            let ha = under(a.x, a.z), hb = under(b.x, b.z)
+            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
             let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + press * 0.24 - side * daffy * 0.85, f0.z))
-            let g = normalize(F3(r0.x, (height(r.x, r.z) - height(l.x, l.z)) / 0.24, r0.z))
+            let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
             p += uu * 0.004 + n * abs(sin(e)) * 0.02
@@ -181,7 +188,7 @@ final class World {
         camYaw += (yaw * 0.80 - camYaw) * easing(5, dt)
         camRoll += (edge * 0.10 - camRoll) * easing(6, dt)
         view += ((firstPerson ? 1 : 0) - view) * easing(7, dt)
-        let speed = Float(motion.speed) / 25, clear = Float(motion.clearance)
+        let speed = Float(motion.speed) / 25, clear = Float(motion.clearance + Snow.kicker(motion.x, motion.z))     // above the plain snow, so the lip causes no jolt
         // Knees soaking up the landing: a damped spring.
         dipV += (-dip * 130 - dipV * 15) * dt; dip = max(dip + dipV * dt, -0.45)
         let F = F3(sin(camYaw), 0, -cos(camYaw)), focus = F3(focus.x, calm(focus.x, focus.z), focus.z)
@@ -225,6 +232,16 @@ final class World {
                 m.columns.0 *= grow; m.columns.1 *= grow; m.columns.2 *= grow
                 m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
                 out[t.kind].append(Inst(m: m, color: t.kind == 2 ? F4(k % 8 == 0 ? flag.a : flag.b, flag.style) : F4(1, 1, 1, 1)))
+            }
+        }
+        if Snow.ramp > 0 {      // orange flags either side of each lip
+            for n in -1...3 {
+                let k = Snow.rampAt(motion.z).k + Double(n); if k < 0 { continue }
+                let z = -Snow.rampFirst - k * Snow.rampEvery - Snow.rampLength
+                for side in [-1.0, 1.0] {
+                    let px = Float(Snow.pathCenter(z) + Snow.rampSide(k) + side * 3.7 - origin.x), pz = Float(z - origin.y)
+                    out[2].append(Inst(m: basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), F3(px, height(px, pz) - 0.1, pz)), color: F4(1, 0.36, 0.02, 0)))
+                }
             }
         }
         return out

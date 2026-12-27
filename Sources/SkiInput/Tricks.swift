@@ -140,7 +140,10 @@ public final class TrickEngine {
         swipeSpeed = max(hypot(v.x, v.y) / max(fdt, 0.004), swipeSpeed * exp(-fdt * 12))
         let together = hypot(mean.x, mean.y), apart = hypot(half.x, half.y)
 
-        if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
+        // Riding off a ramp with fingers still down: slow steering is not a trick, only a real flick is.
+        if m.offRamp && swipeSpeed < 220 {
+            let k = 1 - exp(-8 * dt); base = [b[0] + mean * k, b[1] + mean * k]
+        } else if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
             closePose()
             let side = abs(mean.x) > abs(mean.y)
             if min(abs(mean.x), abs(mean.y)) > 0.55 * max(abs(mean.x), abs(mean.y)) {     // diagonal flicks are the skateboard tricks
@@ -203,12 +206,14 @@ public final class TrickEngine {
             m.wipeout()
             score(TrickResult(tricks: [], title: "Wipeout", points: 0, wipeout: true)); return
         }
-        guard !air.isEmpty else { score(TrickResult(tricks: [.jump], title: Trick.jump.name, points: Trick.jump.points)); return }
+        guard !air.isEmpty else {
+            if m.offRamp, let a = m.lastAir { score(TrickResult(tricks: [.jump], title: String(format: "Big Air %.1f s", a.time), points: 50 + Int(a.time * 100))); return }
+            score(TrickResult(tricks: [.jump], title: Trick.jump.name, points: Trick.jump.points)); return }
         let names = air.map { a -> String in
             a.trick == .spin ? "\(a.turns * 360) Spin" : (a.turns == 2 ? "Double " : a.turns >= 3 ? "Triple " : "") + a.trick.name
         }
         let sum = air.reduce(0) { $0 + $1.trick.points * $1.turns * ($1.perfect ? 3 : 2) / 2 }
-        score(TrickResult(tricks: air.map { $0.trick }, title: names.joined(separator: " + "), points: sum * air.count, perfect: air.contains { $0.perfect }))
+        score(TrickResult(tricks: air.map { $0.trick }, title: names.joined(separator: " + "), points: sum * air.count * (m.offRamp ? 3 : 2) / 2, perfect: air.contains { $0.perfect }))
     }
 
     // MARK: snow

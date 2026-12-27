@@ -1,10 +1,10 @@
 # Alpine Glide
 
-A skiing game for the MacBook trackpad. Each finger is a ski.
+A skiing game for the MacBook trackpad. Each finger is a ski
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** early. You can free ski, ride 36 real mountains, weave through snow mounds, and learn tricks in Ski School. Ski jumps, slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early. You can free ski, ride 36 real mountains, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Controls
 
@@ -26,6 +26,8 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 - **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
 - **Poses:** hold the shape, then bring your fingers back before you land.
+
+**Ski jumps:** Free Ski and Trails have a snow ramp every 130 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
 | In the air | Trick |
 | --- | --- |
@@ -86,7 +88,7 @@ Needs a Mac with Apple silicon, macOS 14 or later, a trackpad, and the Xcode Com
 ./build.sh          # builds build/Alpine Glide.app
 open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
-"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills and every trick itself
+"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills, a ski jump and every trick itself
 ```
 
 The trackpad test saves its measurements to `TestResults/latest.json`, and the speed of your throws goes to `TestResults/throws.json`.

@@ -139,7 +139,7 @@ final class HUD {
                 switch g.run {
                 case .trail(let i): title(p, Mountain.all[i].name, Mountain.all[i].place)
                 case .hills: title(p, "Hills", "Weave left and right around the mounds")
-                case .free: break
+                case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
                 }
             }
             return
