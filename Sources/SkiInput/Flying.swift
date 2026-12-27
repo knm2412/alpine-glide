@@ -90,7 +90,7 @@ public final class JumpRun: Flier {
     public static func timing(_ t: Double, power: Double) -> Double { let d = (t - 0.07) / (t > 0.07 ? 0.34 : 0.20); return exp(-d * d) * (0.65 + 0.35 * power) }
 
     /// The golden spot: a throw this many seconds before the lip gives an extra strong spring, however hard it is.
-    public static let golden = 0.03...0.14
+    public static let golden = 0.05...0.10
     static func spring(_ t: Double, power: Double) -> Double { golden.contains(t) ? 1.6 : max(timing(t, power: power), 0.8) }
 
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {

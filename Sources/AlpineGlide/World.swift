@@ -374,7 +374,7 @@ final class World {
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
         let clear = Float(motion.clearance), onRail = motion.rail != nil, air = motion.airborne || onRail
-        sink += ((onRail ? -0.004 : air ? -0.02 : 0.078) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
+        sink += ((onRail ? -0.004 : air ? -0.02 : board ? 0.048 : 0.078) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
         // Skis rest on the ramp and hang straight over its lip. In the air, only the plain snow below counts.
         let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air && !onRail ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
         let onto = motion.rail; if motion.missed { missedAt = time }; let holding = onRail && !motion.onRamp; railMix += ((holding ? 1 : 0) - railMix) * easing(holding ? 14 : 8, dt)
@@ -420,7 +420,8 @@ final class World {
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
             p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0) + up1
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 + nose1 - dot(f0, SR) * tipped * 0.42, f0.z))
+            var f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 + nose1 - dot(f0, SR) * tipped * 0.42, f0.z))
+            if board && onto == nil { ride(&p, &f) }
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
@@ -448,6 +449,19 @@ final class World {
         updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
     }
+
+    /// Lifts the board's nose or tail wherever the snow rises to meet it, so the ends always ride on top.
+    func ride(_ p: inout F3, _ f: inout F3) {
+        func need(_ z: Float) -> Float {      // how far below where it belongs the board is, this far towards the nose
+            let q = p + f * z, end = simd_smoothstep(0.42, 0.74, abs(z))
+            return height(q.x, q.z) - sink + (sink + 0.02) * end - q.y - MeshBuilder.boardShape(z).y
+        }
+        func most(_ s: Float) -> Float { min(max([0.32, 0.45, 0.56, 0.66, 0.77].map { need($0 * s) }.max()!, 0), 0.5) }
+        let nose = most(1), tail = most(-1); p.y += (nose + tail) / 2; f = normalize(f + F3(0, (nose - tail) / 1.35, 0))
+        p.y += min(max([-0.77, -0.6, -0.3, 0, 0.3, 0.6, 0.77].map { need($0) }.max()!, 0), 0.5)
+    }
+    /// How far the nose of the board is above the snow, for tests.
+    var noseGap: Float { let q = (skiMat[0] * F4(0, MeshBuilder.boardShape(0.77).y, -0.77, 1)).xyz; return q.y - height(q.x, q.z) }
 
     /// The second ski follows the board, so anything that looks at both still finds the middle.
     func oneBoard() { if board { skiMat[1] = skiMat[0]; skiGPU[1] = skiGPU[0]; skiDown[0] *= 2; skiDown[1] = 0 } }

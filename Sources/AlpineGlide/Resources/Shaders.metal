@@ -78,48 +78,49 @@ static float fbm(float2 p, int oct) {
     for (int i = 0; i < oct; i++) { s += a * vn(p); p = float2(1.6 * p.x + 1.2 * p.y, -1.2 * p.x + 1.6 * p.y) + 13.7; a *= 0.5; }
     return s;
 }
+// The hill's description is read in place, never copied: it is large, and this runs for every pixel. `h` is its first row, which distant ground changes.
 struct Spot { float s, k, c, w; int i; };       // metres from the start, 0..1 on the trail proper, its middle, its half width
-static Spot spot(float z, Hill H) {             // must match Snow.place and pathCenter in Swift
+static Spot spot(float z, constant Hill &H, float4 h) {             // must match Snow.place and pathCenter in Swift
     Spot o; o.i = 0; o.s = H.b[0].w - z; float total = H.b[0].y + 90;
     if (o.s > total && H.b[1].y > 0) { o.i = 1; o.s -= total; }
     float4 a = H.a[o.i], b = H.b[o.i];
-    if (b.y > 1e8) { o.k = 0; o.w = 13; o.c = H.h.x * (a.x * sin(z / a.y) + a.z * sin(z / a.w)); return o; }
+    if (b.y > 1e8) { o.k = 0; o.w = 13; o.c = h.x * (a.x * sin(z / a.y) + a.z * sin(z / a.w)); return o; }
     o.k = smoothstep(0.0, 1.0, (o.s - 20) / 90) * smoothstep(0.0, 1.0, (b.y - o.s) / 90);
     o.c = o.k * (a.x * sin(o.s / a.y + b.z) + a.z * sin(o.s / a.w + 2 * b.z)); o.w = H.form.x > 0 ? mix(4.0, b.x, smoothstep(0.0, 1.0, (o.s - H.form.x + 2) / 17)) : mix(13.0, b.x, o.k); return o;
 }
-static float2 rampAt(Spot q, Hill H) {          // which ski jump, and metres along it
+static float2 rampAt(Spot q, constant Hill &H, float4 h) {          // which ski jump, and metres along it
     float t = q.s - 80, k = floor(t / 190); return float2(80 + k * 190 + 135 < H.b[q.i].y ? k : -1, t - k * 190);
 }
-static float mogulH(Spot q, Hill H) {
-    if (H.h.z >= 0) return H.h.z;
-    float2 r = rampAt(q, H); if (r.x < 0 || fmod(r.x, 2.0) > 0.5) return 0;
-    return -H.h.z * smoothstep(0.0, 1.0, saturate((r.y - 65) / 6) * saturate((118 - r.y) / 6));
+static float mogulH(Spot q, constant Hill &H, float4 h) {
+    if (h.z >= 0) return h.z;
+    float2 r = rampAt(q, H, h); if (r.x < 0 || fmod(r.x, 2.0) > 0.5) return 0;
+    return -h.z * smoothstep(0.0, 1.0, saturate((r.y - 65) / 6) * saturate((118 - r.y) / 6));
 }
-static float2 rampUV(float x, Spot q, Hill H) { // across and along the nearest ski jump, in metres
-    float2 r = rampAt(q, H); return r.x < 0 ? float2(99) : float2(x - q.c - min(5.0, max(H.b[q.i].x - 5, 0.0)) * sin(2.4 * r.x + 0.7), r.y);
+static float2 rampUV(float x, Spot q, constant Hill &H, float4 h) { // across and along the nearest ski jump, in metres
+    float2 r = rampAt(q, H, h); return r.x < 0 ? float2(99) : float2(x - q.c - min(5.0, max(H.b[q.i].x - 5, 0.0)) * sin(2.4 * r.x + 0.7), r.y);
 }
-static float profile(float s, Hill H) {
+static float profile(float s, constant Hill &H, float4 h) {
     if (s <= 0) return 0; int i = 7; while (i > 0 && s < H.piece[i].x) i--;
     float4 p = H.piece[i]; float t = s - p.x; return p.y + t * (p.z + 0.5 * p.w * t);
 }
 static float mogulC(float cx, float z) { return 0.5 + 0.5 * cos(PI * cx / 4.6) * cos(PI * z / 14); }
-static float swell(float2 w, Hill H) { return H.h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5)); }
-static float3 swellD(float2 w, Hill H) { return H.h.y * (2.2 * (vnd(w / 38) - float3(0.5, 0, 0)) * float3(1, 1 / 38.0, 1 / 38.0) + 0.7 * (vnd(w / 11 + 17) - float3(0.5, 0, 0)) * float3(1, 1 / 11.0, 1 / 11.0)); }
-static float baseH(float2 w, Hill H, float n) { // must match Snow.bumps in Swift. `n` is the swell there
-    Spot q = spot(w.y, H); float cx = w.x - q.c;
+static float swell(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5)); }
+static float3 swellD(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vnd(w / 38) - float3(0.5, 0, 0)) * float3(1, 1 / 38.0, 1 / 38.0) + 0.7 * (vnd(w / 11 + 17) - float3(0.5, 0, 0)) * float3(1, 1 / 11.0, 1 / 11.0)); }
+static float baseH(float2 w, constant Hill &H, float4 h, float n) { // must match Snow.bumps in Swift. `n` is the swell there
+    Spot q = spot(w.y, H, h); float cx = w.x - q.c;
     float d = max(abs(cx) - q.w, 0.0);
-    if (H.form.x > 0) return n * smoothstep(0.0, 12.0, d) + mix(-1.6, 1.0, smoothstep(0.0, 1.0, (q.s - H.form.x + 5) / 45)) * (7 * (1 - exp(-d * d / 250)) + d * 0.1) - profile(q.s, H);
+    if (H.form.x > 0) return n * smoothstep(0.0, 12.0, d) + mix(-1.6, 1.0, smoothstep(0.0, 1.0, (q.s - H.form.x + 5) / 45)) * (7 * (1 - exp(-d * d / 250)) + d * 0.1) - profile(q.s, H, h);
     if (H.form.y > 0) { float v = fract(q.s / 260); n += H.form.y * (v - smoothstep(0.0, 1.0, (v - 0.80) / 0.12)) * q.k; }
     n += 7 * (1 - exp(-d * d / (400 - 250 * q.k))) + d * 0.1;
-    float mh = H.h.z != 0 && abs(cx) < q.w ? mogulH(q, H) : 0;
+    float mh = h.z != 0 && abs(cx) < q.w ? mogulH(q, H, h) : 0;
     if (mh > 0) { float c = mogulC(cx, w.y); n += mh * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (q.w - 1.5 - abs(cx)) / 2); }
-    if (H.h.w > 0) {
-        float2 r = rampAt(q, H); float v = r.y / 9;
-        if (r.x >= 0 && r.y < 9.9) r = rampUV(w.x, q, H), n += H.h.w * smoothstep(0.0, 1.0, 3.6 - abs(r.x)) * (v < 1 ? v * v : 1 - (r.y - 9) / 0.9);
+    if (h.w > 0) {
+        float2 r = rampAt(q, H, h); float v = r.y / 9;
+        if (r.x >= 0 && r.y < 9.9) r = rampUV(w.x, q, H, h), n += h.w * smoothstep(0.0, 1.0, 3.6 - abs(r.x)) * (v < 1 ? v * v : 1 - (r.y - 9) / 0.9);
     }
     return n;
 }
-static float baseH(float2 w, Hill H) { return baseH(w, H, swell(w, H)); }
+static float baseH(float2 w, constant Hill &H, float4 h) { return baseH(w, H, h, swell(w, H, h)); }
 static float ign(float2 p) { return fract(52.9829189 * fract(dot(p, float2(0.06711056, 0.00583715)))); }
 
 // ---------------------------------------------------------------- sky
@@ -187,7 +188,7 @@ kernel void trackUpdate(texture2d<float, access::read_write> map [[texture(0)]],
         if (wide) al = smoothstep(0.78, 0.68, abs(along));
         float inside = smoothstep(w + 0.055, w - 0.004, abs(across)) * al;
         float tilt = clamp(across * tan(S.w * 0.9), -0.05, 0.07);
-        float cut = inside * (0.088 + 1.3 * tilt);
+        float cut = inside * ((wide ? 0.058 : 0.088) + 1.3 * tilt);      // a board floats higher than skis
         d = max(d, cut);
         float side = across * sign(S.w + 1e-4);
         float berm = exp(-pow((abs(across) - w - 0.094) / 0.042, 2)) * al * (0.018 + 0.05 * abs(S.w) * step(side, 0.0));
@@ -407,7 +408,7 @@ struct FS { float4 clip [[position]]; float2 uv; };
 static float3 patchPos(uint vid, constant uint2 &n, texture2d<float> tr, constant U &u) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) - 0.5;
     float2 r = u.origin.zw + g * 12.0;
-    float h = baseH(r + u.origin.xy, u.hill) + u.misc.z * r.y;
+    float h = baseH(r + u.origin.xy, u.hill, u.hill.h) + u.misc.z * r.y;
     float e = smoothstep(0.5, 0.45, max(abs(g.x), abs(g.y)));
     return float3(r.x, h - trackAt(tr, r, u) * e, r.y);
 }
@@ -421,18 +422,18 @@ vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
     float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
     float out = length(r - u.origin.zw);
-    Hill hill = u.hill; hill.h.z *= smoothstep(95.0, 55.0, out); hill.h.w *= smoothstep(230.0, 180.0, out);     // mesh is too coarse for mounds far away
-    if (hill.h.w > 0) {     // the row nearest a jump's lip moves onto it, so the edge stays sharp and still from any distance
-        float gap = 9 - rampAt(spot(r.y + u.origin.y, hill), hill).y, cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+    float4 hh = u.hill.h; hh.z *= smoothstep(95.0, 55.0, out); hh.w *= smoothstep(230.0, 180.0, out);     // mesh is too coarse for mounds far away
+    if (hh.w > 0) {     // the row nearest a jump's lip moves onto it, so the edge stays sharp and still from any distance
+        float gap = 9 - rampAt(spot(r.y + u.origin.y, u.hill, hh), u.hill, hh).y, cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
         if (abs(gap) < cell * 0.5) r.y -= gap - 0.001;
     }
-    if (hill.form.x > 0) {      // keeps the take-off edge sharp from far away, as for the ramps
-        float gap = hill.form.x - (hill.b[0].w - r.y - u.origin.y), cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+    if (u.hill.form.x > 0) {      // keeps the take-off edge sharp from far away, as for the ramps
+        float gap = u.hill.form.x - (u.hill.b[0].w - r.y - u.origin.y), cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
         if (abs(gap) < cell * 0.5) r.y -= gap - 0.001; else if (gap < 0 && gap > -cell * 1.5) r.y -= gap + 0.6;
     }
-    TO o; o.p = float3(r.x, baseH(r + u.origin.xy, hill) + u.misc.z * r.y, r.y);
+    TO o; o.p = float3(r.x, baseH(r + u.origin.xy, u.hill, hh) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
-    float d = length(r - u.origin.zw); o.p.y -= pow(max(d - hill.form.z, 0.0) / 100, 2.0) * 9;
+    float d = length(r - u.origin.zw); o.p.y -= pow(max(d - u.hill.form.z, 0.0) / 100, 2.0) * 9;
     o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
 }
 static float peaks(float2 p, int oct = 7) {
@@ -503,16 +504,16 @@ fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], textur
     }
     float2 r = i.p.xz, w = r + u.origin.xy;
     float dist = length(i.p - u.cam.xyz), e = 0.03 + dist * 0.004;
-    float3 sw = swellD(w, u.hill); float h = baseH(w, u.hill, sw.x);
-    float2 g = float2(baseH(w + float2(e, 0), u.hill, sw.x + sw.y * e) - h, baseH(w + float2(0, e), u.hill, sw.x + sw.z * e) - h) / e + float2(0, u.misc.z);
+    float3 sw = swellD(w, u.hill, u.hill.h); float h = baseH(w, u.hill, u.hill.h, sw.x);
+    float2 g = float2(baseH(w + float2(e, 0), u.hill, u.hill.h, sw.x + sw.y * e) - h, baseH(w + float2(0, e), u.hill, u.hill.h, sw.x + sw.z * e) - h) / e + float2(0, u.misc.z);
     float trk = trackAt(tr, r, u);
     if (dist < 14) {
         float te = WIN / tr.get_width() * 1.2;
         g -= float2(trackAt(tr, r + float2(te, 0), u) - trackAt(tr, r - float2(te, 0), u),
                     trackAt(tr, r + float2(0, te), u) - trackAt(tr, r - float2(0, te), u)) / (2 * te);
     }
-    Spot sp = spot(w.y, u.hill); float cx = w.x - sp.c, piste = smoothstep(sp.w - 0.5, sp.w - 2.5, abs(cx) + 2 * (vn2(w / 3, nz).x - 0.5));
-    float rough = saturate(mogulH(sp, u.hill) * 3); bool hillRough = rough > 0;       // mounds are skied-out snow, never groomed
+    Spot sp = spot(w.y, u.hill, u.hill.h); float cx = w.x - sp.c, piste = smoothstep(sp.w - 0.5, sp.w - 2.5, abs(cx) + 2 * (vn2(w / 3, nz).x - 0.5));
+    float rough = saturate(mogulH(sp, u.hill, u.hill.h) * 3); bool hillRough = rough > 0;       // mounds are skied-out snow, never groomed
     // Untouched powder lies in soft pillows.
     if (dist < 70) g += (vn2(w * 1.7, nz) - 0.5) * 0.14 * smoothstep(70.0, 20.0, dist);
     // Grain and soft wind ripples.
@@ -521,7 +522,7 @@ fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], textur
     if (dist < 60) g += (vn2(w * 9, nz) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
     o.a = float4(0.90, 0.93, 0.97, 0.82);
     if (u.hill.h.w > 0) {     // blue dye along the lip and edges, as on real jumps
-        float2 q = rampUV(w.x, sp, u.hill); float soft = 0.02 + dist * 0.004;
+        float2 q = rampUV(w.x, sp, u.hill, u.hill.h); float soft = 0.02 + dist * 0.004;
         float lip = smoothstep(0.22 + soft, 0.22, abs(q.y - 8.65)) * step(abs(q.x), 2.9);
         float side = smoothstep(0.09 + soft, 0.09, abs(abs(q.x) - 2.7)) * step(1.0, q.y) * step(q.y, 8.9);
         o.a.rgb = mix(o.a.rgb, float3(0.05, 0.22, 0.85), 0.85 * max(lip, side));

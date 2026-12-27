@@ -286,6 +286,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
                             styleMask: windowed ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless], backing: .buffered, defer: false)
         window.title = "Alpine Glide"; window.delegate = self; window.isReleasedWhenClosed = false
         view = MTKView(frame: .zero, device: renderer.device); view.colorPixelFormat = .bgra8Unorm; view.preferredFramesPerSecond = NSScreen.main!.maximumFramesPerSecond
+        if let p = opt("--pixels")?.split(separator: "x").compactMap({ Double($0) }), p.count == 2 { view.autoResizeDrawable = false; view.drawableSize = CGSize(width: p[0], height: p[1]) }      // test the full-screen load in a small window
         (view.layer as? CAMetalLayer)?.maximumDrawableCount = 3
         pad = TrackpadView(self); window.contentView = NSView()
         for v in [view!, pad!] as [NSView] { v.frame = window.contentView!.bounds; v.autoresizingMask = [.width, .height]; window.contentView!.addSubview(v) }

@@ -27,6 +27,7 @@ func snapshot(_ path: String) throws {
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
     var gpu = 0.0, handAt = 0.0
+    var noseLow = 9 as Float, noseIn = 0
     for i in 0..<frames {
         let t = Double(i) / 60, s = sin(t * 1.5) * 17
         var f = [Finger(id: 1, pos: .init(46, 37)), Finger(id: 2, pos: .init(76, 37))]
@@ -61,6 +62,7 @@ func snapshot(_ path: String) throws {
         if let q = opt("--hop").flatMap({ Double($0) }), i == Int(q * 60) { w.restart() }      // gets off the lift early
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
+        if args.contains("--nose"), i > 60, w.motion.rail == nil, w.motion.crash == 0 { noseLow = min(noseLow, w.noseGap); if w.noseGap < 0 { noseIn += 1 }; if i == frames - 1 { print(String(format: "nose: lowest %.3f m, in the snow for %d of %d frames", noseLow, noseIn, frames)) } }
         if let q = opt("--watch") { let o = (opt("--from") ?? "9,2,-9").split(separator: ",").map { Float($0)! }; w.watchLift(top: q == "top", from: F3(o[0], o[1], o[2])) }
         if i > frames - 130 {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)

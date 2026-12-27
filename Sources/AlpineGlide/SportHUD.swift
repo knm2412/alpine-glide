@@ -61,7 +61,7 @@ extension HUD {
             text(gold ? "Now! Golden spot!" : soon ? "Throw forward" : "Aim for the gold", CGPoint(x: x, y: r.maxY + 18), soon ? 34 : 20, .black, gold ? HUD.gold : soon ? HUD.green : .white, align: 0.5)
         case .flying:
             text(String(format: "%.0f m", j.metres), CGPoint(x: x, y: top.y - 58), 64, .heavy, j.metres >= site.hill.k ? HUD.green : .white, align: 0.5)
-            if w.motion.airTime < 1.5, let t = j.takeoff { let q = t.quality; text(q > 1 ? "Golden take-off!" : q < 0.5 ? "No throw" : t.early < 0.03 ? "Good, a little late" : "Good, a little early", CGPoint(x: x, y: top.y - 92), 22, .bold, q > 1 ? HUD.gold : HUD.green, align: 0.5) }
+            if w.motion.airTime < 1.5, let t = j.takeoff { let q = t.quality; text(q > 1 ? "Golden take-off!" : q < 0.5 ? "No throw" : t.early < 0.05 ? "Good, a little late" : "Good, a little early", CGPoint(x: x, y: top.y - 92), 22, .bold, q > 1 ? HUD.gold : HUD.green, align: 0.5) }
             bubble(CGPoint(x: x, y: s.height * 0.22), j.lean, j.lost)
             if !j.lost && !(w.motion.clearance < 9 && w.motion.climb < 0 && w.motion.airTime > 1) {
                 let l = j.lean, off = !w.tracker.control.down[0] || !w.tracker.control.down[1], side = abs(l.x) > abs(l.y), far = max(abs(l.x), abs(l.y)) > 0.22
@@ -92,7 +92,7 @@ extension HUD {
         }
         let old = g.lastJump?[1], best = q.fell ? "" : old.map { q.points > $0 ? String(format: "     New best, up %.1f", q.points - $0) : String(format: "     Best %.1f", $0) } ?? "     First jump here"
         text(String(format: "%.1f points", q.points) + best, CGPoint(x: x, y: r.maxY - 236), 18, .bold, q.points > old ?? -1 && !q.fell ? HUD.green : .white, align: 0.5)
-        let t = w.jumper?.takeoff, tip = q.fell ? "Tip: follow the words above the dot, with small finger moves" : t == nil || t!.early < -1 ? "Tip: throw both fingers forward when the bar reaches the gold" : t!.quality <= 1 ? (t!.early < 0.03 ? "Tip: throw a little sooner" : "Tip: wait a little longer before you throw") : !q.telemark ? "Tip: push one finger forward just before you land for more style points" : "Tip: pull back on the ramp to go faster, and hold the dot still"
+        let t = w.jumper?.takeoff, tip = q.fell ? "Tip: follow the words above the dot, with small finger moves" : t == nil || t!.early < -1 ? "Tip: throw both fingers forward when the bar reaches the gold" : t!.quality <= 1 ? (t!.early < 0.05 ? "Tip: throw a little sooner" : "Tip: wait a little longer before you throw") : !q.telemark ? "Tip: push one finger forward just before you land for more style points" : "Tip: pull back on the ramp to go faster, and hold the dot still"
         text(tip, CGPoint(x: x, y: r.minY - 26), 16, .bold, HUD.gold, align: 0.5)
         choices(r, [("Space", "Jump again"), ("N", "Next hill"), ("Esc", "Menu")])
     }
