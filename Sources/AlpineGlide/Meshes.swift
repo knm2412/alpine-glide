@@ -205,52 +205,127 @@ struct MeshBuilder {
         return m.v
     }
     /// A rounded lump for bodies and helmets.
-    mutating func blob(_ c: F3, _ r: F3, _ mat: Float, rows: Int = 10, sides: Int = 16) {
-        func at(_ i: Int, _ j: Int) -> Vert { let a = Float(i) / Float(rows) * .pi, b = Float(j) / Float(sides) * 2 * .pi, n = F3(sin(a) * cos(b), cos(a), sin(a) * sin(b)); return Vert(pos: F4(c + n * r, mat), nrm: F4(normalize(n / r), 0)) }
+    mutating func blob(_ c: F3, _ r: F3, _ mat: Float, rows: Int = 10, sides: Int = 16, param: Float = 0) {
+        func at(_ i: Int, _ j: Int) -> Vert { let a = Float(i) / Float(rows) * .pi, b = Float(j) / Float(sides) * 2 * .pi, n = F3(sin(a) * cos(b), cos(a), sin(a) * sin(b)); return Vert(pos: F4(c + n * r, mat), nrm: F4(normalize(n / r), param)) }
         for i in 0..<rows { for j in 0..<sides { tri(at(i, j), at(i, j + 1), at(i + 1, j + 1)); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j)) } }
     }
     mutating func limb(_ a: F3, _ b: F3, _ r: Float, _ mat: Float) { tube(a, b, r, mat, sides: 14); blob(a, F3(repeating: r), mat, rows: 7, sides: 14); blob(b, F3(repeating: r), mat, rows: 7, sides: 14) }
+    /// A smooth tube through some points, with its own width and depth at each. The parameter is the distance along, for the fabric.
+    mutating func sweep(_ p: [F3], _ r: [SIMD2<Float>], _ mat: Float, steps: Int, sides: Int, across: F3 = F3(1, 0, 0), from: Float = 0, closed: Bool = false, tone: ((Float) -> Float)? = nil) {
+        let n = p.count, spans = closed ? n : n - 1
+        func pick<T>(_ a: [T], _ i: Int) -> T { closed ? a[(i + n) % n] : a[min(max(i, 0), n - 1)] }
+        func curve(_ i: Int, _ t: Float) -> (F3, SIMD2<Float>) {
+            let a = pick(p, i - 1), b = pick(p, i), c = pick(p, i + 1), d = pick(p, i + 2), u = t * t, v = u * t
+            let q0: F3 = b * 2 + (c - a) * t, k1: F3 = a * 2 - b * 5, k2: F3 = c * 4 - d, k3: F3 = (b - c) * 3, k4: F3 = d - a
+            let at: F3 = (q0 + (k1 + k2) * u + (k3 + k4) * v) * 0.5, r0: SIMD2<Float> = pick(r, i), r1: SIMD2<Float> = pick(r, i + 1), e: Float = u * (3 - 2 * t)
+            return (at, r0 + (r1 - r0) * e)
+        }
+        var rows: [[Vert]] = [], along = from, last: F3?
+        for k in 0...(spans * steps) {
+            let i = min(k / steps, spans - 1), t = Float(k - i * steps) / Float(steps), (c, w) = curve(i, t), dir = normalize(curve(i, min(t + 0.05, 1)).0 - curve(i, max(t - 0.05, 0)).0)
+            if let l = last { along += length(c - l) }; last = c
+            let z = normalize(cross(across, dir)), x = cross(dir, z), mark = tone.map { $0(along) } ?? along
+            rows.append((0...sides).map { let g = Float($0) / Float(sides) * 2 * .pi, a = x * cos(g), b = z * sin(g); return Vert(pos: F4(c + a * w.x + b * w.y, mat), nrm: F4(normalize(a / w.x + b / w.y), mark)) })
+        }
+        for k in 1..<rows.count { for q in 0..<sides { tri(rows[k - 1][q], rows[k - 1][q + 1], rows[k][q + 1]); tri(rows[k - 1][q], rows[k][q + 1], rows[k][q]) } }
+    }
+    // Clothes and skin: 13 quilted jacket (10 is added to the parameter for the dark panels), 14 skin, 15 hair, 16 goggle lens, 17 trousers.
     /// Someone sitting on a chair, facing +z, with skis on. The origin is the seat under them. The head is separate, so it can turn.
-    /// `greeter` leaves off the -x arm, which is drawn apart so it can wave.
+    /// `greeter` is the person next to you: finer, and without the -x arm, which is drawn apart so it can wave.
     static func rider(greeter: Bool = false) -> [Vert] {
-        var m = MeshBuilder()
-        m.blob(F3(0, 0.13, -0.10), F3(0.19, 0.15, 0.17), 5); m.blob(F3(0, 0.36, -0.13), F3(0.20, 0.26, 0.145), 10, rows: 14, sides: 20)       // hips, jacket
-        m.blob(F3(0, 0.53, -0.13), F3(0.215, 0.11, 0.125), 10); m.tube(F3(0, 0.56, -0.12), F3(0, 0.68, -0.11), 0.075, 5, sides: 14)             // shoulders, neck warmer
-        m.tube(F3(0, 0.20, 0.032), F3(0, 0.55, 0.012), 0.007, 3, sides: 6)                                                                        // zip
+        var m = MeshBuilder(); let k = greeter ? 8 : 3, n = greeter ? 40 : 14
+        func w(_ a: Float, _ b: Float? = nil) -> SIMD2<Float> { SIMD2(a, b ?? a) }
+        // Jacket: hem, waist, chest, shoulders and a stand-up collar.
+        m.sweep([F3(0, 0.03, -0.09), F3(0, 0.10, -0.095), F3(0, 0.22, -0.11), F3(0, 0.36, -0.125), F3(0, 0.47, -0.13), F3(0, 0.545, -0.128), F3(0, 0.595, -0.12), F3(0, 0.665, -0.112)],
+                [w(0.190, 0.158), w(0.186, 0.156), w(0.176, 0.142), w(0.198, 0.146), w(0.200, 0.128), w(0.158, 0.108), w(0.092, 0.090), w(0.088, 0.090)], 13, steps: k, sides: n, tone: { $0 > 0.42 ? $0 + 10 : $0 })
+        m.blob(F3(0, 0.08, -0.10), F3(0.178, 0.12, 0.165), 17, rows: k * 2, sides: n)
+        let front = { (y: Float) -> Float in 0.036 + 0.012 * sin((y - 0.1) * 7) - max(y - 0.42, 0) * 0.30 }
+        m.sweep([0.05, 0.16, 0.28, 0.40, 0.50, 0.58].map { F3(0, $0, front($0) + ($0 > 0.55 ? -0.012 : 0)) }, .init(repeating: w(0.0075), count: 6), 5, steps: greeter ? 4 : 2, sides: 8)          // zip flap
+        if greeter {
+            m.box(F3(0, 0.50, front(0.50) + 0.012), F3(0.004, 0.018, 0.003), 3)                                                          // zip pull
+            m.sweep([F3(-0.188, 0.045, -0.09), F3(0, 0.040, 0.070), F3(0.188, 0.045, -0.09)], .init(repeating: w(0.006), count: 3), 5, steps: 8, sides: 8)                               // hem cord
+            m.sweep([F3(0.060, 0.40, 0.012), F3(0.125, 0.415, -0.018)], [w(0.0045), w(0.0045)], 3, steps: 3, sides: 8)                      // chest pocket
+            for s: Float in [-1, 1] { m.sweep([F3(s * 0.085, 0.20, 0.022), F3(s * 0.135, 0.12, 0.004)], [w(0.0045), w(0.0045)], 3, steps: 3, sides: 8) }        // hand pockets
+        }
         for s: Float in [-1, 1] {
-            let shoulder = F3(s * 0.20, 0.52, -0.12), elbow = F3(s * 0.27, 0.30, 0.06), hand = F3(s * 0.17, 0.30, 0.36), hip = F3(s * 0.10, 0.11, -0.04), knee = F3(s * 0.12, 0.10, 0.40), ankle = F3(s * 0.13, -0.34, 0.47)
-            if !greeter || s > 0 { m.limb(shoulder, elbow, 0.066, 10); m.limb(elbow, hand, 0.054, 10); m.blob(hand + F3(0, 0, 0.05), F3(0.052, 0.05, 0.068), greeter ? 8 : 5) }
-            m.limb(hip, knee, 0.088, 5); m.limb(knee, ankle, 0.068, 5)
-            m.tube(ankle + F3(0, 0.10, -0.01), ankle + F3(0, -0.08, 0.01), 0.078, 8, sides: 14); m.box(ankle + F3(0, -0.10, 0.06), F3(0.056, 0.045, 0.145), 8, taper: 0.85)      // boots
-            for y: Float in [-0.02, 0.05] { m.box(ankle + F3(0, y, 0.075), F3(0.05, 0.008, 0.012), 5) }
-            let ski = ankle + F3(0, -0.165, 0.10); m.box(ski, F3(0.044, 0.010, 0.72), 10); m.box(ski + F3(0, 0.026, -0.02), F3(0.036, 0.016, 0.17), 5)
+            let elbow = F3(s * 0.275, 0.30, 0.05), hand = F3(s * 0.17, 0.295, 0.33)
+            if !greeter || s > 0 {
+                m.sweep([F3(s * 0.12, 0.535, -0.128), F3(s * 0.205, 0.495, -0.115), F3(s * 0.255, 0.40, -0.045), elbow, F3(s * 0.235, 0.283, 0.18), hand], [w(0.062), w(0.080), w(0.074), w(0.070), w(0.062), w(0.052)], 13, steps: k, sides: n * 2 / 3, tone: { $0 < 0.17 ? $0 + 10 : $0 })
+                let d = normalize(hand - F3(s * 0.235, 0.283, 0.18))
+                m.sweep([hand - d * 0.025, hand + d * 0.02], [w(0.057), w(0.055)], 5, steps: 2, sides: n / 2)                                     // glove cuff
+                m.blob(hand + d * 0.055, F3(0.046, 0.036, 0.056), greeter ? 8 : 5, rows: k * 2, sides: n / 2)
+                for f in 0..<4 { let o = F3((Float(f) - 1.5) * 0.021, 0.006, 0.0), a = hand + d * 0.085 + o; m.limb(a, a + F3(0, -0.026, 0.026), 0.0145, greeter ? 8 : 5) }       // fingers curled over the bar
+            }
+            // Trousers over the knee and down to the boot.
+            m.sweep([F3(s * 0.085, 0.10, -0.10), F3(s * 0.105, 0.105, 0.12), F3(s * 0.118, 0.105, 0.33), F3(s * 0.124, 0.045, 0.435), F3(s * 0.128, -0.10, 0.455), F3(s * 0.130, -0.235, 0.462)], [w(0.100, 0.092), w(0.094, 0.086), w(0.082), w(0.080), w(0.074), w(0.082)], 17, steps: k, sides: n * 2 / 3)
+            let foot = F3(s * 0.13, -0.34, 0.47)
+            // Boots: cuff, shell, sole and buckles.
+            m.sweep([foot + F3(0, 0.115, -0.012), foot + F3(0, 0.02, 0), foot + F3(0, -0.06, 0.012)], [w(0.076, 0.080), w(0.070, 0.076), w(0.060, 0.082)], 8, steps: k, sides: n / 2)
+            m.blob(foot + F3(0, -0.075, 0.075), F3(0.056, 0.048, 0.135), 8, rows: k * 2, sides: n / 2); m.box(foot + F3(0, -0.128, 0.060), F3(0.046, 0.014, 0.155), 5)
+            m.tube(foot + F3(0, 0.095, -0.01), foot + F3(0, 0.070, -0.006), 0.081, 5, sides: 18)
+            for (y, z) in [(Float(0.045), Float(0.080)), (-0.005, 0.082), (-0.040, 0.120), (-0.048, 0.165)] { m.box(foot + F3(s * 0.012, y, z), F3(0.044, 0.007, 0.006), 5); m.box(foot + F3(s * 0.045, y, z - 0.008), F3(0.014, 0.010, 0.012), 3) }
+            let ski = foot + F3(0, -0.165, 0.10); m.box(ski, F3(0.044, 0.010, 0.72), 10); m.box(ski + F3(0, -0.011, 0), F3(0.046, 0.003, 0.72), 3)
+            m.box(ski + F3(0, 0.020, 0.115), F3(0.034, 0.018, 0.045), 5); m.box(ski + F3(0, 0.024, -0.165), F3(0.034, 0.022, 0.055), 5); m.box(ski + F3(0, 0.046, -0.170), F3(0.018, 0.008, 0.036), 3)
             m.box(ski + F3(0, 0.022, 0.77), F3(0.040, 0.009, 0.07), 10); m.box(ski + F3(0, 0.055, 0.86), F3(0.028, 0.008, 0.035), 10)
         }
-        for s: Float in [-1, 1] { m.tube(F3(s * 0.03 + 0.10, 0.22, 0.42), F3(s * 0.05 + 0.16, 0.05, -0.55), 0.009, 3, sides: 6) }       // poles across the lap
+        // Lift pass clipped to the jacket, and poles across the lap.
+        m.box(F3(0.105, 0.045, 0.085), F3(0.028, 0.040, 0.002), 8); m.box(F3(0.105, 0.058, 0.088), F3(0.022, 0.014, 0.001), 10); m.tube(F3(0.105, 0.085, 0.082), F3(0.110, 0.125, 0.035), 0.003, 5, sides: 6)
+        for s: Float in [-1, 1] { let a = F3(s * 0.03 + 0.10, 0.225, 0.42), b = F3(s * 0.05 + 0.16, 0.05, -0.55); m.tube(a, b, 0.009, 3, sides: 8); m.tube(a, a + (b - a) * 0.12, 0.016, 5, sides: 10); m.tube(b + (a - b) * 0.06, b + (a - b) * 0.07, 0.042, 5, sides: 12) }
         return m.v
     }
     /// Upper arm, 1 long up the y axis. Scaled to fit between shoulder and elbow.
-    static func upperArm() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 1, 0), 0.066, 10, sides: 14); m.blob(F3(0, 0, 0), F3(0.066, 0.24, 0.066), 10); m.blob(F3(0, 1, 0), F3(0.066, 0.24, 0.066), 10); return m.v }
+    static func upperArm() -> [Vert] {
+        var m = MeshBuilder(); let r = SIMD2<Float>(0.074, 0.074)
+        m.sweep([F3(0, 0, 0), F3(0, 0.33, 0), F3(0, 0.66, 0), F3(0, 1, 0)], [r, r * 1.03, r, r * 0.92], 13, steps: 8, sides: 28, tone: { $0 * 0.26 + ($0 < 0.35 ? 10 : 0) })
+        m.blob(F3(0, 0, 0), F3(0.074, 0.27, 0.074), 13, rows: 14, sides: 28, param: 10.02); m.blob(F3(0, 1, 0), F3(0.068, 0.25, 0.068), 13, rows: 14, sides: 28, param: 0.26); return m.v
+    }
     /// Forearm up the y axis with a gloved hand, palm facing +x: open for a wave, or two fingers up in a V.
     static func forearm(peace: Bool) -> [Vert] {
-        var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0.25, 0), 0.052, 10, sides: 14); m.blob(F3(0, 0, 0), F3(repeating: 0.054), 10); m.tube(F3(0, 0.235, 0), F3(0, 0.275, 0), 0.047, 5, sides: 14)
-        m.blob(F3(0, 0.325, 0), F3(0.024, 0.058, 0.048), 8)
-        func finger(_ a: F3, _ b: F3) { m.limb(a, b, 0.0135, 8) }
-        for (i, z) in [Float(-0.036), -0.012, 0.012, 0.036].enumerated() {
-            let root = F3(0, 0.365, z)
+        var m = MeshBuilder(); func r(_ a: Float) -> SIMD2<Float> { SIMD2(a, a) }
+        m.sweep([F3(0, 0, 0), F3(0, 0.12, 0), F3(0, 0.245, 0)], [r(0.067), r(0.064), r(0.053)], 13, steps: 12, sides: 28, from: 0.26)
+        m.sweep([F3(0, 0.225, 0), F3(0, 0.25, 0), F3(0, 0.285, 0)], [r(0.058), r(0.058), SIMD2(0.040, 0.050)], 5, steps: 4, sides: 24); m.box(F3(-0.045, 0.262, 0), F3(0.010, 0.012, 0.024), 10)       // cuff and its strap
+        m.sweep([F3(0, 0.275, 0), F3(0, 0.305, 0.002), F3(0, 0.345, 0), F3(0, 0.378, 0)], [SIMD2(0.027, 0.036), SIMD2(0.029, 0.046), SIMD2(0.026, 0.050), SIMD2(0.018, 0.047)], 8, steps: 5, sides: 24)       // palm
+        m.blob(F3(-0.016, 0.335, 0), F3(0.017, 0.036, 0.036), 5, rows: 12, sides: 18); m.blob(F3(0.014, 0.312, 0.026), F3(0.018, 0.030, 0.020), 8, rows: 12, sides: 18)               // back panel, base of the thumb
+        // Fingers in two parts, slightly bent and rounded at the tip.
+        func finger(_ a: F3, _ b: F3, _ c: F3) { m.sweep([a, b, c], [r(0.0150), r(0.0142), r(0.0125)], 8, steps: 5, sides: 14); m.blob(c, F3(repeating: 0.0125), 8, rows: 8, sides: 14) }
+        for (i, z) in [Float(-0.037), -0.0125, 0.0125, 0.037].enumerated() {
+            let root = F3(0, 0.365, z), tall: Float = [0.074, 0.094, 0.100, 0.088][i]
             if peace {
-                if i == 1 || i == 2 { finger(root, root + F3(0, 0.105, z * 2.6)) } else { finger(root, root + F3(0.034, 0.014, 0)); finger(root + F3(0.034, 0.014, 0), root + F3(0.036, -0.030, 0)) }
-            } else { finger(root, root + F3(0, i == 0 || i == 3 ? 0.072 : 0.092, z * 0.9)) }
+                if i > 1 { let lean: Float = i == 2 ? -0.022 : 0.030; finger(root, root + F3(0, 0.055, lean * 0.5), root + F3(0.003, 0.106, lean)) } else { finger(root, root + F3(0.028, 0.026, 0), root + F3(0.040, -0.022, 0.002)) }
+            } else { finger(root, root + F3(-0.002, tall * 0.5, z * 0.32), root + F3(0.008, tall, z * 0.72)) }
         }
-        if peace { finger(F3(0.012, 0.315, 0.040), F3(0.044, 0.350, 0.004)) } else { finger(F3(0.006, 0.315, 0.036), F3(0.012, 0.362, 0.088)) }
+        if peace { finger(F3(0.018, 0.318, 0.036), F3(0.043, 0.338, 0.016), F3(0.050, 0.352, -0.014)) } else { finger(F3(0.012, 0.312, 0.034), F3(0.018, 0.336, 0.066), F3(0.018, 0.372, 0.088)) }
         return m.v
     }
-    /// Helmet, goggles and face covering. The origin is the top of the neck.
-    static func riderHead() -> [Vert] {
-        var m = MeshBuilder()
-        m.blob(F3(0, 0.12, 0), F3(0.108, 0.125, 0.128), 10, rows: 14, sides: 22); m.blob(F3(0, 0.055, 0.035), F3(0.082, 0.085, 0.092), 5)
-        m.blob(F3(0, 0.115, 0.075), F3(0.088, 0.044, 0.066), 5); m.blob(F3(0, 0.115, 0.088), F3(0.078, 0.034, 0.060), 3); m.tube(F3(-0.112, 0.11, 0.0), F3(0.112, 0.11, 0.0), 0.030, 5, sides: 12)
-        for x: Float in [-0.05, 0, 0.05] { m.box(F3(x, 0.232 - abs(x) * 0.25, 0.01), F3(0.009, 0.010, 0.055), 5) }
+    /// A helmeted head with goggles, looking along +z. The origin is the top of the neck.
+    static func riderHead(fine: Bool = false) -> [Vert] {
+        var m = MeshBuilder(); let R = fine ? 32 : 10, S = fine ? 48 : 16, k = fine ? 5 : 2
+        func w(_ a: Float) -> SIMD2<Float> { SIMD2(a, a) }
+        // Face: skull, cheeks, jaw, nose and a smile.
+        m.blob(F3(0, 0.080, 0.012), F3(0.079, 0.102, 0.090), 14, rows: R, sides: S); m.blob(F3(0, 0.020, 0.040), F3(0.054, 0.042, 0.052), 14, rows: R, sides: S)
+        for s: Float in [-1, 1] { m.blob(F3(s * 0.034, 0.050, 0.050), F3(0.034, 0.030, 0.0365), 14, rows: R / 2, sides: S / 2) }
+        m.sweep([F3(0, 0.092, 0.098), F3(0, 0.072, 0.109), F3(0, 0.058, 0.115)], [w(0.008), w(0.010), w(0.0125)], 14, steps: k, sides: S / 3); m.blob(F3(0, 0.057, 0.114), F3(0.0145, 0.0115, 0.0125), 14, rows: R / 2, sides: S / 3)
+        if fine {
+            for s: Float in [-1, 1] { m.blob(F3(s * 0.0115, 0.054, 0.108), F3(0.0075, 0.0075, 0.009), 14, rows: 10, sides: 14) }
+            m.sweep([F3(-0.030, 0.0365, 0.0895), F3(-0.016, 0.0275, 0.0985), F3(0, 0.0245, 0.1005), F3(0.016, 0.0275, 0.0985), F3(0.030, 0.0365, 0.0895)], [w(0.0018), w(0.0036), w(0.0042), w(0.0036), w(0.0018)], 14, steps: 6, sides: 10, tone: { _ in 1 })       // lips
+        }
+        m.blob(F3(0, 0.035, -0.055), F3(0.083, 0.085, 0.058), 15, rows: R / 2, sides: S / 2); for s: Float in [-1, 1] { m.sweep([F3(s * 0.076, 0.09, 0.028), F3(s * 0.080, 0.045, 0.018), F3(s * 0.074, -0.005, -0.004)], [w(0.012), w(0.014), w(0.008)], 15, steps: k, sides: S / 4) }     // hair
+        m.sweep([F3(0, -0.050, -0.012), F3(0, -0.022, -0.006), F3(0, 0.002, 0.002)], [SIMD2(0.082, 0.082), SIMD2(0.080, 0.080), SIMD2(0.070, 0.074)], 13, steps: k, sides: S, from: 0.01)        // neck warmer
+        // Helmet: shell, padded ears, brim, a ridge and vents.
+        let c = F3(0, 0.150, -0.010), r = F3(0.113, 0.113, 0.134); m.blob(c, r, 18, rows: R, sides: S)
+        func shell(_ x: Float, _ g: Float, _ out: Float) -> F3 { let q = sqrt(max(1 - (x / r.x) * (x / r.x), 0)); return c + F3(x, (r.y + out) * q * cos(g), (r.z + out) * q * sin(g)) }
+        for s: Float in [-1, 1] { m.blob(F3(s * 0.094, 0.080, -0.004), F3(0.021, 0.050, 0.043), 5, rows: R / 2, sides: S / 2) }
+        m.sweep([Float(-0.092), -0.060, 0, 0.060, 0.092].map { let q: Float = $0 / 0.1; return F3($0, 0.176 - 0.010 * q * q, 0.128 - 0.055 * q * q) }, .init(repeating: SIMD2(0.007, 0.012), count: 5), 5, steps: k, sides: 10, across: F3(0, 1, 0))
+        for x: Float in fine ? [-0.058, -0.022, 0.022, 0.058] : [-0.04, 0.04] { for g: (Float, Float) in [(-0.95, -0.35), (0.05, 0.60)] {
+            m.sweep((0...3).map { shell(x, g.0 + (g.1 - g.0) * Float($0) / 3, -0.001) }, [w(0.003), w(0.0065), w(0.0065), w(0.003)], 5, steps: k, sides: 8) } }
+        // Goggles: a curved mirrored lens in a soft frame, and the strap round the back.
+        func rim(_ g: Float, _ s: Float) -> F3 { let a = cos(g), b = sin(g), x = 0.083 * s * (a < 0 ? -1 : 1) * pow(abs(a), 0.62), y = 0.041 * s * (b < 0 ? -1 : 1) * pow(abs(b), 0.72), notch = b < 0 ? 0.012 * s * exp(-x * x / 0.0003) : 0; return F3(x, 0.121 + y + notch, 0.121 - x * x * 6.6 + (1 - s * s) * 0.006) }
+        let N = fine ? 28 : 12, around = fine ? 56 : 20
+        m.sweep((0..<N).map { rim(Float($0) / Float(N) * 2 * .pi, 1) + F3(0, 0, -0.004) }, .init(repeating: SIMD2(0.0085, 0.012), count: N), 5, steps: fine ? 3 : 1, sides: 10, across: F3(0, 0, 1), closed: true)
+        func lens(_ i: Int, _ j: Int) -> Vert { let p = rim(Float(j) / Float(around) * 2 * .pi, Float(i) / 6); return Vert(pos: F4(p, 16), nrm: F4(normalize(F3(p.x * 13.2, (p.y - 0.121) * 7, 1)), 0)) }
+        for i in 0..<6 { for j in 0..<around { m.tri(lens(i, j), lens(i + 1, j), lens(i + 1, j + 1)); m.tri(lens(i, j), lens(i + 1, j + 1), lens(i, j + 1)) } }
+        m.sweep((0...8).map { let g = Float($0) / 8 * .pi; return F3(cos(g) * 0.1165, 0.122 + 0.012 * sin(g), -0.010 - sin(g) * 0.128) }, .init(repeating: SIMD2(0.012, 0.004), count: 9), 5, steps: k, sides: 10, across: F3(0, 1, 0))
+        for s: Float in [-1, 1] { m.sweep([F3(s * 0.086, 0.121, 0.070), F3(s * 0.108, 0.121, 0.040), F3(s * 0.1165, 0.122, -0.010)], .init(repeating: SIMD2(0.012, 0.004), count: 3), 5, steps: k, sides: 10, across: F3(0, 1, 0)) }
         return m.v
     }
     /// A lift tower. The origin is at cable height, between the two cables.

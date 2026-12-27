@@ -53,18 +53,18 @@ extension HUD {
         case .skis:
             if g.editing { makerPage(a, g.profile); break }
             let n = Skin.all.count, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
-            grid(a, count: n + 1, cols: 5, h: min((a.height - 44) / 4 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
+            grid(a, count: n + 1, cols: 7, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
                  picked: Skin.shop.firstIndex(of: g.profile.skin) ?? n, hit: { $0 == n ? .make(true) : .skin(Skin.shop[$0]) }) { r, i in
-                let id = i == n ? Skin.custom : Skin.shop[i], k = g.profile.design(id), wide = min((r.height - 42) / 2, 30)
+                let id = i == n ? Skin.custom : Skin.shop[i], k = g.profile.design(id), wide = min((r.height - 50) / 2, 30)
                 for side in [0, 1] {
                     NSGraphicsContext.saveGraphicsState()
                     let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
                     self.skiPicture(k, side, small: true).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
                     NSGraphicsContext.restoreGraphicsState()
                 }
-                if i == n || g.profile.owned.contains(id) { self.text(i == n ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + 9), 14, .semibold, align: 0.5); return }
-                self.text(k.name, CGPoint(x: r.minX + 12, y: r.minY + 9), r.width < 185 ? 12 : 14, .semibold)
-                self.coins(k.price, CGPoint(x: r.maxX - 10, y: r.minY + 9), r.width < 185 ? 12 : 14, align: 1)
+                let owned = i == n || g.profile.owned.contains(id)
+                self.text(i == n ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + (owned ? 14 : 22)), 13, .semibold, align: 0.5)
+                if !owned { self.coins(k.price, CGPoint(x: r.midX, y: r.minY + 6), 12, align: 0.5) }
             }
         case .flags:
             grid(a, count: Flag.all.count, cols: 3, h: 130, title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
@@ -262,9 +262,9 @@ extension HUD {
             display((m.horizon * 0.5 + m.sunCol * 0.16) * e * tone).setFill(); b.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
-        text(h.name, CGPoint(x: r.minX + 12, y: r.minY + 24), 15, .bold)
-        text(h.run, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 1, alpha: 0.85))
-        text(best.map(HUD.clock) ?? "\(h.length.formatted()) m", CGPoint(x: r.maxX - 12, y: r.minY + 8), 12, .semibold, best == nil ? NSColor(white: 1, alpha: 0.85) : HUD.green, align: 1)
+        text(h.run, CGPoint(x: r.minX + 12, y: r.minY + 24), h.run.count > 16 ? 13 : 15, .bold)
+        text(h.home, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 0.78, alpha: 1))
+        text(best.map(HUD.clock) ?? "\(h.length.formatted()) m", CGPoint(x: r.maxX - 12, y: r.minY + 26), 12, .semibold, best == nil ? NSColor(white: 1, alpha: 0.85) : HUD.green, align: 1)
     }
     func sign(_ g: Grade, _ c: CGPoint) {
         if g == .extreme { sign(.hard, CGPoint(x: c.x - 8, y: c.y)); sign(.hard, CGPoint(x: c.x + 8, y: c.y)); return }
@@ -302,8 +302,8 @@ extension HUD {
         y -= 2 * 48 + 12
         let r = CGRect(x: x, y: y - 46, width: w * 2 + 8, height: 46)
         option(r, "made", .make(false), color, selected: false); text("Done", CGPoint(x: r.midX, y: r.midY - 12), 19, .bold, align: 0.5)
-        text("Flames, stars, camo, lightning,", CGPoint(x: r.maxX + 16, y: r.midY + 1), 12, .medium, dim)
-        text("rainbow and galaxy are shop only", CGPoint(x: r.maxX + 16, y: r.midY - 16), 12, .medium, dim)
+        text("The wildest patterns", CGPoint(x: r.maxX + 16, y: r.midY + 1), 12, .medium, dim)
+        text("are only in the shop", CGPoint(x: r.maxX + 16, y: r.midY - 16), 12, .medium, dim)
     }
     private func flagArt(_ p: CGPoint, _ c: NSColor, _ style: Float) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74).fill()

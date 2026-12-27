@@ -17,6 +17,8 @@ enum Grade: String, CaseIterable { case easy = "Green Circle", medium = "Blue Sq
 
 /// Real ski mountains and runs. How each trail winds is the game's own take, not surveyed terrain.
 struct Mountain {
+    /// The mountain and its country, shown small and grey under the name of the run.
+    var home: String { "\(name), \(place.components(separatedBy: ", ").last!)" }
     var name: String, place: String, run = "", grade: Grade, terrain: Terrain
     var length: Int { Int(terrain.shape.length) }
 

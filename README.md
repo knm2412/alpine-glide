@@ -15,7 +15,7 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 | One forward, one back | Stagger your stance |
 | Lift one | That ski comes off the snow |
 | Throw both forward and off | Jump. Faster throws go higher |
-| Double-tap with two fingers, or press P | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow |
+| Double-tap with two fingers, or press R | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow |
 
 Wherever your two fingers land becomes "straight ahead". Gravity supplies the speed.
 
@@ -77,7 +77,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, each named after a run there. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
-- **Skis:** 19 designs to buy with coins, and a maker for painting your own pair, free. Flames, stars, camo, lightning, rainbow and galaxy are only in the shop
+- **Skis:** 34 designs to buy with coins, and a maker for painting your own pair, free. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
 - **Flags:** choose your look
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
@@ -92,12 +92,12 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | Arrows, Tab, Space | Choose on the start screen. The pointer works too |
 | Space | In a lesson: skip the demo, or watch it again. On a trail: skip the lift, or take it to the next trail |
 | E | Focus: slow time |
-| P | Take the poles out or put them away |
+| R | Take the poles out or put them away. In the trackpad test, start again |
 | N | Next lesson, or skip a test step |
 | C | Switch between third person and first person |
 | T | Change the sky now |
 | H | Hide or show the panels |
-| R | Ski the trail again from the top, or restart the trackpad test |
+| P | Ski the trail again from the top |
 | Esc | Start screen, and release the pointer |
 | Command-Q | Quit |
 

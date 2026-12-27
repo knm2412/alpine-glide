@@ -66,7 +66,7 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: H - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); keys = (w.trail != nil ? "R  restart     " : "") + "E  focus     P  poles     C  view     T  next sky     H  panels     Esc  menu"
+            popup(top, w, g); keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  menu"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: H - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: H - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? H - 108 : H - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
@@ -159,18 +159,18 @@ final class HUD {
         guard let i = w.trail else { return }
         let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 330, width: 460, height: 290), x = p.x
         panel(r, 18, 0.80)
-        text("\(m.name): \(m.run)", CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
+        text(m.run, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
         text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
         let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
         text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
-        for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("R", "Ski it again"), ("Esc", "Menu")].enumerated() {
+        for (k, (key, what)) in [("Space", "Ride the lift to \(n.run)"), ("P", "Ski it again"), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
         }
     }
     private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat) {
         let x = s.width / 2, y = s.height - 96, r = CGRect(x: x - 150, y: y - 58, width: 300, height: 6)
-        text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); let wide = text("\(m.run), \(m.place)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
+        text(m.run, CGPoint(x: x, y: y), 46, .black, align: 0.5); let wide = text("\(m.home)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
         sign(m.grade, CGPoint(x: x + wide / 2 + (m.grade == .extreme ? 28 : 20), y: y - 21))
         NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
@@ -221,7 +221,7 @@ final class HUD {
             if let q = w.turn, w.time - q.time < 1.1 { title(p, q.streak == 1 ? "Linked turn" : "\(q.streak) turns in a row", "+\(q.points)") }
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
-                case .trail(let i): let m = Mountain.all[i]; title(p, "\(m.name): \(m.run)", "\(m.place), \(m.length.formatted()) m")
+                case .trail(let i): let m = Mountain.all[i]; title(p, m.run, "\(m.home), \(m.length.formatted()) m")
                 case .hills: title(p, "Hills", "Weave left and right around the mounds")
                 case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
                 }

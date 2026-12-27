@@ -330,6 +330,13 @@ do {
     let easy = TrailShape(amp1: 18, len1: 82, amp2: 5, len2: 42, width: 7.5, length: 1300, phase: 1), hard = TrailShape(amp1: 34, len1: 79, amp2: 9.1, len2: 38, width: 5.3, length: 2500, phase: 4)
     let double = TrailShape(amp1: 37, len1: 82, amp2: 10.3, len2: 37, width: 4.8, length: 2700, phase: 2)
     Snow.next = easy; Snow.patches = true
+    // Trees beside the narrowest trails: control has to come back soon, wherever the crash was.
+    var locked = 0.0
+    for t in [easy, hard, double] { for side in [-1.0, 1] { for at in [300.0, 700, 1100] {
+        Snow.shape = t; let m = SkiMotion(), e = TrickEngine(); m.roam = true; m.place((Snow.pathCenter(-at) + side * (t.width + 2), -at), heading: 0, speed: 12); e.hitTree(m)
+        var s = 0.0; while (m.returning || m.crash > 0) && s < 20 { m.step(SkiControl(), dt: 1 / 60.0); s += 1 / 60.0 }; locked = max(locked, s)
+    } } }
+    check(locked < 5, String(format: "after hitting a tree on any trail, you steer again within %.1f s", locked))
     for (name, t, slope, mogul, ramp) in [("easy", easy, 0.21, 0.0, 1.0), ("hard", hard, 0.43, 0.6, 1.6), ("double black", double, 0.48, 0.75, 1.75)] {
         Snow.shape = t; Snow.start = 0; Snow.slope = slope; Snow.mogul = mogul; Snow.ramp = ramp
         var jump = 0.0, last = Snow.pathCenter(0)

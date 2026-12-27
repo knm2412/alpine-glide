@@ -25,6 +25,21 @@ struct Skin {
         Skin(name: "Frostbite", left: F3(0.45, 0.88, 1.0), right: F3(0.80, 0.94, 1.0), pattern: 11, price: 12000),
         Skin(name: "Rainbow", left: F3(0.90, 0.10, 0.60), right: F3(0.05, 0.60, 0.80), pattern: 10, price: 18000),
         Skin(name: "Galaxy", left: F3(0.50, 0.07, 0.90), right: F3(0.03, 0.32, 0.90), pattern: 12, price: 25000),
+        Skin(name: "Tiger", left: F3(1.0, 0.30, 0.01), right: F3(1.0, 0.30, 0.01), pattern: 14, price: 8000),
+        Skin(name: "Zebra", left: F3(0.90, 0.90, 0.90), right: F3(0.90, 0.90, 0.90), pattern: 14, price: 8500),
+        Skin(name: "Moo", left: F3(0.90, 0.90, 0.88), right: F3(0.90, 0.90, 0.88), pattern: 15, price: 3500),
+        Skin(name: "Sunset", left: F3(0.70, 0.02, 0.42), right: F3(0.95, 0.06, 0.20), pattern: 16, price: 10000),
+        Skin(name: "Dragon", left: F3(0.02, 0.60, 0.16), right: F3(0.85, 0.05, 0.03), pattern: 17, price: 11000),
+        Skin(name: "Retro", left: F3(0.98, 0.05, 0.62), right: F3(0.02, 0.75, 0.95), pattern: 18, price: 5000),
+        Skin(name: "Valentine", left: F3(0.95, 0.03, 0.12), right: F3(0.98, 0.30, 0.50), pattern: 19, price: 2800),
+        Skin(name: "Magma", left: F3(1.0, 0.10, 0.01), right: F3(1.0, 0.10, 0.01), pattern: 20, price: 15000),
+        Skin(name: "Toxic", left: F3(0.20, 0.95, 0.02), right: F3(0.20, 0.95, 0.02), pattern: 20, price: 13000),
+        Skin(name: "Lumberjack", left: F3(0.80, 0.03, 0.03), right: F3(0.80, 0.03, 0.03), pattern: 21, price: 2000),
+        Skin(name: "Bumblebee", left: F3(1.0, 0.66, 0.01), right: F3(1.0, 0.66, 0.01), pattern: 9, price: 1000),
+        Skin(name: "Arctic", left: F3(0.80, 0.86, 0.92), right: F3(0.45, 0.66, 0.85), pattern: 8, price: 4800),
+        Skin(name: "Blackout", left: F3(0.13, 0.13, 0.15), right: F3(0.13, 0.13, 0.15), pattern: 5, price: 6000),
+        Skin(name: "Royal", left: F3(0.42, 0.06, 0.85), right: F3(0.98, 0.62, 0.03), pattern: 7, price: 7000),
+        Skin(name: "Blue Flame", left: F3(0.02, 0.16, 1.0), right: F3(0.02, 0.16, 1.0), pattern: 22, price: 20000),
     ]
     static let shop = all.indices.sorted { all[$0].price < all[$1].price }
 
@@ -66,6 +81,25 @@ struct Skin {
             let star = n > 0.90 ? step(0.0042, 0.0015, length(SIMD2(x - (b + 0.5) / 95, z - (a + 0.5) / 95))) : 0
             return (max(cloud * cloud, star), mix(c, F3(repeating: 1), t: star))
         case 13: return (1, c)
+        case 14:        // stripes in from both edges, tapering to points
+            let v = abs(part(z * 9 + abs(x) * 9 + (x > 0 ? 0.35 : 0) + 0.12 * sin(z * 31)) - 0.5)
+            return (step(0, 0.05, v - 0.30 * step(0.004, 0.045, abs(x))), c)
+        case 15: return (1 - step(0.62, 0.70, sin(x * 55 + sin(z * 7) * 3) + sin(z * 17 + sin(x * 40) * 2)), c)
+        case 16: return (1, mix(c, F3(1.0, 0.62, 0.05), t: step(-0.75, 0.70, z)))
+        case 17:
+            let row = (z / 0.026).rounded(.down), u = part(x / 0.030 + 0.5 * (row - 2 * (row / 2).rounded(.down))) - 0.5, v = part(z / 0.026)
+            return (0.12 + 0.88 * step(1.05, 0.25, length(SIMD2(u * 1.7, v))), c)
+        case 18: return (max(step(0.40, 0.46, abs(part(x * 32) - 0.5)), step(0.43, 0.47, abs(part(z * 15) - 0.5))) + 0.12, c)
+        case 19:
+            let u = x / 0.024, v = 0.15 - (part(z * 10) - 0.5) / 0.24, k = u * u + v * v - 1
+            return (step(0.05, -0.05, k * k * k - u * u * v * v * v), c)
+        case 20:
+            let d = abs(sin(x * 62 + sin(z * 12) * 2) + sin(z * 26 + sin(x * 50) * 2))
+            return (step(0.50, 0.05, d), mix(c, F3(1.0, 0.85, 0.15), t: step(0.22, 0.02, d)))
+        case 21: return (0.10 + 0.45 * step(0.02, 0, abs(part(x * 18 + 0.25) - 0.5) - 0.24) + 0.45 * step(0.02, 0, abs(part(z * 10) - 0.5) - 0.24), c)
+        case 22:
+            let f = z + 0.50 - 0.42 * abs(part(x * 26 + 0.5) - 0.5) * 2 * (0.65 + 0.35 * sin(x * 95 + 1))
+            return (step(0.012, 0, f), mix(c, F3(0.45, 0.92, 1.0), t: step(-0.03, -0.30, f)))
         default: return (z > 0.05 ? 0 : step(0.004, 0, abs(part((z + x * 1.6) * 5) - 0.5) - 0.13 * step(0.1, -0.85, z)), c)
         }
     }

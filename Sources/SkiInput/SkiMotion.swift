@@ -271,7 +271,7 @@ public final class SkiMotion {
                     - heading * 0.55) * dt
         let off = x - Snow.pathCenter(z), edge0 = Snow.edge(z), rim = edge0 - 3
         if returning {
-            if abs(off) < edge0 - 5 { returning = false } else { heading += ((off > 0 ? -0.9 : 0.9) - heading) * 4 * dt; speed = max(speed, 4) }
+            if abs(off) < max(edge0 - 5, edge0 * 0.6) { returning = false } else { heading += ((off > 0 ? -0.9 : 0.9) - heading) * 4 * dt; speed = max(speed, 4) }
         } else if abs(off) > rim {      // the trail edge turns the skis back, unless you really lean into leaving
             let side = off > 0 ? 1.0 : -1.0, leaving = roam && abs(off) < 45 ? clamp((edge * side - 0.25) / 0.4, 0, 1) : 0
             heading -= side * min(abs(off) - rim, roam ? 4 : .infinity) * 0.35 * (1 - leaving) * dt

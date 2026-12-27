@@ -372,12 +372,12 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             return
         }
         if k == "c" { world.firstPerson.toggle(); return }
-        if k == "p" { world.tracker.doubleClicked(); return }
+        if k == "r", case .free = state.mode { world.tracker.doubleClicked(); return }      // poles
         if k == "e", case .free = state.mode { world.toggleFocus(); return }
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
-            if world.ride != nil { if go || k == "r" { restart() } } else if world.trail != nil && k == "r" { restart() } else if world.finished && go { keepGoing() }
+            if world.ride != nil { if go || k == "p" { restart() } } else if world.trail != nil && k == "p" { restart() } else if world.finished && go { keepGoing() }
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }

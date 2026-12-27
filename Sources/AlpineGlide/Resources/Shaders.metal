@@ -215,8 +215,33 @@ static float4 skiPaint(int pat, float x, float z, float3 c) {
         float star = step(0.90, fract(sin(q.x * 12.9898 + q.y * 78.233) * 437.585)) * smoothstep(0.0042, 0.0015, length(float2(z, x) - (q + 0.5) / 95));
         g = max(cloud * cloud, star); c = mix(c, float3(1), star);
     } else if (pat == 13) g = 1;
+    else if (pat == 14) {
+        float v = abs(fract(z * 9 + abs(x) * 9 + (x > 0 ? 0.35 : 0) + 0.12 * sin(z * 31)) - 0.5);
+        g = smoothstep(0.0, 0.05, v - 0.30 * smoothstep(0.004, 0.045, abs(x)));
+    } else if (pat == 15) g = 1 - smoothstep(0.62, 0.70, sin(x * 55 + sin(z * 7) * 3) + sin(z * 17 + sin(x * 40) * 2));
+    else if (pat == 16) { g = 1; c = mix(c, float3(1.0, 0.62, 0.05), smoothstep(-0.75, 0.70, z)); }
+    else if (pat == 17) {
+        float row = floor(z / 0.026), u = fract(x / 0.030 + 0.5 * (row - 2 * floor(row / 2))) - 0.5;
+        g = 0.12 + 0.88 * smoothstep(1.05, 0.25, length(float2(u * 1.7, fract(z / 0.026))));
+    } else if (pat == 18) g = max(smoothstep(0.40, 0.46, abs(fract(x * 32) - 0.5)), smoothstep(0.43, 0.47, abs(fract(z * 15) - 0.5))) + 0.12;
+    else if (pat == 19) {
+        float u = x / 0.024, v = 0.15 - (fract(z * 10) - 0.5) / 0.24, k = u * u + v * v - 1;
+        g = smoothstep(0.05, -0.05, k * k * k - u * u * v * v * v);
+    } else if (pat == 20) {
+        float d = abs(sin(x * 62 + sin(z * 12) * 2) + sin(z * 26 + sin(x * 50) * 2));
+        g = smoothstep(0.50, 0.05, d); c = mix(c, float3(1.0, 0.85, 0.15), smoothstep(0.22, 0.02, d));
+    } else if (pat == 21) g = 0.10 + 0.45 * smoothstep(0.02, 0.0, abs(fract(x * 18 + 0.25) - 0.5) - 0.24) + 0.45 * smoothstep(0.02, 0.0, abs(fract(z * 10) - 0.5) - 0.24);
+    else if (pat == 22) {
+        float f = z + 0.50 - 0.42 * abs(fract(x * 26 + 0.5) - 0.5) * 2 * (0.65 + 0.35 * sin(x * 95 + 1));
+        g = smoothstep(0.012, 0.0, f); c = mix(c, float3(0.45, 0.92, 1.0), smoothstep(-0.03, -0.30, f));
+    }
     else g = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z)) * step(z, 0.05);
     return float4(c, g);
+}
+// Tilts a normal to follow a small height map, in metres.
+static float3 bumped(float3 n, float3 p, float h) {
+    float3 dx = dfdx(p), dy = dfdy(p), a = cross(dy, n), b = cross(n, dx); float d = dot(dx, a);
+    float3 v = abs(d) * n - (d < 0 ? -1.0 : 1.0) * (dfdx(h) * a + dfdy(h) * b); return dot(v, v) > 0 ? normalize(v) : n;
 }
 fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     float3 n = normalize(i.n), a = 0.5; float rough = 0.6, id = 1; int m = int(i.mat + 0.5);
@@ -251,6 +276,24 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     } else if (m == 10) { a = i.color.rgb; rough = 0.5; }                            // gate banner
     else if (m == 11) { a = float3(fmod(floor(i.local.x / 0.3 + 100) + floor(i.local.y / 0.3 + 100), 2.0) * 0.86 + 0.02); rough = 0.5; }
     else if (m == 12) { a = float3(0.90, 0.93, 0.97); rough = 0.85; id = 0; }          // packed snow
+    else if (m == 13) {                                                             // quilted jacket
+        float near = smoothstep(9.0, 3.0, length(u.cam.xyz - i.p)), panel = step(5.0, i.param), t = i.param - 10 * panel, q = i.param > 1.2 && i.param < 9.99 ? 0 : abs(sin(t * PI / 0.062));      // a plain seam where the panels meet
+        if (q == 0) t = 0, panel = 1;
+        float creases = vn(i.local.xy * 38 + i.local.z * 21) + 0.5 * vn(i.local.yz * 90);
+        n = bumped(n, i.p, near * (0.0075 * pow(q, 0.45) + 0.0032 * creases * (1.3 - q)));
+        a = mix(i.color.rgb, i.color.rgb * 0.16 + 0.012, panel) * (0.62 + 0.38 * pow(q, 0.35)) * (0.94 + 0.12 * vn(i.local.xy * 900 + i.local.z * 700) * near); rough = 0.62;
+    } else if (m == 14) {                                                            // skin, warmer on the nose and cheeks
+        a = mix(float3(0.66, 0.38, 0.27), float3(0.13, 0.055, 0.032), i.color.w); float warm = smoothstep(0.055, 0.015, abs(i.local.y - 0.055)) * smoothstep(0.06, 0.11, i.local.z);
+        a = mix(a, a * float3(1.12, 0.74, 0.70), 0.65 * warm); a = mix(a, a * float3(0.72, 0.36, 0.36), saturate(i.param)); rough = 0.50;
+    } else if (m == 15) {                                                            // hair
+        float s = vn(float2(i.local.x * 420 + i.local.z * 300, i.local.y * 24)); a = mix(float3(0.24, 0.12, 0.045), float3(0.012, 0.009, 0.008), saturate(i.color.w * 1.6)) * (0.55 + 0.9 * s); rough = 0.45;
+    } else if (m == 16) { a = mix(float3(1.0, 0.42, 0.10), float3(0.25, 0.42, 1.0), smoothstep(0.085, 0.155, i.local.y + 0.25 * i.local.x)); rough = 0.05; id = 3; }      // mirrored lens
+    else if (m == 17) {                                                              // trousers
+        float near = smoothstep(9.0, 3.0, length(u.cam.xyz - i.p)), folds = vn(float2(i.param * 34, i.local.x * 30)) + 0.5 * vn(i.local.yz * 70);
+        n = bumped(n, i.p, near * 0.0055 * folds); a = mix(float3(0.035, 0.040, 0.052), i.color.rgb, 0.05) * (0.75 + 0.35 * folds); rough = 0.75;
+    } else if (m == 18) {                                                            // helmet: glossy, with a darker stripe over the top
+        a = mix(i.color.rgb, i.color.rgb * 0.12 + 0.01, smoothstep(0.0135, 0.0125, abs(i.local.x)) * step(0.16, i.local.y)); rough = 0.20;
+    }
     GB o; o.a = float4(a, rough); o.b = float4(n, id); return o;
 }
 
