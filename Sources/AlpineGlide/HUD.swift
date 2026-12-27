@@ -55,14 +55,13 @@ final class HUD {
     var flagPictures: [String: NSImage] = [:]
     static let grey = NSColor(white: 0.80, alpha: 1)
     var inset: CGFloat = 0          // room for the notch at the top while skiing
-    static let showFPS = true       // temporary: set to false to remove the counter at the top right
+    static let showFPS = true       // temporary: set to false to remove the counter at the bottom right
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
         board = g.profile.ride == 1
         let t = w.tracker, W = size.width, H = size.height
         for s in 0..<2 {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
-        defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52 - (g.running ? inset : 0)), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
         guard g.running else { if g.paused { pauseCard(size, w, g) } else if g.title { title(size, g) } else { menu(size, w, g) }; return }
         if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime), w.gondola); return }
         // A quick white-out hides the jump back to the start.
@@ -334,6 +333,11 @@ final class HUD {
         }
     }
 
+    /// Frames a second, under the speed: green when smooth, red when slow.
+    func fps(_ p: CGPoint, _ m: Metrics, _ size: CGFloat = 14) {
+        if HUD.showFPS { text(String(format: "%.0f fps", m.fps), p, size, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) }
+    }
+
     private func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
         let p = numbers ? p : CGPoint(x: p.x, y: p.y - 118)
         text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
@@ -343,13 +347,14 @@ final class HUD {
             text(String(format: "Air %.1f s   %.1f m high", a.0, a.1), CGPoint(x: p.x, y: p.y + 206), 20, .bold, .white, align: 1)
         }
         text("km/h", CGPoint(x: p.x, y: p.y + 138), 16, .semibold, dim, align: 1)
-        guard numbers else { return }
+        guard numbers else { fps(CGPoint(x: p.x, y: p.y + 119), m); return }
         let ms = { (v: Double?) in v.map { String(format: "%.0f ms", $0 * 1000) } ?? "–" }
-        let rows = [("Touch updates", String(format: "%.0f Hz", m.hz)), ("Touch to screen", ms(m.latency)), ("Slowest 5%", ms(m.p95)),
-                    ("Frame rate", String(format: "%.0f fps", m.fps)), ("GPU per frame", String(format: "%.1f ms", m.gpu))]
+        let rows = [("Frame rate", ""), ("Touch updates", String(format: "%.0f Hz", m.hz)), ("Touch to screen", ms(m.latency)), ("Slowest 5%", ms(m.p95)),
+                    ("GPU per frame", String(format: "%.1f ms", m.gpu))]
         panel(CGRect(x: p.x - 210, y: p.y, width: 210, height: 118))
         for (i, r) in rows.enumerated() {
-            let y = p.y + 92 - CGFloat(i) * 20
+            let y = p.y + 97 - CGFloat(i) * 18
+            if i == 0 { fps(CGPoint(x: p.x - 14, y: y), m) }
             text(r.0, CGPoint(x: p.x - 196, y: y), 12, .regular, dim); text(r.1, CGPoint(x: p.x - 14, y: y), 12, .semibold, .white, align: 1)
         }
     }
