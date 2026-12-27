@@ -129,8 +129,7 @@ public final class TrickEngine {
         if let g = m.railed {
             quiet = true
             if g.metres > 2 {
-                let sideways = g.sideways > 0.4
-                score(TrickResult(tricks: [], title: String(format: "%@ %@ %.0f m", g.kind.name, sideways ? "Boardslide" : "Grind", g.metres), points: (g.kind.points + Int(g.metres * 15)) * (sideways ? 2 : 1)))
+                score(TrickResult(tricks: [], title: String(format: "%@ Slide %.0f m", g.rail.name, g.metres), points: g.rail.points + Int(g.metres * (g.rail.small ? 30 : 15))))
             }
         } else if m.tookOff != nil { quiet = false }
         if m.airborne { inAir(c, both, fresh, m, dt, fingerDt ?? dt) } else {

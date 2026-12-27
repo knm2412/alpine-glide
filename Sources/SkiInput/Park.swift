@@ -5,20 +5,28 @@ public struct Rail {
     public enum Kind: Int, CaseIterable {
         case rail, box, rainbow, kinked, log
         public var name: String { ["Rail", "Box", "Rainbow Rail", "Kinked Rail", "Log"][rawValue] }
-        public var length: Double { [10, 8, 12, 14, 9][rawValue] }
+        public var length: Double { [20, 16, 22, 24, 18][rawValue] }
         var points: Int { [100, 80, 200, 180, 120][rawValue] }
         /// Height above the slope, `t` metres along.
         public func height(_ t: Double) -> Double {
             switch self {
             case .rail: 0.55
             case .box: 0.45
-            case .rainbow: 0.40 + 1.0 * sin(.pi * clamp(t / length, 0, 1))
-            case .kinked: 1.0 - 0.55 * clamp((t - 4.5) / 5, 0, 1)
+            case .rainbow: 0.40 + 1.3 * sin(.pi * clamp(t / length, 0, 1))
+            case .kinked: 1.0 - 0.55 * clamp((t - 8) / 8, 0, 1)
             case .log: 0.50
             }
         }
     }
-    public static let wedge = 3.0
+    public static let wedge = 5.0, mouth = 1.3       // the snow ramp at the front: how long, and half as wide
+    /// Small rails are narrow and tippy, and worth more. Big ones are wide and steady.
+    public var small: Bool
+    public var name: String { (small ? "Small " : "Big ") + kind.name }
+    /// Half the width of the top.
+    public static func width(_ k: Kind, small: Bool) -> Double { k == .box ? small ? 0.22 : 0.60 : small ? 0.075 : 0.30 }
+    var topple: Double { small ? 15 : 4 }
+    var sway: Double { small ? 2.0 : 0.8 }
+    var points: Int { small ? kind.points * 2 : kind.points }
     public var id: Int, kind: Kind, x: Double, z: Double, bearing: Double, from: Double, to: Double     // from, to: height of the snow at each end
 
     public func top(_ t: Double) -> Double { from + (to - from) * t / kind.length + (t < 0 ? kind.height(0) * max(1 + t / Self.wedge, 0) : kind.height(t)) }
@@ -38,9 +46,12 @@ extension Snow {
         for k in stride(from: max(here - 1, 0), through: here + 2, by: 1) where rampAt(lip(k) + 1).k == k && (mogul < 0.05 || k.truncatingRemainder(dividingBy: 2) == 1) {
             for j in 0..<2 {
                 let n = (mogul < 0.05 ? Int(k) : Int(k) / 2) * 2 + j, kind = Rail.Kind(rawValue: n % 5)!
-                let rz = start - rampFirst - k * rampEvery - (j == 0 ? 56 : 92), b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length)
+                let rz = start - rampFirst - k * rampEvery - (j == 0 ? 54 : 91), b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length)
                 let rx = pathCenter(rz) + min(4, max(shape.width - 5.5, 0)) * sin(1.9 * Double(n) + 2), ex = rx + kind.length * sin(b), ez = rz - kind.length * cos(b)
-                out.append(Rail(id: Int(k) * 2 + j, kind: kind, x: rx, z: rz, bearing: b, from: smooth(rx, rz) + slope * rz, to: smooth(ex, ez) + slope * ez))
+                let from = smooth(rx, rz) + slope * rz, to = smooth(ex, ez) + slope * ez
+                // Stand on legs tall enough for any hump of snow underneath.
+                let hump = (1..<8).map { i -> Double in let q = Double(i) / 8, z = rz + (ez - rz) * q; return smooth(rx + (ex - rx) * q, z) + slope * z - (from + (to - from) * q) }.max()!, lift = max(hump - 0.12, 0)
+                out.append(Rail(small: n % 2 == 1, id: Int(k) * 2 + j, kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift))
             }
         }
         return out

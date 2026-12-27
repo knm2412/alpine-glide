@@ -509,9 +509,14 @@ fragment float4 toneF(FS i [[stage_in]], constant U &u [[buffer(0)]], texture2d<
     float2 q = i.uv - 0.5; c *= 1 - dot(q, q) * 0.55;
     c = pow(aces(c * 1.35), 1 / 2.2);
     float g = dot(c, float3(0.3, 0.6, 0.1)); c = saturate(mix(float3(g), c, 1.12));
-    // Wasted: colour drains away and red floods in from the edges.
+    // Focus: the edges darken and cool, and the middle stays clear.
+    float f = u.skiDown.w * smoothstep(0.03, 0.36, dot(q, q)); c = mix(c, float3(dot(c, float3(0.3, 0.59, 0.11))) * float3(0.30, 0.48, 0.72), f * 0.85);
+    // Wasted: colour drains away and the edges go dark.
     float w = u.skiDown.z; float gray = dot(c, float3(0.3, 0.59, 0.11));
-    c = mix(c, float3(gray * 0.95 + 0.10, gray * 0.20, gray * 0.17), w * saturate(0.72 + dot(q, q)));
+    c = mix(c, float3(gray) * float3(0.62, 0.56, 0.62), w * 0.92);
+    // A pink and red glow behind the word, falling away to black.
+    float glow = exp(-pow(q.y / 0.17, 2)) * exp(-pow(q.x / 0.50, 2)); c = mix(c, c * float3(0.55, 0.12, 0.22) + float3(0.62, 0.05, 0.20) * glow, w * saturate(glow * 0.85 + 0.12));
+    c *= 1 - w * smoothstep(0.05, 0.42, dot(q * float2(0.8, 1.15), q * float2(0.8, 1.15))) * 0.95;
     return float4(c + (ign(i.clip.xy + fract(u.cam.w) * 61) - 0.5) * 0.012, 1);
 }
 fragment float4 fxaaF(FS i [[stage_in]], texture2d<float> t [[texture(0)]]) {

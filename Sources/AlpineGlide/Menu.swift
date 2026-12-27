@@ -75,17 +75,54 @@ extension HUD {
         func word(_ t: String) -> NSAttributedString { NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: -size * 0.02, .shadow: sh]) }
         let a = word("Alpine G"), b = word("de"), gap = size * 0.80, x = (W - a.size().width - gap - b.size().width) / 2, y = H * 0.50, base = y - font.descender
         a.draw(at: CGPoint(x: x, y: y)); b.draw(at: CGPoint(x: x + a.size().width + gap, y: y))
-        let lean = CGFloat(Self.fall((forceTitle ?? CACurrentMediaTime() - titleAt) - 3)), tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
+        let time = forceTitle ?? CACurrentMediaTime() - titleAt, lean = CGFloat(Self.fall(time - 3)), hit = time - Self.throwAt - Self.flight, tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
         for side in [0, 1] {
-            let k: CGFloat = side == 0 ? -1 : 1
+            let k: CGFloat = side == 0 ? -1 : 1, knock = side == 0 ? hit : hit - Self.hop       // each ski shivers when the snowball lands on it
+            let lean = lean + (knock > 0 ? CGFloat(3.5 * exp(-5 * knock) * sin(20 * knock)) * k : 0)
             NSGraphicsContext.saveGraphicsState()
             let m = NSAffineTransform(); m.translateX(by: mid + k * size * 0.125, yBy: base - size * 0.02); m.rotate(byDegrees: -k * lean); m.concat(); sh.set()
             skiPicture(g.profile.skin, side).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: tall))
             NSGraphicsContext.restoreGraphicsState()
         }
+        func tip(_ k: CGFloat) -> CGPoint { let a = lean * .pi / 180; return CGPoint(x: mid + k * size * 0.125 + k * sin(a) * tall, y: base - size * 0.02 + cos(a) * tall) }
+        snowball(time - Self.throwAt, from: CGPoint(x: -size, y: H * 0.42), left: tip(-1), right: tip(1), size * 0.115)
         let r = CGRect(x: W / 2 - 150, y: y - 158, width: 300, height: 64)
         option(r, "enter", .enter, NSColor(srgbRed: 0.93, green: 0.16, blue: 0.48, alpha: 1), selected: false, radius: 14)
         text("Continue", CGPoint(x: r.midX, y: r.midY - 16), 27, .bold, align: 0.5)
+    }
+    static let throwAt = 4.7, flight = 0.75, hop = 0.50
+    /// Thrown in from the left, it bounces off the left ski and stops on the right one, as the dot of the "i".
+    private func snowball(_ t: Double, from: CGPoint, left: CGPoint, right: CGPoint, _ r: CGFloat) {
+        guard t > 0 else { return }
+        let a = CGPoint(x: left.x, y: left.y + r * 0.8), b = CGPoint(x: right.x, y: right.y + r * 0.8)
+        func arc(_ p: CGPoint, _ q: CGPoint, _ k: CGFloat, _ up: CGFloat) -> CGPoint { CGPoint(x: p.x + (q.x - p.x) * k, y: p.y + (q.y - p.y) * k + 4 * up * k * (1 - k)) }
+        func at(_ t: Double) -> CGPoint {
+            if t < Self.flight { return arc(from, a, CGFloat(t / Self.flight), r * 3.2) }
+            let u = t - Self.flight; if u < Self.hop { return arc(a, b, CGFloat(u / Self.hop), r * 3.4) }
+            let v = u - Self.hop; return CGPoint(x: b.x, y: b.y + (v < 0.22 ? r * 0.9 * 4 * CGFloat(v / 0.22 * (1 - v / 0.22)) : 0))
+        }
+        // Loose snow: a tail behind it, and a puff at each knock.
+        func puff(_ p: CGPoint, _ s: CGFloat, _ alpha: CGFloat) { NSColor(white: 1, alpha: alpha).setFill(); NSBezierPath(ovalIn: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 2)).fill() }
+        func noise(_ i: Int) -> CGFloat { let q = sin(Double(i) * 12.9898) * 43758.5453; return CGFloat(q - q.rounded(.down)) }
+        for i in 1...26 where t < Self.flight + Self.hop + 0.5 {
+            let back = Double(i) * 0.014; guard t - back > 0, t - back < Self.flight + Self.hop else { continue }
+            let p = at(t - back), k = 1 - CGFloat(i) / 27; puff(CGPoint(x: p.x + (noise(i) - 0.5) * r * 1.5, y: p.y + (noise(i + 50) - 0.5) * r * 1.5 - CGFloat(back) * r * 2), r * (0.08 + 0.16 * noise(i + 9)) * k, 0.75 * k)
+        }
+        for (n, (when, p)) in [(Self.flight, a), (Self.flight + Self.hop, b)].enumerated() {
+            let u = CGFloat(t - when); guard u > 0, u < 0.7 else { continue }
+            for i in 0..<18 { let g = noise(i + n * 40) * 2 * .pi, v = r * (3 + 7 * noise(i + 90 + n * 40)); puff(CGPoint(x: p.x + cos(g) * v * u, y: p.y - r * 0.6 + sin(g) * v * u - 9 * r * u * u), r * (0.06 + 0.13 * noise(i + 140)), 0.9 * (1 - u / 0.7)) }
+        }
+        let c = at(t), still = t > Self.flight + Self.hop + 0.22, turn = still ? 0.6 : CGFloat(t) * -9
+        NSGraphicsContext.saveGraphicsState()
+        let sh = NSShadow(); sh.shadowColor = NSColor(srgbRed: 0.03, green: 0.01, blue: 0.10, alpha: 0.6); sh.shadowBlurRadius = 10; sh.set()
+        let ball = NSBezierPath(); for i in 0..<28 { let g = CGFloat(i) / 28 * 2 * .pi, q = r * (0.96 + 0.07 * noise(i + 300)), p = CGPoint(x: c.x + cos(g + turn) * q, y: c.y + sin(g + turn) * q); i == 0 ? ball.move(to: p) : ball.line(to: p) }
+        ball.close(); ball.lineJoinStyle = .round; NSColor.white.setFill(); ball.fill(); NSGraphicsContext.restoreGraphicsState()
+        NSGraphicsContext.saveGraphicsState(); ball.addClip()
+        NSGradient(colors: [.white, NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: 1), NSColor(srgbRed: 0.58, green: 0.68, blue: 0.86, alpha: 1)], atLocations: [0, 0.5, 1], colorSpace: .sRGB)!
+            .draw(fromCenter: CGPoint(x: c.x - r * 0.35, y: c.y + r * 0.4), radius: 0, toCenter: c, radius: r * 1.15, options: .drawsAfterEndingLocation)
+        for i in 0..<9 { let g = noise(i + 400) * 2 * .pi + turn, d = r * 0.8 * noise(i + 420).squareRoot(), s = r * (0.06 + 0.10 * noise(i + 440)), p = CGPoint(x: c.x + cos(g) * d, y: c.y + sin(g) * d)
+            NSColor(srgbRed: 0.50, green: 0.60, blue: 0.80, alpha: 0.30).setFill(); NSBezierPath(ovalIn: CGRect(x: p.x - s, y: p.y - s, width: s * 2, height: s * 1.6)).fill() }
+        NSGraphicsContext.restoreGraphicsState()
     }
     /// Degrees each ski leans out, `t` seconds after it tips over: a fall, then smaller and smaller bounces.
     static func fall(_ t: Double) -> Double {
@@ -193,9 +230,9 @@ extension HUD {
     private func trailsPage(_ a: CGRect, _ g: GameState) {
         heading(a, a.maxY - 28, "Choose a trail")
         for (i, q) in Grade.allCases.enumerated() {
-            let r = CGRect(x: a.minX + CGFloat(i) * 138, y: a.maxY - 82, width: 130, height: 40)
+            let r = CGRect(x: a.minX + CGFloat(i) * (min((a.width - 24) / 4, 214) + 8), y: a.maxY - 82, width: min((a.width - 24) / 4, 214), height: 40)
             option(r, "grade\(i)", .grade(q), Page.trails.color, selected: g.grade == q, radius: 9)
-            sign(q, CGPoint(x: r.minX + 24, y: r.midY)); text(q.rawValue, CGPoint(x: r.midX + 12, y: r.midY - 9), 15, .bold, align: 0.5)
+            sign(q, CGPoint(x: r.minX + (q == .extreme ? 26 : 20), y: r.midY)); text(q.rawValue, CGPoint(x: r.midX + (q == .extreme ? 20 : 12), y: r.midY - 8), 14, .bold, align: 0.5)
         }
         let list = Mountain.all.indices.filter { Mountain.all[$0].grade == g.grade }, gap: CGFloat = 12, cw = min((a.width - 36) / 4, 260), ch = min((a.height - 96) / 3 - gap, 158)
         for (n, i) in list.enumerated() {
@@ -225,13 +262,14 @@ extension HUD {
         text(h.run, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 1, alpha: 0.85))
         text(best.map(HUD.clock) ?? "\(h.length.formatted()) m", CGPoint(x: r.maxX - 12, y: r.minY + 8), 12, .semibold, best == nil ? NSColor(white: 1, alpha: 0.85) : HUD.green, align: 1)
     }
-    private func sign(_ g: Grade, _ c: CGPoint) {
+    func sign(_ g: Grade, _ c: CGPoint) {
+        if g == .extreme { sign(.hard, CGPoint(x: c.x - 8, y: c.y)); sign(.hard, CGPoint(x: c.x + 8, y: c.y)); return }
         let b: NSBezierPath
         // Trail grade sign: circle, square or diamond.
         switch g {
         case .easy: b = NSBezierPath(ovalIn: CGRect(x: c.x - 8, y: c.y - 8, width: 16, height: 16)); NSColor(srgbRed: 0.20, green: 0.75, blue: 0.35, alpha: 1).setFill()
         case .medium: b = NSBezierPath(rect: CGRect(x: c.x - 7.5, y: c.y - 7.5, width: 15, height: 15)); NSColor(srgbRed: 0.20, green: 0.50, blue: 1, alpha: 1).setFill()
-        case .hard:
+        case .hard, .extreme:
             b = NSBezierPath(); b.move(to: CGPoint(x: c.x, y: c.y + 10)); b.line(to: CGPoint(x: c.x + 10, y: c.y)); b.line(to: CGPoint(x: c.x, y: c.y - 10)); b.line(to: CGPoint(x: c.x - 10, y: c.y)); b.close(); NSColor.black.setFill()
         }
         b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
@@ -328,11 +366,23 @@ extension HUD {
     // MARK: wipeout
     func wastedScreen(_ s: CGSize, _ w: World) {
         guard w.wasted > 0.02 else { return }
-        let k = CGFloat(w.wasted), y = s.height / 2, band = CGRect(x: 0, y: y - 120, width: s.width, height: 240)
-        NSGradient(colors: [0, 0.6, 0.6, 0].map { NSColor(white: 0, alpha: $0 * k) }, atLocations: [0, 0.35, 0.65, 1], colorSpace: .sRGB)!.draw(in: band, angle: 90)
-        let size = 104 + 40 * (1 - k), a = NSAttributedString(string: "WASTED", attributes: [.font: NSFont.systemFont(ofSize: size, weight: .black, width: .condensed), .kern: 5,
-            .foregroundColor: NSColor(srgbRed: 0.93, green: 0.07, blue: 0.09, alpha: k)])
-        a.draw(at: CGPoint(x: (s.width - a.size().width) / 2, y: y - a.size().height / 2))
+        let k = CGFloat(w.wasted), y = s.height / 2, size = s.height * (0.20 + 0.22 * pow(1 - k, 2)), font = NSFont.systemFont(ofSize: size, weight: .black, width: .compressed)
+        // Slams in large, then settles: a thick black outline, a glow, and letters shaded from pink to deep red.
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "wasted", attributes: [.font: font, .kern: size * 0.012])), letters = CGMutablePath()
+        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
+            for i in 0..<CTRunGetGlyphCount(run) {
+                var g = CGGlyph(), p = CGPoint.zero; CTRunGetGlyphs(run, CFRange(location: i, length: 1), &g); CTRunGetPositions(run, CFRange(location: i, length: 1), &p)
+                if let q = CTFontCreatePathForGlyph(font as CTFont, g, nil) { letters.addPath(q, transform: CGAffineTransform(translationX: p.x, y: p.y)) }
+            }
+        }
+        let b = letters.boundingBoxOfPath; guard let c = NSGraphicsContext.current?.cgContext else { return }
+        c.saveGState(); c.setAlpha(min(k * 1.3, 1)); c.translateBy(x: s.width / 2, y: y); c.rotate(by: -0.035); c.translateBy(x: -b.midX, y: -b.midY); c.beginTransparencyLayer(auxiliaryInfo: nil)
+        c.setLineJoin(.round); c.setShadow(offset: .zero, blur: 46, color: CGColor(srgbRed: 1, green: 0.10, blue: 0.36, alpha: 0.95))
+        c.addPath(letters); c.setLineWidth(size * 0.085); c.setStrokeColor(CGColor(srgbRed: 0.03, green: 0, blue: 0.02, alpha: 1)); c.strokePath(); c.setShadow(offset: .zero, blur: 0, color: nil)
+        c.saveGState(); c.addPath(letters); c.clip()
+        let ramp = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: [CGColor(srgbRed: 1, green: 0.42, blue: 0.62, alpha: 1), CGColor(srgbRed: 0.96, green: 0.10, blue: 0.26, alpha: 1), CGColor(srgbRed: 0.62, green: 0.01, blue: 0.08, alpha: 1)] as CFArray, locations: [0, 0.5, 1])!
+        c.drawLinearGradient(ramp, start: CGPoint(x: 0, y: b.maxY), end: CGPoint(x: 0, y: b.minY), options: []); c.restoreGState()
+        c.endTransparencyLayer(); c.restoreGState()
     }
 
     // MARK: catching

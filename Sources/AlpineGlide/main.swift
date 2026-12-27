@@ -35,7 +35,7 @@ func snapshot(_ path: String) throws {
             case "poles": if i == 30 { w.tracker.doubleClicked() }; let v = trailSteer(w.motion) * 0.6, q = Double(i % 50) / 50; if i > 60 { for n in 0..<2 { f[n].pos += .init(v, q < 0.6 ? 20 - q * 70 : 0) }; if q > 0.7 { f = [] } else { f = f.map { Finger(id: $0.id + i / 50 * 10, pos: $0.pos) } } }
             case "rail":
                 let g = Snow.rails(near: w.motion.z).first { $0.local(w.motion.x, w.motion.z).t < 2 }.map { ($0, $0.local(w.motion.x, w.motion.z)) }
-                let v = w.motion.airborne || w.motion.rail != nil ? 0 : g.map { $0.1.t > -45 ? min(max((atan2(-$0.1.side, 9) + $0.0.bearing - w.motion.heading) * 110, -26), 26) : trailSteer(w.motion) } ?? trailSteer(w.motion)
+                let v = w.motion.rail != nil ? railSteer(w.motion) : w.motion.airborne ? 0 : g.map { $0.1.t > -45 ? min(max((atan2(-$0.1.side, 9) + $0.0.bearing - w.motion.heading) * 110, -26), 26) : trailSteer(w.motion) } ?? trailSteer(w.motion)
                 handAt += min(max(v - handAt, -1.8), 1.8); f[0].pos.x += handAt; f[1].pos.x += handAt
             case "ramp":   // steer for the nearest jump
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
@@ -51,6 +51,7 @@ func snapshot(_ path: String) throws {
             }
         }
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
+        if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
         if i > frames - 130 {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)

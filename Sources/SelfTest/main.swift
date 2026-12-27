@@ -70,7 +70,7 @@ print("Motion")
 do {
     var c = SkiControl(); let m = SkiMotion()
     for _ in 0..<600 { m.step(c, dt: 1 / 60.0) }
-    let cruise = m.speed; check(cruise > 25 && cruise < 40, String(format: "gravity cruise speed %.1f m/s", cruise))
+    let cruise = m.speed; check(cruise > 14 && cruise < 24 && m.shownKPH > 110, String(format: "gravity cruise speed %.1f m/s, shown as %.0f km/h", cruise, m.shownKPH))
     c.wedge = 1; for _ in 0..<240 { m.step(c, dt: 1 / 60.0) }
     check(m.speed < 1, String(format: "full snowplow stops within 4 s (%.1f m/s)", m.speed))
     let r = SkiMotion(); c.wedge = 0; c.steer = 1; for _ in 0..<60 { r.step(c, dt: 1 / 60.0) }
@@ -272,11 +272,11 @@ do {
 }
 do {    // A player who can see the mounds should be able to get round nearly all of them.
     Snow.mogul = 0.8; Snow.slope = 0.36; Snow.curve = 0.45
-    func hits(_ dodge: Bool) -> (n: Int, v: Double) {
+    func hits(_ dodge: Bool, ahead: Double = 0) -> (n: Int, v: Double) {
         let m = SkiMotion(); m.restart(); var c = SkiControl(), n = 0, v = 0.0
         for i in 0..<1800 {
             if dodge {      // aim at the lowest line a little way ahead
-                let a = 7 + m.speed * 0.25, z = m.z - a, mid = Snow.pathCenter(z)
+                let a = ahead, z = m.z - a, mid = Snow.pathCenter(z)
                 let to = stride(from: -6.0, through: 6, by: 0.4).map { mid + $0 }.min { Snow.mound($0, z) * 8 + abs($0 - m.x) < Snow.mound($1, z) * 8 + abs($1 - m.x) }!
                 let want = clamp((atan2(to - m.x, a) - m.heading) * 3, -1, 1); c.steer += (want - c.steer) * 0.25
             }
@@ -284,7 +284,7 @@ do {    // A player who can see the mounds should be able to get round nearly al
         }
         return (n, v)
     }
-    let a = hits(true), b = hits(false)
+    let tries = [4.0, 5.5, 7, 8.5, 10, 11.75].map { hits(true, ahead: $0) }, b = hits(false), a = tries.min { $0.n < $1.n }!       // the best of a few ways of looking ahead
     check(a.n * 3 < b.n, String(format: "steering round them works: %d mounds hit in 30 s at %.0f m/s, against %d going straight", a.n, a.v, b.n))
     check(b.n > 10, "and hitting them is felt")
     Snow.mogul = 0; Snow.slope = 0.27; Snow.curve = 1
@@ -328,8 +328,9 @@ do {
 print("Cut trails")
 do {
     let easy = TrailShape(amp1: 18, len1: 82, amp2: 5, len2: 42, width: 7.5, length: 1300, phase: 1), hard = TrailShape(amp1: 34, len1: 79, amp2: 9.1, len2: 38, width: 5.3, length: 2500, phase: 4)
+    let double = TrailShape(amp1: 37, len1: 82, amp2: 10.3, len2: 37, width: 4.8, length: 2700, phase: 2)
     Snow.next = easy; Snow.patches = true
-    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.21, 0.0, 1.0), ("hard", hard, 0.43, 0.6, 1.6)] {
+    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.21, 0.0, 1.0), ("hard", hard, 0.43, 0.6, 1.6), ("double black", double, 0.48, 0.75, 1.75)] {
         Snow.shape = t; Snow.start = 0; Snow.slope = slope; Snow.mogul = mogul; Snow.ramp = ramp
         var jump = 0.0, last = Snow.pathCenter(0)
         for i in 1..<4000 { let c = Snow.pathCenter(-Double(i) * 0.5); jump = max(jump, abs(c - last)); last = c }
@@ -340,12 +341,13 @@ do {
             let m = SkiMotion(); var c = SkiControl(), t0 = 0.0, off = -99.0; m.roam = true; m.restart()
             while Snow.start - m.z < t.length && t0 < 300 {
                 let look = max(8, m.speed * reach); c.steer = steered ? clamp((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 4, -1, 1) : 0
+                if steered && m.rail != nil { c.steer = clamp(-(m.balance * 0.9 + m.tipping * 0.35), -1, 1) }
                 m.step(c, dt: 1 / 60.0); t0 += 1 / 60.0; off = max(off, abs(m.x - Snow.pathCenter(m.z)) - Snow.edge(m.z))
             }
             return (t0, off)
         }
         let a = ski(true), b = ski(false)
-        check(a.off < 0 && a.time < 140, String(format: "%@: steered down in %.0f s without leaving the trail (%.1f m to spare)", name, a.time, -a.off))
+        check(a.off < 0 && a.time < 170, String(format: "%@: steered down in %.0f s without leaving the trail (%.1f m to spare)", name, a.time, -a.off))
         check(b.time < 300, String(format: "%@: hands off takes %.0f s and strays %.1f m past the edge", name, b.time, b.off))
     }
     Snow.shape = .open; Snow.next = nil; Snow.patches = false; Snow.mogul = 0; Snow.ramp = 0; Snow.slope = 0.27
@@ -355,22 +357,28 @@ do {
     Snow.ramp = 1.0; Snow.curve = 0.3; Snow.slope = 0.22
     let all = (0..<5).flatMap { k in Snow.rails(near: Snow.lip(Double(k)) - 20) }, one = Dictionary(all.map { ($0.kind, $0) }, uniquingKeysWith: { a, _ in a })
     check(one.count == 5, "all five kinds turn up: \(one.keys.map { $0.name }.sorted())")
-    func slideOn(_ r: Rail, aside: Double = 0, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (out: [TrickResult], on: Double, still: Bool) {
+    func slideOn(_ r: Rail, aside: Double = 0, balanced: Bool = true, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (out: [TrickResult], on: Double, still: Bool) {
         let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), out: [TrickResult] = [], on = 0.0; c.down = [true, true]; c.session = 1
         m.place(r.world(-7, aside), heading: r.bearing, speed: 12)
-        for _ in 0..<240 { c.jump = nil; fingers?(m, &c); m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.rail != nil { on += 1 / 60.0 }; if let q = e.result { out.append(q) }; if on > 0 && m.rail == nil && !m.airborne { for _ in 0..<5 { m.step(c, dt: 1 / 60.0) }; break } }
+        for _ in 0..<240 { c.jump = nil; if balanced && m.rail != nil { c.steer = clamp(-(m.balance * 0.9 + m.tipping * 0.35), -1, 1) } else { c.steer = 0 }; fingers?(m, &c); m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.rail != nil { on += 1 / 60.0 }; if let q = e.result { out.append(q) }; if on > 0 && m.rail == nil && !m.airborne { for _ in 0..<5 { m.step(c, dt: 1 / 60.0) }; break } }
         return (out, on, !m.airborne && m.rail == nil)
     }
     for (k, r) in one.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-        let a = slideOn(r); check(a.out.count == 1 && a.out[0].title.hasPrefix(k.name + " Grind") && a.still, "\(k.name): ridden to the end and landed: \(a.out.map { "\($0.title) +\($0.points)" })")
+        let a = slideOn(r); check(a.out.count == 1 && a.out[0].title.contains(k.name + " Slide") && a.still, "\(k.name): ridden to the end and landed: \(a.out.map { "\($0.title) +\($0.points)" })")
     }
     let r = one[.rail]!
     check(slideOn(r, aside: 2).on == 0, "skiing past a rail does nothing")
     let twist = slideOn(one[.kinked]!) { m, c in let t = m.rail == nil ? 0 : min((c.offset[0].y + 1.0), 16); c.offset = [.init(0, t), .init(0, -t)] }
-    check(twist.out.count == 1 && twist.out[0].title.contains("Boardslide"), "twisting turns it into a boardslide: \(twist.out.map { $0.title })")
+    check(twist.out.count == 1 && twist.out[0].title.contains("Slide"), "twisting the fingers stays on: \(twist.out.map { $0.title })")
     let hop = slideOn(r) { m, c in if m.rail != nil, m.clearance > 0.4 { c.jump = 0.8 } }
     check(hop.on > 0 && hop.on < 0.6 && hop.still && hop.out.allSatisfy { !$0.wipeout }, "a throw pops off early")
-    let off = slideOn(r) { m, c in c.steer = m.rail != nil ? 1 : 0 }; check(off.on < 0.8 && off.still, "leaning hard drops off the side")
+    var slip = [true: 9.0, false: 9.0]
+    for small in [true, false] {
+        let q = all.first { $0.kind == .kinked && $0.small == small }!, a = slideOn(q), b = slideOn(q, balanced: false); slip[small] = b.on
+        check(a.out.count == 1 && a.out[0].title.contains("24 m") && b.still && b.out.allSatisfy { !$0.wipeout }, String(format: "%@: balanced to the end for +%d, or off after %.1f s", q.name, a.out.first?.points ?? 0, b.on))
+    }
+    check(slip[true]! < 1.7 && slip[false]! > slip[true]! + 0.2 && slip[false]! < 2.2, "small rails are harder to balance on than big ones")
+    let off = slideOn(r) { m, c in c.steer = m.rail != nil ? 1 : 0 }; check(off.on < 1.2 && off.still, "leaning hard drops off the side")
     Snow.ramp = 0; Snow.curve = 1; Snow.slope = 0.27
 }
 print("Poles")

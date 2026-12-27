@@ -134,61 +134,114 @@ struct MeshBuilder {
         m.tube(F3(0, 0.085, 0), F3(0, 0.10, 0), 0.055, 5, sides: 12); m.tube(F3(0, 1.03, 0), F3(0, 1.18, 0), 0.017, 5, sides: 8); m.tube(F3(0, 1.18, 0), F3(0, 1.20, 0), 0.023, 10, sides: 8)
         return m.v
     }
-    /// A rail or box along -z, its top following `Rail.Kind.height`, with a snow wedge up to its near end.
-    static func rail(_ k: Rail.Kind) -> [Vert] {
-        var m = MeshBuilder(); let L = Float(k.length), n = k == .rainbow ? 24 : 14
+    /// Something to slide on, along -z: a rounded bar whose top follows `Rail.Kind.height`, with a snow ramp up to its near end.
+    static func rail(_ k: Rail.Kind, small: Bool) -> [Vert] {
+        var m = MeshBuilder(); let L = Float(k.length), n = k == .rainbow ? 44 : 26, w = Float(Rail.width(k, small: small)), deep = k == .box ? 0.20 : min(w, 0.15), foot = max(w * 1.4, 0.30), arc = 18
         func h(_ t: Float) -> Float { Float(k.height(Double(t))) }
+        // Cross-section: a full round for narrow bars, and a wide one with a gently domed top for the rest.
+        let ring = (0..<arc * 2).map { i -> (p: SIMD2<Float>, n: SIMD2<Float>) in
+            let g = Float(i) / Float(arc * 2) * 2 * .pi, c = cos(g), s = sin(g), flat: Float = w > deep * 1.2 ? 0.55 : 1
+            let x = w * (c < 0 ? -1 : 1) * pow(abs(c), flat), y = deep * (s < 0 ? -1 : 1) * pow(abs(s), flat == 1 ? 1 : 0.8)
+            return (SIMD2(x, y - deep), normalize(SIMD2(c / w, s / deep)))
+        }
         for i in 0..<n {
-            let a = L * Float(i) / Float(n), b = L * Float(i + 1) / Float(n), ha = h(a), hb = h(b)
-            switch k {
-            case .box:
-                let w: Float = 0.32
-                m.quad([F3(-w, ha, -a), F3(w, ha, -a), F3(w, hb, -b), F3(-w, hb, -b)], F3(0, 1, 0), 10)
-                for s: Float in [-1, 1] {
-                    m.quad([F3(s * w, ha, -a), F3(s * w, hb, -b), F3(s * w, -0.5, -b), F3(s * w, -0.5, -a)], F3(s, 0, 0), 5)
-                    m.tube(F3(s * w, ha, -a), F3(s * w, hb, -b), 0.022, 3, sides: 8)
-                }
-            case .log: m.tube(F3(0, ha - 0.20, -a), F3(0, hb - 0.20, -b), 0.20, 10, sides: 14)
-            default: m.tube(F3(0, ha - 0.045, -a), F3(0, hb - 0.045, -b), 0.045, 10, sides: 12)
+            let a = L * Float(i) / Float(n), b = L * Float(i + 1) / Float(n), ha = h(a), hb = h(b), band: Float = i % 7 == 6 ? 8 : 10
+            for q in ring.indices {
+                let u = ring[q], v = ring[(q + 1) % ring.count], mat: Float = u.p.y + v.p.y < -deep * 2.3 ? 5 : band
+                let V = [(u, a, ha), (v, a, ha), (v, b, hb), (u, b, hb)].map { Vert(pos: F4($0.0.p.x, $0.2 + $0.0.p.y, -$0.1, mat), nrm: F4($0.0.n.x, $0.0.n.y, 0, 0)) }
+                m.tri(V[0], V[1], V[2]); m.tri(V[0], V[2], V[3])
             }
         }
-        if k == .box { m.quad([F3(-0.32, h(L), -L), F3(0.32, h(L), -L), F3(0.32, -0.5, -L), F3(-0.32, -0.5, -L)], F3(0, 0, -1), 5) } else {
-            for t in stride(from: Float(0.6), through: L, by: (L - 1.2) / 3) { m.tube(F3(0, -0.6, -t), F3(0, h(t) - (k == .log ? 0.2 : 0.06), -t), k == .log ? 0.09 : 0.035, k == .log ? 7 : 5, sides: 8) }
+        for t in [Float(0), L] {        // domed ends
+            let z: Float = t == 0 ? 1 : -1, tip = Vert(pos: F4(0, h(t) - deep, -t + z * 0.07, 3), nrm: F4(0, 0, z, 0))
+            for q in ring.indices { let u = ring[q], v = ring[(q + 1) % ring.count]; m.tri(tip, Vert(pos: F4(u.p.x, h(t) + u.p.y, -t, 3), nrm: F4(normalize(F3(u.n.x, u.n.y, z)), 0)), Vert(pos: F4(v.p.x, h(t) + v.p.y, -t, 3), nrm: F4(normalize(F3(v.n.x, v.n.y, z)), 0))) }
         }
-        let w: Float = 0.75, e = Float(Rail.wedge), y = h(0) - 0.02
-        m.quad([F3(-w, -0.06, e), F3(w, -0.06, e), F3(w, y, 0.02), F3(-w, y, 0.02)], normalize(F3(0, e, y)), 12)
-        for s: Float in [-1, 1] { m.quad([F3(s * w, -0.06, e), F3(s * w, y, 0.02), F3(s * (w + 0.5), -0.5, 0.02), F3(s * (w + 0.5), -0.5, e)], normalize(F3(s, 0.7, 0)), 12) }
-        m.quad([F3(-w, y, 0.02), F3(w, y, 0.02), F3(w + 0.5, -0.5, -0.25), F3(-w - 0.5, -0.5, -0.25)], normalize(F3(0, 0.5, -1)), 12)
+        // Splayed legs with a brace between each pair and a collar where they meet the bar.
+        let count = Int(L / 3.4); for i in 0...count {
+            let t = 0.5 + (L - 1.0) * Float(i) / Float(count), top = h(t) - deep * 1.6, spread = w * 0.55
+            for s: Float in [-1, 1] { m.tube(F3(s * spread, top, -t), F3(s * foot, -0.9, -t), 0.032, 5, sides: 12); m.tube(F3(s * spread, top - 0.05, -t), F3(s * (spread + 0.01), top + 0.03, -t), 0.05, 3, sides: 12) }
+            m.tube(F3(-(spread + foot) / 2, top * 0.45, -t), F3((spread + foot) / 2, top * 0.45, -t), 0.018, 5, sides: 8)
+        }
+        let v = Float(Rail.mouth), e = Float(Rail.wedge), y = h(0) - 0.02
+        m.quad([F3(-v, -0.10, e), F3(v, -0.10, e), F3(v, y, 0.02), F3(-v, y, 0.02)], normalize(F3(0, e, y)), 12)
+        for s: Float in [-1, 1] { m.quad([F3(s * v, -0.10, e), F3(s * v, y, 0.02), F3(s * (v + 0.6), -0.9, 0.02), F3(s * (v + 0.6), -0.9, e)], normalize(F3(s, 0.7, 0)), 12) }
+        m.quad([F3(-v, y, 0.02), F3(v, y, 0.02), F3(v + 0.6, -0.9, -0.35), F3(-v - 0.6, -0.9, -0.35)], normalize(F3(0, 0.5, -1)), 12)
         return m.v
     }
+    mutating func bend(_ p: [F3], _ r: Float, _ mat: Float, sides: Int = 12) { for i in 1..<p.count { tube(p[i - 1], p[i], r, mat, sides: sides) } }
     /// A chairlift chair hanging from its grip at the origin, facing +z. The seat is 2.5 m down.
     static func chair() -> [Vert] {
         var m = MeshBuilder(); let w: Float = 1.0
-        m.box(F3(0, -0.02, 0), F3(0.07, 0.09, 0.22), 5); m.tube(F3(0, 0, 0), F3(0, -0.9, -0.42), 0.035, 3); m.tube(F3(0, -0.9, -0.42), F3(0, -1.45, -0.42), 0.035, 3)
-        m.tube(F3(-w, -1.45, -0.42), F3(w, -1.45, -0.42), 0.03, 3)
+        // Grip: jaws round the cable, a spring barrel and two guide wheels.
+        m.box(F3(0, 0.0, 0), F3(0.055, 0.075, 0.20), 5); m.box(F3(0.075, -0.02, 0), F3(0.03, 0.05, 0.12), 3); m.tube(F3(-0.10, -0.07, -0.16), F3(-0.10, -0.07, 0.16), 0.045, 3, sides: 16)
+        for z: Float in [-0.24, 0.24] { m.tube(F3(-0.03, 0.05, z), F3(0.03, 0.05, z), 0.055, 5, sides: 16) }
+        // The arm curves back behind the seat, then meets the frame at a bracket with bolts.
+        m.bend([F3(0, -0.05, 0), F3(0, -0.25, -0.03), F3(0, -0.50, -0.14), F3(0, -0.75, -0.30), F3(0, -0.95, -0.40), F3(0, -1.20, -0.43), F3(0, -1.45, -0.43)], 0.038, 3, sides: 14)
+        m.box(F3(0, -1.45, -0.42), F3(0.16, 0.055, 0.05), 5); for x: Float in [-0.11, 0.11] { m.tube(F3(x, -1.45, -0.48), F3(x, -1.45, -0.36), 0.016, 3, sides: 6) }
+        // One bent tube each side runs from the top bar down the back and along under the seat.
+        m.tube(F3(-w + 0.12, -1.45, -0.42), F3(w - 0.12, -1.45, -0.42), 0.032, 3, sides: 14)
         for s: Float in [-1, 1] {
-            m.tube(F3(s * w, -1.45, -0.42), F3(s * w, -2.52, -0.30), 0.026, 3); m.tube(F3(s * w, -2.52, -0.30), F3(s * w, -2.52, 0.28), 0.026, 3)
-            m.tube(F3(s * w, -2.05, -0.34), F3(s * w, -2.16, 0.46), 0.018, 3)
+            m.bend([F3(s * (w - 0.12), -1.45, -0.42), F3(s * (w - 0.03), -1.48, -0.42), F3(s * w, -1.57, -0.42), F3(s * w, -2.38, -0.36), F3(s * w, -2.50, -0.31), F3(s * w, -2.56, -0.20), F3(s * w, -2.56, 0.26)], 0.028, 3)
+            m.bend([F3(s * (w - 0.02), -2.05, -0.36), F3(s * (w - 0.02), -2.10, 0.0), F3(s * (w - 0.02), -2.16, 0.40), F3(s * (w - 0.08), -2.17, 0.46)], 0.019, 3)      // safety bar arm
+            m.tube(F3(s * (w + 0.03), -2.05, -0.36), F3(s * (w - 0.07), -2.05, -0.36), 0.036, 5, sides: 14)
+            m.box(F3(s * (w - 0.02), -2.25, 0.02), F3(0.035, 0.018, 0.20), 5)                              // armrest
+            // Footrest hanging from the bar.
+            m.bend([F3(s * 0.30, -2.17, 0.46), F3(s * 0.30, -2.60, 0.58), F3(s * 0.30, -2.86, 0.62)], 0.014, 3, sides: 8); m.tube(F3(s * 0.12, -2.86, 0.62), F3(s * 0.52, -2.86, 0.62), 0.022, 5)
         }
-        m.box(F3(0, -2.49, 0), F3(w - 0.03, 0.045, 0.29), 10); m.box(F3(0, -2.10, -0.33), F3(w - 0.03, 0.27, 0.035), 10)
-        m.tube(F3(-w, -2.16, 0.46), F3(w, -2.16, 0.46), 0.022, 3); m.tube(F3(-0.42, -2.16, 0.46), F3(0.42, -2.16, 0.46), 0.036, 5)
+        m.tube(F3(-w + 0.08, -2.17, 0.46), F3(w - 0.08, -2.17, 0.46), 0.021, 3, sides: 14)
+        for x: Float in [-0.52, 0.52] { m.tube(F3(x - 0.27, -2.17, 0.46), F3(x + 0.27, -2.17, 0.46), 0.036, 5, sides: 16) }
+        for x: Float in [-0.6, 0, 0.6] { m.tube(F3(x, -2.56, -0.26), F3(x, -2.56, 0.24), 0.018, 3, sides: 8) }
+        // Padded seat and back in three places each, with a stitched gap between them.
+        for i in -1...1 {
+            let x = Float(i) * 0.64
+            m.box(F3(x, -2.50, -0.01), F3(0.305, 0.030, 0.27), 5); m.box(F3(x, -2.455, 0.0), F3(0.295, 0.022, 0.255), 10, taper: 0.93)
+            m.box(F3(x, -2.09, -0.375), F3(0.305, 0.29, 0.018), 5); m.box(F3(x, -2.09, -0.340), F3(0.290, 0.27, 0.022), 10, taper: 0.95)
+        }
+        m.quad([F3(-0.16, -1.86, -0.396), F3(0.16, -1.86, -0.396), F3(0.16, -2.12, -0.396), F3(-0.16, -2.12, -0.396)], F3(0, 0, -1), 8)      // number plate on the back
         return m.v
     }
     /// A lift tower. The origin is at cable height, between the two cables.
     static func liftTower() -> [Vert] {
-        var m = MeshBuilder(); m.tube(F3(0, -16, 0), F3(0, 0.5, 0), 0.26, 10, sides: 16); m.box(F3(0, 0.45, 0), F3(2.5, 0.13, 0.16), 10)
+        var m = MeshBuilder(); m.tube(F3(0, -16, 0), F3(0, -5, 0), 0.30, 10, sides: 22); m.tube(F3(0, -5, 0), F3(0, 0.55, 0), 0.24, 10, sides: 22)
+        for y: Float in [-10, -5] { m.tube(F3(0, y - 0.05, 0), F3(0, y + 0.05, 0), 0.40, 5, sides: 22); for i in 0..<10 { let g = Float(i) / 10 * 2 * .pi; m.tube(F3(cos(g) * 0.35, y - 0.09, sin(g) * 0.35), F3(cos(g) * 0.35, y + 0.09, sin(g) * 0.35), 0.02, 3, sides: 6) } }
+        // Ladder up the back, and a number board on the front.
+        for s: Float in [-1, 1] { m.tube(F3(s * 0.19, -14, 0.42), F3(s * 0.19, 0.9, 0.42), 0.018, 3, sides: 6) }
+        for i in 0..<48 { let y = -13.8 + 0.3 * Float(i); m.tube(F3(-0.19, y, 0.42), F3(0.19, y, 0.42), 0.012, 3, sides: 5) }
+        m.box(F3(0, -3.2, -0.30), F3(0.34, 0.34, 0.02), 8); m.box(F3(0, -3.2, -0.325), F3(0.27, 0.27, 0.005), 10)
+        // Crossarm with braces, and a walkway with a rail beside each row of wheels.
+        m.box(F3(0, 0.52, 0), F3(2.45, 0.12, 0.13), 10); m.box(F3(0, 0.66, 0), F3(2.45, 0.02, 0.17), 5)
         for s: Float in [-1, 1] {
-            m.box(F3(s * 2, 0.24, 0), F3(0.05, 0.10, 0.9), 5)
-            for i in 0..<4 { let z = -0.66 + 0.44 * Float(i); m.tube(F3(s * 2 - 0.05, 0.16, z), F3(s * 2 + 0.05, 0.16, z), 0.14, 5, sides: 14) }
+            m.tube(F3(s * 0.18, -0.75, 0), F3(s * 1.45, 0.42, 0), 0.06, 10)
+            m.box(F3(s * 2, 0.36, 0), F3(0.05, 0.06, 0.95), 5); m.tube(F3(s * 2, 0.36, 0), F3(s * 2, 0.50, 0), 0.07, 3)
+            for i in 0..<6 {
+                let z = -0.85 + 0.34 * Float(i)
+                m.tube(F3(s * 2 - 0.055, 0.17, z), F3(s * 2 + 0.055, 0.17, z), 0.145, 5, sides: 20); m.tube(F3(s * 2 - 0.065, 0.17, z), F3(s * 2 + 0.065, 0.17, z), 0.065, 3, sides: 12)
+                m.box(F3(s * 2 + 0.08, 0.27, z), F3(0.012, 0.11, 0.03), 3)
+            }
+            m.box(F3(s * 2.55, -0.10, 0), F3(0.22, 0.02, 1.15), 3)
+            for z: Float in [-1.1, 0, 1.1] { m.tube(F3(s * 2.75, -0.10, z), F3(s * 2.75, 0.85, z), 0.016, 3, sides: 6) }
+            for y: Float in [0.40, 0.85] { m.tube(F3(s * 2.75, y, -1.1), F3(s * 2.75, y, 1.1), 0.016, 3, sides: 6) }
+            m.tube(F3(s * 2.45, 0.42, 0), F3(s * 2.60, -0.10, 0), 0.03, 5)
         }
+        m.box(F3(0, 0.95, 0), F3(0.05, 0.30, 0.05), 5); m.tube(F3(0, 1.20, 0), F3(0, 1.32, 0.0), 0.12, 8, sides: 14)       // lamp
         return m.v
     }
-    static func cable() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0, 1), 0.022, 10, sides: 6); return m.v }
-    /// The top station: a wheel the cable turns around, under a roof.
+    static func cable() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0, 1), 0.024, 5, sides: 8); return m.v }
+    /// The top station: a spoked wheel the cable turns around, a motor house, a hut with windows, and lights.
     static func liftStation() -> [Vert] {
-        var m = MeshBuilder(); m.tube(F3(0, -0.06, 0), F3(0, 0.06, 0), 2.0, 5, sides: 36); m.tube(F3(0, -8, 0), F3(0, 0.9, 0), 0.35, 5, sides: 16)
-        m.box(F3(0, 1.25, 0.4), F3(3.0, 0.40, 3.2), 10); m.box(F3(0, 1.70, 0.4), F3(3.2, 0.10, 3.4), 12)
-        for s: Float in [-1, 1] { m.box(F3(s * 2.7, -3.4, 3.0), F3(0.14, 4.4, 0.14), 5) }
+        var m = MeshBuilder(); let n = 40
+        for i in 0..<n { let a = Float(i) / Float(n) * 2 * .pi, b = Float(i + 1) / Float(n) * 2 * .pi; m.tube(F3(cos(a) * 1.95, 0, sin(a) * 1.95), F3(cos(b) * 1.95, 0, sin(b) * 1.95), 0.085, 10, sides: 10) }
+        for i in 0..<8 { let a = Float(i) / 8 * 2 * .pi; m.tube(F3(cos(a) * 0.3, 0, sin(a) * 0.3), F3(cos(a) * 1.9, 0, sin(a) * 1.9), 0.05, 3) }
+        m.tube(F3(0, -0.16, 0), F3(0, 0.16, 0), 0.38, 5, sides: 22); m.tube(F3(0, -9, 0), F3(0, 0.9, 0), 0.36, 5, sides: 20)
+        // Rounded housing: stacked slabs, a white stripe, and snow lying on top.
+        m.box(F3(0, 1.10, 0.5), F3(2.9, 0.28, 3.3), 10, taper: 0.97); m.box(F3(0, 1.45, 0.5), F3(2.8, 0.09, 3.2), 8); m.box(F3(0, 1.72, 0.5), F3(2.7, 0.20, 3.1), 10, taper: 0.86); m.box(F3(0, 1.99, 0.5), F3(2.35, 0.09, 2.7), 12, taper: 0.88)
+        for i in 0..<7 { m.box(F3(-1.8 + 0.6 * Float(i), 1.10, -2.80), F3(0.20, 0.035, 0.03), 5) }
+        for s: Float in [-1, 1] { m.box(F3(s * 2.6, 0.75, -2.6), F3(0.12, 0.08, 0.10), 8); m.tube(F3(s * 2.55, -9, 3.2), F3(s * 2.55, 0.9, 3.2), 0.15, 5, sides: 14); m.tube(F3(s * 2.55, -1.6, 3.2), F3(s * 1.2, 0.8, 3.2), 0.07, 5) }
+        // The operator's hut stands off to the side, on the snow.
+        let c = F3(6.2, -4.4, 1.0); m.box(c, F3(1.3, 1.35, 1.3), 7); m.box(c + F3(0, 1.50, 0), F3(1.65, 0.13, 1.65), 5); m.box(c + F3(0, 1.72, 0), F3(1.6, 0.13, 1.6), 12, taper: 0.86)
+        m.box(c + F3(0, 0.30, -1.31), F3(0.80, 0.45, 0.02), 8); m.box(c + F3(0, 0.30, -1.335), F3(0.72, 0.38, 0.01), 2); m.box(c + F3(0, 0.30, -1.345), F3(0.02, 0.40, 0.01), 8)
+        m.box(c + F3(-1.31, -0.25, 0.3), F3(0.02, 0.95, 0.42), 10)
+        for i in 0..<6 { m.box(c + F3(0, -1.2 + 0.42 * Float(i), 0), F3(1.33, 0.02, 1.33), 5) }
         return m.v
     }
     static func pole() -> [Vert] {

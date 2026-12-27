@@ -125,11 +125,22 @@ final class World {
 
     private(set) var stackNews: (points: Int, time: Float)?      // the last stack banked (+) or lost (-)
     private(set) var restartedAt: Float = -10, polesAt: Float = -10
+    private var railTurn: Float = 0        // -1 or 1 with the skis across a rail
+    private var railMix: Float = 0        // 1 while riding a rail
+    // MARK: focus
+    /// Slows time while it is on. The charge drains as it is used and builds back up by itself.
+    private(set) var focusing = false, charge = 1.0, focusGlow: Float = 0
+    func toggleFocus() { if focusing { focusing = false } else if charge > 0.08 { focusing = true } }
+    /// `dt` is real time, not slowed time.
+    func runFocus(_ dt: Double) {
+        if focusing { charge -= dt / 5; if charge <= 0 { charge = 0; focusing = false } } else { charge = min(charge + dt / 40, 1) }
+        focusGlow += ((focusing ? 1 : motion.rail != nil ? 0.55 : 0) - focusGlow) * easing(8, Float(dt)); skiDown.w = focusGlow
+    }
     private var polesOut: Float = 0, sink: Float = 0.078
     private(set) var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[], [], [], []]
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[], [], [], []]; focusing = false; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
@@ -178,11 +189,16 @@ final class World {
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
         let clear = Float(motion.clearance), onRail = motion.rail != nil, air = motion.airborne || onRail
-        sink += ((air ? -0.02 : 0.078) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
+        sink += ((onRail ? -0.004 : air ? -0.02 : 0.078) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
         // Skis rest on the ramp and hang straight over its lip. In the air, only the plain snow below counts.
-        let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
+        let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air && !onRail ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
+        let onto = motion.rail; railMix += ((onRail ? 1 : 0) - railMix) * easing(onRail ? 14 : 8, dt)
+        // Sideways across the rail once off its ramp. A twist of the fingers picks which way they face.
+        let across: Float = onto.map { $0.local(motion.x, motion.z).t < -1.6 ? 0 : tricks.slide < -0.4 ? -1 : tricks.slide > 0.4 ? 1 : railTurn < -0.1 ? -1 : railTurn > 0.1 || $0.id % 2 == 0 ? 1 : -1 } ?? 0
+        railTurn += (across - railTurn) * easing(across == 0 ? 18 : 30, dt); let tipped = Float(motion.balance) * railMix
         func under(_ x: Float, _ z: Float) -> Float {
             let X = Double(x) + origin.x, Z = Double(z) + origin.y
+            if let r = onto { return Float(r.top(r.local(X, Z).t) - Snow.slope * origin.y) }        // flat on the steel, not following the snow below
             return height(x, z) - Float(Snow.kicker(X, Z)) + (air ? 0 : Float(Snow.kicker(X, Z, held: onRamp)))
         }
         if motion.tookOff != nil && motion.offRamp { airPitch = Float(2 * Snow.ramp / Snow.rampLength) }
@@ -201,14 +217,16 @@ final class World {
             // A single lifted finger raises that ski. With no fingers down both skis just glide.
             let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
-            let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
-            let y = yawS + slide * 1.30 + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 - side * wedge * 0.38 + side * wreck * 0.5 + slide * 0.40
+            let sq = 1 - railMix       // on a rail the skis come together over the middle
+            let lat = side * mixf(0.17, 0.15, sq) + Float(clamp(off.x, -50, 50)) * 0.011 * sq, fore = Float(clamp(off.y, -40, 40)) * 0.012 * sq
+            let y = yawS + slide * 1.30 * sq + railTurn * 1.42 + edge * 0.16 * sq - side * wedge * 0.30 * sq + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 * sq - side * wedge * 0.38 * sq + side * wreck * 0.5 + slide * 0.40 * sq
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
-            var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
+            let apart = normalize(mix(SR, r0, t: railMix))      // one ski in front of the other when sideways
+            var p = F3(x, 0, z) + apart * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
             p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
-            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85, f0.z))
+            let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 - dot(f0, SR) * tipped * 0.42, f0.z))
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
@@ -245,11 +263,11 @@ final class World {
     }
     /// Rails close enough to see, one list for each kind.
     func rails() -> [[Inst]] {
-        var out = [[Inst]](repeating: [], count: Rail.Kind.allCases.count)
+        var out = [[Inst]](repeating: [], count: Rail.Kind.allCases.count * 2)
         guard skyCycle else { return out }
         for r in Snow.rails(near: motion.z) {
             let b = Float(r.bearing), drop = Float((r.to - r.from) / r.kind.length), o = F3(Float(r.x - origin.x), Float(r.from - Snow.slope * origin.y), Float(r.z - origin.y))
-            out[r.kind.rawValue].append(Inst(m: basis(F3(cos(b), 0, sin(b)), F3(0, 1, 0), F3(-sin(b), -drop, cos(b)), o), color: [F4(0.75, 0.03, 0.04, 1), F4(0.02, 0.25, 0.75, 1), F4(0.85, 0.45, 0.02, 1), F4(0.02, 0.45, 0.25, 1), F4(0.10, 0.055, 0.03, 1)][r.kind.rawValue]))
+            out[r.kind.rawValue * 2 + (r.small ? 1 : 0)].append(Inst(m: basis(F3(cos(b), 0, sin(b)), F3(0, 1, 0), F3(-sin(b), -drop, cos(b)), o), color: r.small ? F4(0.78, 0.025, 0.035, 1) : F4(0.02, 0.17, 0.80, 1)))
         }
         return out
     }
@@ -316,7 +334,9 @@ final class World {
         let F = F3(sin(camYaw), 0, -cos(camYaw)), focus = F3(focus.x, calm(focus.x, focus.z), focus.z)
         var e3 = focus - F * (2.75 + speed * 0.5 - min(clear, 1) * 0.35) + F3(0, 1.62 + clear * 0.70 + dip * 0.6, 0)
         e3 = clearOfTrees(e3); e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
-        let l3 = focus + F * 3.4 + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)
+        // Closer and to one side on a rail, to see the skis on the steel.
+        let S = F3(cos(camYaw), 0, sin(camYaw)); e3 += (F * 0.75 + S * 0.62 + F3(0, -0.32, 0)) * railMix
+        let l3 = focus + F * (3.4 - 1.2 * railMix) + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)
         var e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42 + clear + dip, 0)
         var l1 = e1 + F * 3 + F3(0, -1.60, 0)
         // In first person the view goes around with the skis.
@@ -338,7 +358,7 @@ final class World {
         fwd = normalize(look - eye)
         let r = normalize(cross(fwd, sky)), u = cross(r, fwd)
         right = r * cos(camRoll) - u * sin(camRoll); up = cross(right, fwd)
-        tanY = tan((mixf(50, 68, view) + min(speed, 1.2) * 10) * .pi / 360)
+        tanY = tan((mixf(50, 68, view) + min(speed * 1.6, 1.3) * 10 - focusGlow * 7) * .pi / 360)
     }
 
     /// Trees and trail flags near the camera, generated from their row number so they never change.

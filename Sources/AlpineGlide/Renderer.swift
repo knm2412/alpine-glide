@@ -53,7 +53,7 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.map { MeshBuilder.rail($0) } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation()]
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation()]
         func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
@@ -214,7 +214,7 @@ final class Renderer {
         u.viewProj = perspective(tanX: tx, tanY: w.tanY, near: near) * viewMatrix(eye: w.eye, right: w.right, up: w.up, fwd: w.fwd)
         let patchC = w.focus + F3(0, 0, -2.0)
         u.shadowNear = shadowMatrix(center: patchC, sun: m.sun, extent: 7, depth: 14, size: 2048)
-        u.shadowFar = shadowMatrix(center: w.focus + (w.ride == nil ? F3(0, -12, -52) : F3(0, 12, 52)), sun: m.sun, extent: 85, depth: 160, size: 3072)
+        u.shadowFar = shadowMatrix(center: w.focus + (w.ride == nil ? F3(0, -12, -52) : F3(0, 8, 32)), sun: m.sun, extent: 85, depth: 160, size: 3072)
         u.cam = F4(w.eye, w.time); u.right = F4(w.right, tx); u.up = F4(w.up, w.tanY); u.fwd = F4(w.fwd, near)
         u.sunDir = F4(m.sun, m.night); u.sunCol = F4(m.sunCol, m.exposure); u.zenith = F4(m.zenith, m.cloud); u.horizon = F4(m.horizon, m.aurora)
         u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(Snow.slope), Float(w.motion.speed))

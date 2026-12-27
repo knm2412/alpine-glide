@@ -52,6 +52,8 @@ final class GameWindow: NSWindow {
 }
 
 /// Finger offset that steers for the right-hand flag of jump `k`.
+/// Small corrections against the lean, to stay on a rail.
+func railSteer(_ m: SkiMotion) -> Double { min(max(-(m.balance * 26 + m.tipping * 9), -20), 20) }
 func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
     let lip = Snow.lip(k), to = max(m.z - lip, 3) < 14 ? lip : m.z - 14
     let off = Snow.pathCenter(to) + Snow.rampSide(k) + 3.7 - m.x
@@ -59,7 +61,7 @@ func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
 }
 
 /// Finger offset that follows the middle of the trail.
-func trailSteer(_ m: SkiMotion) -> Double { let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
+func trailSteer(_ m: SkiMotion) -> Double { if m.rail != nil { return railSteer(m) }; let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
 
 /// Plays the live game by itself (--autoplay): every hill, every lesson, then combos and a wipeout in Free Ski.
 /// Fingers enter exactly where real ones do.
@@ -136,7 +138,7 @@ final class Autoplay {
         let x = phase == 1 && clock > 0.5 ? flagSteer(m, k) : 0      // land centred first, so neutral is straight ahead
         app.touched([Finger(id: 880, pos: .init(46 + x, 37)), Finger(id: 881, pos: .init(76 + x, 37))], at: now)
         flattest = max(flattest, w.flagBend)
-        if phase == 1 && w.flagHits > before { phase = 2; clock = 0 }
+        if w.flagHits > before { before = w.flagHits; phase = 2; clock = 0 }        // brushing another starts the wait again
         if phase == 2 && clock > 3.3 || clock > 40 {
             say(phase == 2 && flattest > 1.4 && w.flagBend < 0.01, String(format: "Flags: bent %.0f degrees, then %@", flattest * 180 / .pi, w.flagBend < 0.01 ? "stood back up" : "stayed down")); stop = 99; reset()
         }
@@ -354,6 +356,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         }
         if k == "c" { world.firstPerson.toggle(); return }
         if k == "p" { world.tracker.doubleClicked(); return }
+        if k == "e", case .free = state.mode { world.toggleFocus(); return }
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
@@ -386,8 +389,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         autoplay?.step(now: now, dt: dt)
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? 1 : state.school != nil ? 0.5 : state.profile.airTime
-        timeScale += (slow - timeScale) * (1 - exp(-dt * 10))
+        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : state.school != nil ? 0.5 : state.profile.airTime
+        if state.running { world.runFocus(dt) }
+        let pace = world.focusing ? min(slow, 0.4) : slow
+        timeScale += (pace - timeScale) * (1 - exp(-dt * 10))
         let gdt = dt * timeScale
         let c: SkiControl, demoing = state.school?.phase == .demo
         if state.running, let s = state.school {
@@ -426,7 +431,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         let m = world.motion, moved = m.distance - lastDistance; lastDistance = m.distance
         guard state.school?.phase != .demo else { return }
         if moved < 5 { state.profile.distance += moved }
-        state.profile.topSpeed = max(state.profile.topSpeed, m.speed)
+        state.profile.topSpeed = max(state.profile.topSpeed, m.shownKPH / 3.6)
         if m.landed != nil, let a = m.lastAir { state.profile.longestAir = max(state.profile.longestAir, a.time) }
         let score = world.tricks.score; if score > lastScore { state.profile.earn(score - lastScore) }; lastScore = score
         if let r = world.tricks.result { if r.wipeout { state.profile.wipeouts += 1 } else { state.profile.caught += r.tricks.filter { $0 != .jump }.count } }

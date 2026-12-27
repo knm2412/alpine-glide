@@ -4,7 +4,7 @@ A skiing game for the MacBook trackpad. Each finger is a ski
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** early. You can free ski, ride a chairlift up 36 real mountains and race down them, grind rails, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** early. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
 ## Controls
 
@@ -23,6 +23,8 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 
 Throw your fingers off to jump, then put them back down in the air and move them. Tricks in one jump combine for more points.
 
+The speedometer climbs faster than the skis really move, so it feels quick but stays steerable.
+
 **Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 10 points banked earns a coin, and coins buy skis.
 
 **You have to catch every air trick before you land, or you wipe out.** The screen goes red, time slows down, and you are WASTED.
@@ -32,7 +34,9 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 130 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
-**Rails:** rails, boxes, logs, rainbow rails and kinked rails. Ski up the snow wedge to get on. Go straight for a grind, or twist your skis sideways for a boardslide worth double.
+**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. Ski up the snow ramp and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double.
+
+**Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have.
 
 **Moguls:** Free Ski and the Medium and Hard mountains have stretches of snow mounds between the jumps. Hills has them all the way down.
 
@@ -63,14 +67,14 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 2.7 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 ## Start screen
 
 The title screen leads here. Esc goes back to it.
 
 - **Free Ski:** an endless run
-- **Trails:** 36 real mountains, 12 each in Easy, Medium and Hard, from Levi to Zermatt to Chamonix, each named after a run there. The bends and steepness are the game's own take on each place, not surveyed terrain
+- **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, each named after a run there. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
 - **Skis:** a shop, paid for with coins
@@ -87,6 +91,7 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | --- | --- |
 | Arrows, Tab, Space | Choose on the start screen. The pointer works too |
 | Space | In a lesson: skip the demo, or watch it again. On a trail: skip the lift, or take it to the next trail |
+| E | Focus: slow time |
 | P | Take the poles out or put them away |
 | N | Next lesson, or skip a test step |
 | C | Switch between third person and first person |

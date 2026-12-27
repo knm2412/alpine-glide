@@ -65,9 +65,10 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: H - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); keys = (w.trail != nil ? "R  restart     " : "") + "P  poles     C  view     T  next sky     H  panels     Esc  menu"
+            popup(top, w, g); keys = (w.trail != nil ? "R  restart     " : "") + "E  focus     P  poles     C  view     T  next sky     H  panels     Esc  menu"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: H - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: H - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? H - 108 : H - 44), 16)
+            focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
             stack(CGPoint(x: 24, y: w.tricks.score > 0 ? H - 158 : H - 94), w)
         case .lesson(let s):
             lesson(top, s); keys = s.phase == .demo ? "Space  my turn     N  next lesson     C  view     Esc  menu" : "Space  \(s.phase == .done ? "next lesson" : "watch again")     N  next lesson     C  view     Esc  menu"
@@ -168,12 +169,29 @@ final class HUD {
     }
     private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat) {
         let x = s.width / 2, y = s.height - 96, r = CGRect(x: x - 150, y: y - 58, width: 300, height: 6)
-        text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); text("\(m.run), \(m.place)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
+        text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); let wide = text("\(m.run), \(m.place)   \(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 32), 17, .semibold, align: 0.5)
+        sign(m.grade, CGPoint(x: x + wide / 2 + (m.grade == .extreme ? 28 : 20), y: y - 21))
         NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
+        text("Loading" + String(repeating: ".", count: Int(k * 18) % 4), CGPoint(x: x - 38, y: r.minY - 32), 20, .bold)
         text("Space  skip the lift     Esc  menu", CGPoint(x: s.width - 24, y: s.height - 28), 11, .medium, dim, align: 1)
         // Fades in from white, and back out at the top.
         let f = max(1 - k * 14, (k - 0.95) * 20, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }
+    }
+    private func focusBar(_ p: CGPoint, _ w: World) {
+        let r = CGRect(x: p.x - 110, y: p.y, width: 220, height: 10), k = CGFloat(w.charge), c = w.focusing ? NSColor(srgbRed: 0.45, green: 0.85, blue: 1, alpha: 1) : k > 0.99 ? NSColor.white : NSColor(white: 1, alpha: 0.6)
+        NSColor(white: 0, alpha: 0.45).setFill(); NSBezierPath(roundedRect: r, xRadius: 5, yRadius: 5).fill()
+        if k > 0.02 { c.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(10, r.width * k), height: 10), xRadius: 5, yRadius: 5).fill() }
+        text(w.focusing ? "Focus" : k > 0.99 ? "E  Focus" : "Focus charging", CGPoint(x: p.x, y: p.y + 15), 14, .bold, c, align: 0.5)
+    }
+    /// The dot shows how far over you are. Slide your fingers the other way to bring it back.
+    private func balanceBar(_ p: CGPoint, _ b: Double) {
+        let half: CGFloat = 170, k = CGFloat(b), c = abs(k) < 0.4 ? HUD.green : abs(k) < 0.7 ? HUD.gold : HUD.loss
+        func at(_ x: CGFloat) -> CGPoint { CGPoint(x: p.x + x * half, y: p.y + 26 * (1 - x * x)) }      // a gentle arch
+        func arc(_ a: CGFloat, _ b: CGFloat, _ w: CGFloat, _ col: NSColor) { let l = NSBezierPath(); l.move(to: at(a)); for i in 1...24 { l.line(to: at(a + (b - a) * CGFloat(i) / 24)) }; l.lineWidth = w; l.lineCapStyle = .round; col.setStroke(); l.stroke() }
+        arc(-1, 1, 14, NSColor(white: 0, alpha: 0.5)); arc(-1, -0.7, 6, HUD.loss); arc(0.7, 1, 6, HUD.loss); arc(-0.4, 0.4, 6, HUD.green)
+        let q = at(k), o = NSBezierPath(ovalIn: CGRect(x: q.x - 13, y: q.y - 13, width: 26, height: 26)); c.setFill(); o.fill(); NSColor.white.setStroke(); o.lineWidth = 3; o.stroke()
+        text("Balance", CGPoint(x: p.x, y: p.y - 14), 16, .bold, align: 0.5)
     }
     /// Points still at risk, with the time left until they are safe.
     private func stack(_ p: CGPoint, _ w: World) {
@@ -265,7 +283,7 @@ final class HUD {
 
     private func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
         let p = numbers ? p : CGPoint(x: p.x, y: p.y - 118)
-        text(String(format: "%.0f", w.motion.speed * 3.6), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
+        text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
         if w.motion.airborne || w.time - airShown < 2.5 {
             let a = w.motion.airborne ? (w.motion.airTime, w.motion.peak) : (w.motion.lastAir ?? (0, 0))
             if w.motion.airborne { airShown = w.time }

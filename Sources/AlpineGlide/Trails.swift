@@ -12,7 +12,8 @@ struct Terrain {
     static let hills = Terrain(mood: 0, slope: 0.36, curve: 0.45, bump: 0.5, mogul: 0.8, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 
-enum Grade: String, CaseIterable { case easy = "Easy", medium = "Medium", hard = "Hard" }
+/// Trail ratings as they appear on North American trail signs.
+enum Grade: String, CaseIterable { case easy = "Green Circle", medium = "Blue Square", hard = "Black Diamond", extreme = "Double Black Diamond" }
 
 /// Real ski mountains and runs. How each trail winds is the game's own take, not surveyed terrain.
 struct Mountain {
@@ -22,9 +23,9 @@ struct Mountain {
     private static func m(_ n: String, _ p: String, _ g: Grade, _ mood: Int, _ slope: Double, _ curve: Double, _ bump: Double, _ trees: Float, _ height: Float, land: Float = 0, volcano: Bool = false) -> Mountain {
         let seed = Float(n.unicodeScalars.reduce(0) { ($0 * 31 + Int($1.value)) % 997 }) / 10
         // Harder trails wind more tightly, are narrower, and go on for longer.
-        let k = Double(seed) / 99.7, w = 0.8 + 0.2 * curve, size = 0.9 + 0.25 * k, base = g == .easy ? (18.0, 78.0, 5.0, 42.0, 7.5, 1200.0) : g == .medium ? (24.0, 75.0, 6.5, 40.0, 6.3, 1700.0) : (27.0, 72.0, 8.0, 38.0, 5.3, 2200.0)
+        let k = Double(seed) / 99.7, w = 0.8 + 0.2 * curve, size = 0.9 + 0.25 * k, base = g == .easy ? (18.0, 78.0, 5.0, 42.0, 7.5, 1200.0) : g == .medium ? (24.0, 75.0, 6.5, 40.0, 6.3, 1700.0) : g == .hard ? (27.0, 72.0, 8.0, 38.0, 5.3, 2200.0) : (29.0, 71.0, 9.0, 37.0, 4.8, 2500.0)
         let shape = TrailShape(amp1: base.0 * w * size, len1: base.1 * size, amp2: base.2 * w, len2: base.3, width: base.4, length: base.5 + (k * 50).rounded() * 10, phase: k * 6.28)
-        return Mountain(name: n, place: p, run: runs[n] ?? "", grade: g, terrain: Terrain(mood: mood, slope: slope * 1.12, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 0.45 : 0.6, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : 1.6, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
+        return Mountain(name: n, place: p, run: runs[n] ?? "", grade: g, terrain: Terrain(mood: mood, slope: slope * 1.12, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 0.45 : g == .hard ? 0.6 : 0.75, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
     }
     /// A real run or slope area on each mountain.
     private static let runs = [
@@ -34,6 +35,8 @@ struct Mountain {
         "Åre": "Lundsrappet", "Valle Nevado": "El Puma", "Val Thorens": "Christine", "Gudauri": "Soliko", "Garmisch": "Kandahar", "Banff Norquay": "Lone Pine",
         "Jackson Hole": "Corbet's Couloir", "Chamonix": "Verte des Houches", "Kitzbühel": "Streif", "Whistler Blackcomb": "Dave Murray Downhill", "Verbier": "Tortin", "St. Anton": "Karl Schranz",
         "Big Sky": "Liberty Bowl", "Palisades Tahoe": "KT-22", "Alyeska": "North Face", "Portillo": "Roca Jack", "Whiteface": "Skyward", "Mayrhofen": "Harakiri",
+        "Val d'Isère": "La Face", "Wengen": "Lauberhorn", "Sun Valley": "Exhibition", "Kvitfjell": "Olympiabakken", "Bormio": "Stelvio", "Beaver Creek": "Birds of Prey",
+        "Snowbird": "Great Scott", "Crested Butte": "Rambo", "Taos": "Kachina Peak", "Stowe": "Goat", "Mad River Glen": "Paradise", "Courchevel": "Grand Couloir",
     ]
     static let all: [Mountain] = [
         m("Buttermilk", "Colorado, USA", .easy, 1, 0.19, 0.6, 0.6, 0.75, 0.95),
@@ -62,17 +65,30 @@ struct Mountain {
         m("Garmisch", "Bavaria, Germany", .medium, 5, 0.28, 1.2, 0.8, 0.95, 1.05),
         m("Banff Norquay", "Alberta, Canada", .medium, 8, 0.29, 1.1, 0.9, 0.95, 1.20),
 
-        m("Jackson Hole", "Wyoming, USA", .hard, 1, 0.36, 1.3, 1.5, 0.65, 1.30),
         m("Chamonix", "Mont Blanc, France", .hard, 5, 0.37, 1.3, 1.6, 0.15, 1.50),
         m("Kitzbühel", "Tyrol, Austria", .hard, 0, 0.38, 1.7, 1.2, 0.80, 0.95),
         m("Whistler Blackcomb", "British Columbia, Canada", .hard, 3, 0.34, 1.4, 1.4, 0.85, 1.15),
-        m("Verbier", "Switzerland", .hard, 4, 0.36, 1.4, 1.5, 0.20, 1.35),
         m("St. Anton", "Arlberg, Austria", .hard, 6, 0.35, 1.4, 1.7, 0.35, 1.20),
         m("Big Sky", "Montana, USA", .hard, 8, 0.36, 1.3, 1.4, 0.55, 0.65, land: 0.95),
-        m("Palisades Tahoe", "California, USA", .hard, 1, 0.35, 1.3, 1.6, 0.60, 0.90),
-        m("Alyeska", "Alaska, USA", .hard, 2, 0.36, 1.4, 1.5, 0.60, 1.20),
-        m("Portillo", "Andes, Chile", .hard, 7, 0.38, 1.2, 1.6, 0.00, 1.45),
         m("Whiteface", "New York, USA", .hard, 3, 0.34, 1.6, 1.1, 1.00, 0.50),
-        m("Mayrhofen", "Zillertal, Austria", .hard, 0, 0.40, 1.2, 1.1, 0.50, 1.15),
+        m("Val d'Isère", "France", .hard, 1, 0.36, 1.4, 1.3, 0.30, 1.35),
+        m("Wengen", "Bernese Oberland, Switzerland", .hard, 5, 0.35, 1.5, 1.2, 0.55, 1.45),
+        m("Sun Valley", "Idaho, USA", .hard, 0, 0.35, 1.3, 1.2, 0.60, 0.80),
+        m("Kvitfjell", "Norway", .hard, 2, 0.36, 1.4, 1.0, 0.90, 0.40),
+        m("Bormio", "Lombardy, Italy", .hard, 4, 0.38, 1.5, 1.2, 0.70, 1.15),
+        m("Beaver Creek", "Colorado, USA", .hard, 1, 0.37, 1.3, 1.1, 0.90, 0.85),
+
+        m("Jackson Hole", "Wyoming, USA", .extreme, 1, 0.41, 1.3, 1.5, 0.65, 1.30),
+        m("Verbier", "Switzerland", .extreme, 4, 0.41, 1.4, 1.5, 0.20, 1.35),
+        m("Palisades Tahoe", "California, USA", .extreme, 1, 0.40, 1.3, 1.6, 0.60, 0.90),
+        m("Alyeska", "Alaska, USA", .extreme, 2, 0.41, 1.4, 1.5, 0.60, 1.20),
+        m("Portillo", "Andes, Chile", .extreme, 7, 0.43, 1.2, 1.6, 0.00, 1.45),
+        m("Mayrhofen", "Zillertal, Austria", .extreme, 0, 0.45, 1.2, 1.1, 0.50, 1.15),
+        m("Snowbird", "Utah, USA", .extreme, 1, 0.42, 1.4, 1.5, 0.45, 1.30),
+        m("Crested Butte", "Colorado, USA", .extreme, 0, 0.43, 1.3, 1.6, 0.55, 0.60, land: 0.9),
+        m("Taos", "New Mexico, USA", .extreme, 6, 0.41, 1.4, 1.5, 0.70, 1.10),
+        m("Stowe", "Vermont, USA", .extreme, 3, 0.40, 1.6, 1.4, 1.00, 0.45),
+        m("Mad River Glen", "Vermont, USA", .extreme, 5, 0.40, 1.7, 1.7, 1.00, 0.40),
+        m("Courchevel", "France", .extreme, 7, 0.42, 1.3, 1.5, 0.10, 1.40),
     ]
 }
