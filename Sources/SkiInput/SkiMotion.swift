@@ -1,5 +1,16 @@
 import Foundation
 
+/// The course of a run: how it winds, how wide it is and where it ends.
+public struct TrailShape {
+    public var amp1 = 10.0, len1 = 90.0, amp2 = 5.0, len2 = 37.0, width = 13.0, length = 1e9, phase = 0.0     // width is from the middle to the trees
+    public init() {}
+    public init(amp1: Double, len1: Double, amp2: Double, len2: Double, width: Double, length: Double, phase: Double) {
+        self.amp1 = amp1; self.len1 = len1; self.amp2 = amp2; self.len2 = len2; self.width = width; self.length = length; self.phase = phase
+    }
+    public static let open = TrailShape()       // endless
+    public var isOpen: Bool { length > 1e8 }
+}
+
 /// Snow surface shared with the GPU. Must match baseH() in Shaders.metal.
 public enum Snow {
     // The current hill. The app blends these, so one hill can morph into another.
@@ -18,7 +29,30 @@ public enum Snow {
         let a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1)
         return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
     }
-    public static func pathCenter(_ z: Double) -> Double { curve * (10 * sin(z / 90) + 5 * sin(z / 37)) }
+    /// The trail being skied, where it starts, and the one that begins after its finish area.
+    public static var shape = TrailShape.open, next: TrailShape?, start = 0.0
+    public static let runout = 90.0
+    /// Which trail this is, and metres from its start.
+    static func place(_ z: Double) -> (t: TrailShape, s: Double) {
+        let s = start - z, total = shape.length + runout
+        if s > total, let n = next { return (n, s - total) }
+        return (shape, s)
+    }
+    /// 0 in the straight, wide start and finish areas, 1 on the trail between them.
+    private static func inTrail(_ t: TrailShape, _ s: Double) -> Double {
+        if t.isOpen { return 0 }
+        let a = clamp((s - 20) / 90, 0, 1), b = clamp((t.length - s) / 90, 0, 1); return a * a * (3 - 2 * a) * b * b * (3 - 2 * b)
+    }
+    public static func inTrail(_ z: Double) -> Double { let (t, s) = place(z); return inTrail(t, s) }
+    public static func pathCenter(_ z: Double) -> Double {
+        let (t, s) = place(z)
+        if t.isOpen { return curve * (t.amp1 * sin(z / t.len1) + t.amp2 * sin(z / t.len2)) }
+        return inTrail(t, s) * (t.amp1 * sin(s / t.len1 + t.phase) + t.amp2 * sin(s / t.len2 + 2 * t.phase))
+    }
+    /// Which way the trail heads here, in radians.
+    public static func bearing(_ z: Double) -> Double { atan2(pathCenter(z - 1) - pathCenter(z + 1), 2) }
+    /// From the middle of the trail to its edge.
+    public static func edge(_ z: Double) -> Double { let (t, s) = place(z); return 13 + (t.width - 13) * inTrail(t, s) }
     /// How much of the mound height applies here. Stretches sit well past every other jump, clear of the landing.
     public static func moguls(_ z: Double) -> Double {
         guard mogul > 0, patches else { return mogul }
@@ -27,27 +61,32 @@ public enum Snow {
     }
     /// Rows of snow mounds, each row offset from the last, so the way through swings side to side. 0 in the dips, 1 on top.
     public static func mound(_ x: Double, _ z: Double) -> Double {
-        let cx = x - pathCenter(z), e = min(max((11.5 - abs(cx)) / 2, 0), 1), c = 0.5 + 0.5 * cos(.pi * cx / 2.8) * cos(.pi * z / 6)
+        let cx = x - pathCenter(z), e = min(max((edge(z) - 1.5 - abs(cx)) / 2, 0), 1), c = 0.5 + 0.5 * cos(.pi * cx / 4.6) * cos(.pi * z / 14)
         return c * c * (3 - 2 * c) * e * e * (3 - 2 * e)
     }
-    /// Ski jumps: one every 130 m, each a little left or right of the middle so they can be ridden or skipped.
+    /// Ski jumps: one every 130 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
     public static let rampEvery = 130.0, rampFirst = 80.0, rampLength = 9.0
     /// Which jump this is, and how far along it, in metres. The lip is at `rampLength`.
-    public static func rampAt(_ z: Double) -> (k: Double, s: Double) { let t = -z - rampFirst, k = floor(t / rampEvery); return (k, t - k * rampEvery) }
-    public static func rampSide(_ k: Double) -> Double { 5 * sin(2.4 * k + 0.7) }
+    public static func rampAt(_ z: Double) -> (k: Double, s: Double) { 
+        let (q, s) = place(z), t = s - rampFirst, k = floor(t / rampEvery)
+        return (rampFirst + k * rampEvery + 125 < q.length ? k : -1, t - k * rampEvery)       // none near a finish
+    }
+    /// Where the lip of jump `k` is on this trail.
+    public static func lip(_ k: Double) -> Double { start - rampFirst - k * rampEvery - rampLength }
+    public static func rampSide(_ k: Double, _ t: TrailShape = shape) -> Double { min(5, max(t.width - 5, 0)) * sin(2.4 * k + 0.7) }
     /// Height added by a jump. `held` carries the slope on past the lip, for skis that hang over it.
     public static func kicker(_ x: Double, _ z: Double, held: Bool = false) -> Double {
         guard ramp > 0 else { return 0 }
         let (k, s) = rampAt(z); guard k >= 0, s < rampLength + (held ? 2 : 0.9) else { return 0 }
-        let e = clamp(3.6 - abs(x - pathCenter(z) - rampSide(k)), 0, 1), u = s / rampLength
+        let e = clamp(3.6 - abs(x - pathCenter(z) - rampSide(k, place(z).t)), 0, 1), u = s / rampLength
         return ramp * e * e * (3 - 2 * e) * (held || u < 1 ? u * u : 1 - (s - rampLength) / 0.9)
     }
     public static func bumps(_ x: Double, _ z: Double) -> Double { smooth(x, z) + (mogul > 0 ? moguls(z) * mound(x, z) : 0) + kicker(x, z) }
     /// The surface without mounds or jumps, for the camera.
     public static func smooth(_ x: Double, _ z: Double) -> Double {
         let n = bump * (2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5))
-        let d = max(abs(x - pathCenter(z)) - 13, 0)
-        return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1
+        let d = max(abs(x - pathCenter(z)) - edge(z), 0)       // cut trails have steeper banks
+        return n + 7 * (1 - exp(-d * d / (400 - 250 * inTrail(z)))) + d * 0.1
     }
 }
 
@@ -82,6 +121,11 @@ public final class SkiMotion {
     public private(set) var offRamp = false        // this jump came from a ramp
     private var boost: Double?                     // a throw made on the ramp, saved for the lip
     var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
+    public let poles = Poles()
+    // Rails
+    public private(set) var rail: Rail?
+    public private(set) var railed: (kind: Rail.Kind, metres: Double, sideways: Double)?     // set on the frame a rail ends
+    private var railStats = (metres: 0.0, sideways: 0.0, lean: 0.0)
     public private(set) var crash = 0.0            // seconds left of a wipeout
     private var y = 0.0, vy = 0.0, buffered: (power: Double, left: Double)?
 
@@ -93,20 +137,25 @@ public final class SkiMotion {
     public func restart() {
         z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8
         airborne = false; clearance = 0; climb = 0; airTime = 0; peak = 0; crash = 0
-        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0; slide = 0; offRamp = false; boost = nil; returning = false
+        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0; slide = 0; offRamp = false; boost = nil; returning = false; rail = nil; railed = nil; poles.out = false
     }
+    /// Puts the skis somewhere, for tests.
+    public func place(_ p: (x: Double, z: Double), heading h: Double, speed v: Double) { x = p.x; z = p.z; heading = h; speed = v }
     /// Lets hard steering leave the trail and go in among the trees.
     public var roam = false
     /// After hitting a tree, the skis make their own way back to the trail before steering returns.
     public private(set) var returning = false
     /// Knocked back towards the trail. In the air, the skis drop.
     func hitTree() { wipeout(); returning = true; heading = x > Snow.pathCenter(z) ? -0.8 : 0.8; edge = 0; vy = min(vy, 0); boost = nil; buffered = nil }
-    func wipeout() { speed *= 0.18; crash = 1.4 }
+    func wipeout() { speed *= 0.18; crash = 1.4; if rail != nil { rail = nil; clearance = 0 } }
     /// Follows the trail when the hill changes shape underneath.
     public func hillChanged(centerShift: Double) { x += centerShift; if airborne { y = ground + clearance } }
 
     private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
     private var level: Double { Snow.smooth(x, z) + Snow.slope * z + Snow.moguls(z) * 0.5 }
+    /// Set for one step when the skis thump into a mound: how hard, 0 to 1.
+    public private(set) var thump: Double?
+    private var onMound = false
     /// How far up a mound the skis are, 0 to 1.
     public var crest: Double { Snow.moguls(z) > 0 ? Snow.mound(x, z) : 0 }
 
@@ -114,11 +163,48 @@ public final class SkiMotion {
         guard dt > 0 else { return }
         crash = max(crash - dt, 0)
         let c = crash > 0 || returning ? SkiControl() : c, before = level, from = (x: x, z: z)
+        railed = nil
+        if let r = rail { ride(r, c, dt); return }
         steer(c, dt)
         x += sin(heading) * speed * dt
         z -= cos(heading) * speed * dt
         distance += speed * dt
+        if airborne && !Snow.shape.isOpen { heading = clamp(heading + Snow.bearing(z) - Snow.bearing(from.z), -1.25, 1.25) }     // flights bend with a cut trail, not into its trees
         jump(c.jump, groundSpeed: (level - before) / dt, from, dt)
+        if crash == 0 && !returning { mount() }
+        thump = nil; let up = crest
+        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 22, 0.2, 1) } } else if up < 0.35 { onMound = false }
+    }
+
+    // MARK: rails
+    private func mount() {
+        for r in Snow.rails(near: z) {
+            let (t, side) = r.local(x, z); guard abs(side) < 0.9, abs(heading - r.bearing) < 0.8 else { continue }
+            if !airborne { guard t > -Rail.wedge, t < -Rail.wedge + 1.6 else { continue } } else {
+                guard t > 0, t < r.kind.length - 1, climb < 0, y < r.top(t) + 0.03, y > r.top(t) - 0.7 else { continue }
+                landed = max(-climb, 0); lastAir = (airTime, peak); airborne = false; climb = 0
+            }
+            rail = r; railStats = (0, 0, 0); clearance = max(r.top(t) - ground, 0); buffered = nil; return
+        }
+    }
+    private func ride(_ r: Rail, _ c: SkiControl, _ dt: Double) {
+        tookOff = nil; landed = nil
+        edge += (c.steer * 0.5 - edge) * (1 - exp(-dt * 10)); heading += (r.bearing - heading) * (1 - exp(-dt * 12))
+        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - 0.003 * speed * speed) * dt, 3, 45)
+        var (t, side) = r.local(x, z); let before = r.top(t)
+        t += speed * dt; side *= exp(-10 * dt); (x, z) = r.world(t, side); distance += speed * dt
+        if t > 0 { railStats.metres += speed * dt; if slide > 0.5 { railStats.sideways += speed * dt } }
+        clearance = max(r.top(t) - ground, 0)
+        let rate = (r.top(t) - before) / dt
+        railStats.lean = abs(c.steer) > 0.85 ? railStats.lean + dt : 0
+        if let p = c.jump { hopOff(r, t, rate, climb: (Self.hop + (Self.leap - Self.hop) * p) * jumpScale, power: p) }
+        else if railStats.lean > 0.25 { let s = c.steer > 0 ? 0.8 : -0.8; (x, z) = r.world(t, s); heading += s * 0.3; hopOff(r, t, rate, climb: 0.4, power: 0) }      // leaning hard drops off the side
+        else if t >= r.kind.length { hopOff(r, t, rate, climb: 1.0, power: 0) }
+    }
+    private func hopOff(_ r: Rail, _ t: Double, _ rate: Double, climb up: Double, power: Double) {
+        rail = nil; railed = (r.kind, railStats.metres, railStats.sideways / max(railStats.metres, 0.1))
+        y = r.top(min(t, r.kind.length)); vy = rate + up; climb = up; airborne = true; offRamp = false; airTime = 0
+        clearance = max(y - ground, 0.01); peak = clearance; tookOff = power
     }
 
     private func jump(_ power: Double?, groundSpeed: Double, _ from: (x: Double, z: Double), _ dt: Double) {
@@ -161,23 +247,25 @@ public final class SkiMotion {
         // In the air the fingers do tricks, so they stop steering.
         edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * 14))
         if airborne {   // no snow to push on, only wind
-            speed = max(speed - 0.0045 * speed * speed * dt, 0)
+            speed = max(speed - 0.003 * speed * speed * dt, 0)
             return
         }
         // Carve: more lean, tighter turn. A gentle pull points the skis back downhill.
-        heading += (edge * (0.75 + 6 / (speed + 6)) - heading * 0.55) * dt
-        let off = x - Snow.pathCenter(z)
+        heading += (edge * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.8 : 1)      // quicker feet among mounds
+                    - heading * 0.55) * dt
+        let off = x - Snow.pathCenter(z), edge0 = Snow.edge(z), rim = edge0 - 3
         if returning {
-            if abs(off) < 8 { returning = false } else { heading += ((off > 0 ? -0.9 : 0.9) - heading) * 4 * dt; speed = max(speed, 4) }
-        } else if abs(off) > 10 {      // the trail edge turns the skis back, unless you really lean into leaving
+            if abs(off) < edge0 - 5 { returning = false } else { heading += ((off > 0 ? -0.9 : 0.9) - heading) * 4 * dt; speed = max(speed, 4) }
+        } else if abs(off) > rim {      // the trail edge turns the skis back, unless you really lean into leaving
             let side = off > 0 ? 1.0 : -1.0, leaving = roam && abs(off) < 45 ? clamp((edge * side - 0.25) / 0.4, 0, 1) : 0
-            heading -= side * min(abs(off) - 10, roam ? 4 : .infinity) * 0.35 * (1 - leaving) * dt
+            heading -= side * min(abs(off) - rim, roam ? 4 : .infinity) * 0.35 * (1 - leaving) * dt
         }
         heading = clamp(heading, -1.25, 1.25)
 
-        let pull = 9.81 * Snow.slope * cos(heading) * 0.8
-        let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.11     // riding over mounds costs speed, going around does not
-        let brake = c.wedge * (3.8 + speed * 0.4) + slide * (1.2 + speed * 0.10)
-        speed = clamp(speed + (pull - drag - brake) * dt, 0, 32)
+        let pull = 9.81 * Snow.slope * cos(heading) * 1.3
+        let drag = 0.003 * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.12     // riding over mounds costs speed, going around does not
+        let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
+        let brake = deep + c.wedge * (6.5 + speed * 0.4) + slide * (1.2 + speed * 0.10)
+        speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, 45)
     }
 }

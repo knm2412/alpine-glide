@@ -1,5 +1,6 @@
 import Metal
 import simd
+import SkiInput
 
 struct Vert { var pos: F4, nrm: F4 }     // pos.w = material, nrm.w = shader parameter
 
@@ -82,7 +83,8 @@ struct MeshBuilder {
     }
 
     /// Conifer built from drooping branch tiers. nrm.w runs 0 at the trunk to 1 at the branch tip.
-    static func tree(seed: Int) -> [Vert] {
+    /// `light` leaves out the undersides of the branches, for shadows and distant trees. The outline is the same.
+    static func tree(seed: Int, light: Bool = false) -> [Vert] {
         var m = MeshBuilder(), r = RNG(seed); let tiers = 17, seg = 26
         m.tube(F3(0, -0.5, 0), F3(0, 1.4, 0), 0.13, 7, sides: 7)
         for t in 0..<tiers {
@@ -101,10 +103,62 @@ struct MeshBuilder {
                 func w(_ j: Int) -> Float { j % 2 == 0 ? 1 : 0.55 }
                 let va = Vert(pos: F4(a, 6), nrm: F4(out(a), w(i))), vb = Vert(pos: F4(b, 6), nrm: F4(out(b), w(i + 1)))
                 m.tri(Vert(pos: F4(top, 6), nrm: F4(out((a + b) / 2), 0.05)), va, vb)
+                if light { continue }
                 let under = F3(0, y + hh * 0.25, 0)
                 m.tri(Vert(pos: F4(under, 6), nrm: F4(0, -1, 0, 1)), Vert(pos: F4(a, 6), nrm: F4(0, -1, 0, 1)), Vert(pos: F4(b, 6), nrm: F4(0, -1, 0, 1)))
             }
         }
+        return m.v
+    }
+    /// Start and finish gates: two posts and a banner with block letters, facing uphill.
+    static func gate(_ word: String) -> [Vert] {
+        let font: [Character: [Int]] = ["S": [15, 16, 16, 14, 1, 1, 30], "T": [31, 4, 4, 4, 4, 4, 4], "A": [14, 17, 17, 31, 17, 17, 17], "R": [30, 17, 17, 30, 20, 18, 17],
+                                        "F": [31, 16, 16, 30, 16, 16, 16], "I": [14, 4, 4, 4, 4, 4, 14], "N": [17, 25, 21, 19, 17, 17, 17], "H": [17, 17, 17, 31, 17, 17, 17]]
+        var m = MeshBuilder(); let half: Float = 12.4, px: Float = 0.17, top: Float = 6.6
+        for s: Float in [-1, 1] { m.box(F3(s * half, 2.8, 0), F3(0.22, 4.0, 0.22), 10); m.box(F3(s * half, 0.7, 0), F3(0.45, 0.9, 0.45), 11) }
+        m.box(F3(0, top - 0.9, 0), F3(half, 0.9, 0.12), 10); m.box(F3(0, top - 2.0, 0), F3(half, 0.2, 0.10), 11)
+        var x = -Float(word.count * 6 - 1) * px / 2
+        for c in word {
+            for (row, bits) in font[c]!.enumerated() { for col in 0..<5 where bits & (16 >> col) != 0 {
+                let a = x + Float(col) * px, b = top - 0.30 - Float(row) * px
+                m.quad([F3(a, b, 0.14), F3(a, b - px, 0.14), F3(a + px, b - px, 0.14), F3(a + px, b, 0.14)], F3(0, 0, 1), 8)
+            } }
+            x += 6 * px
+        }
+        return m.v
+    }
+    /// A ski pole standing on its tip, 1.2 m tall.
+    static func skiPole() -> [Vert] {
+        var m = MeshBuilder()
+        m.tube(F3(0, 0, 0), F3(0, 1.05, 0), 0.0085, 3, sides: 8); m.tube(F3(0, 0.45, 0), F3(0, 0.75, 0), 0.0095, 10, sides: 8)
+        m.tube(F3(0, 0.085, 0), F3(0, 0.10, 0), 0.055, 5, sides: 12); m.tube(F3(0, 1.03, 0), F3(0, 1.18, 0), 0.017, 5, sides: 8); m.tube(F3(0, 1.18, 0), F3(0, 1.20, 0), 0.023, 10, sides: 8)
+        return m.v
+    }
+    /// A rail or box along -z, its top following `Rail.Kind.height`, with a snow wedge up to its near end.
+    static func rail(_ k: Rail.Kind) -> [Vert] {
+        var m = MeshBuilder(); let L = Float(k.length), n = k == .rainbow ? 24 : 14
+        func h(_ t: Float) -> Float { Float(k.height(Double(t))) }
+        for i in 0..<n {
+            let a = L * Float(i) / Float(n), b = L * Float(i + 1) / Float(n), ha = h(a), hb = h(b)
+            switch k {
+            case .box:
+                let w: Float = 0.32
+                m.quad([F3(-w, ha, -a), F3(w, ha, -a), F3(w, hb, -b), F3(-w, hb, -b)], F3(0, 1, 0), 10)
+                for s: Float in [-1, 1] {
+                    m.quad([F3(s * w, ha, -a), F3(s * w, hb, -b), F3(s * w, -0.5, -b), F3(s * w, -0.5, -a)], F3(s, 0, 0), 5)
+                    m.tube(F3(s * w, ha, -a), F3(s * w, hb, -b), 0.022, 3, sides: 8)
+                }
+            case .log: m.tube(F3(0, ha - 0.20, -a), F3(0, hb - 0.20, -b), 0.20, 10, sides: 14)
+            default: m.tube(F3(0, ha - 0.045, -a), F3(0, hb - 0.045, -b), 0.045, 10, sides: 12)
+            }
+        }
+        if k == .box { m.quad([F3(-0.32, h(L), -L), F3(0.32, h(L), -L), F3(0.32, -0.5, -L), F3(-0.32, -0.5, -L)], F3(0, 0, -1), 5) } else {
+            for t in stride(from: Float(0.6), through: L, by: (L - 1.2) / 3) { m.tube(F3(0, -0.6, -t), F3(0, h(t) - (k == .log ? 0.2 : 0.06), -t), k == .log ? 0.09 : 0.035, k == .log ? 7 : 5, sides: 8) }
+        }
+        let w: Float = 0.75, e = Float(Rail.wedge), y = h(0) - 0.02
+        m.quad([F3(-w, -0.06, e), F3(w, -0.06, e), F3(w, y, 0.02), F3(-w, y, 0.02)], normalize(F3(0, e, y)), 12)
+        for s: Float in [-1, 1] { m.quad([F3(s * w, -0.06, e), F3(s * w, y, 0.02), F3(s * (w + 0.5), -0.5, 0.02), F3(s * (w + 0.5), -0.5, e)], normalize(F3(s, 0.7, 0)), 12) }
+        m.quad([F3(-w, y, 0.02), F3(w, y, 0.02), F3(w + 0.5, -0.5, -0.25), F3(-w - 0.5, -0.5, -0.25)], normalize(F3(0, 0.5, -1)), 12)
         return m.v
     }
     static func pole() -> [Vert] {

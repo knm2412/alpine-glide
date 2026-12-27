@@ -51,18 +51,69 @@ final class World {
 
     func setMood(_ i: Int) { moodFrom = i; moodTo = i; moodT = 1 }
     func setTerrain(_ t: Terrain) {
+        trail = nil; morphT = 1; Snow.shape = t.shape; Snow.next = nil; Snow.start = 0; finished = false; trailTime = 0
         terrain = t; setMood(t.mood); trees = t.trees; peak = t.peak
         Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; Snow.ramp = t.ramp; Snow.patches = t.patches; motion.hillChanged(centerShift: 0)
     }
-    private(set) var restartedAt: Float = -10
+    // MARK: trails
+    private(set) var trail: Int?, finished = false, trailTime = 0.0
+    private(set) var finishedNow = false        // set for one step
+    static let startLine = 30.0
+    /// Metres down the trail, from the start.
+    var along: Double { Snow.start - motion.z }
+    private var morphFrom = Terrain.school, morphT: Float = 1
+    func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i; Snow.next = Mountain.all[Self.after(i)].terrain.shape }
+    static func after(_ i: Int) -> Int { (i + 1) % Mountain.all.count }
+    /// Keep going: the next trail starts at the bottom of this one, and the mountains change around it.
+    func continueTrail() {
+        guard let i = trail, finished else { return }
+        let n = Self.after(i), t = Mountain.all[n].terrain
+        morphFrom = terrain; morphFrom.peak = peak; terrain = t; morphT = 0; trail = n
+        Snow.start -= Snow.shape.length + Snow.runout; Snow.shape = t.shape; Snow.next = Mountain.all[Self.after(n)].terrain.shape
+        if moodT > 0.5 { moodFrom = moodTo }; moodTo = t.mood; moodT = 0
+        finished = false; trailTime = 0; runStart = motion.distance; skies = 0; turn = nil; moguls.leave(); tricks.resetScore(); lastTrick = nil; restartedAt = time - 1
+    }
+    private func morph(_ dt: Float) {
+        guard morphT < 1 else { return }
+        morphT = min(morphT + dt / 4, 1); let a = morphFrom, b = terrain, k = morphT * morphT * (3 - 2 * morphT), d = Double(k)
+        func m(_ x: Double, _ y: Double) -> Double { x + (y - x) * d }
+        Snow.slope = m(a.slope, b.slope); Snow.bump = m(a.bump, b.bump); Snow.mogul = m(a.mogul, b.mogul); Snow.ramp = m(a.ramp, b.ramp); trees = a.trees + (b.trees - a.trees) * k
+        // The old mountains sink away, then the new ones rise.
+        let v = abs(k * 2 - 1), q = k < 0.5 ? a.peak : b.peak; peak = F4(q.x * v, q.y, q.z * v, q.w)
+        motion.hillChanged(centerShift: 0)
+    }
+    private func runTrail(_ dt: Float) {
+        finishedNow = false; morph(dt)
+        guard trail != nil, !finished else { return }
+        if along > Self.startLine { trailTime += Double(dt) }
+        if along >= Snow.shape.length { finished = true; finishedNow = true; if motion.crash == 0 { tricks.bank() } }
+    }
+    /// Start and finish gates that are near enough to see.
+    func gates() -> [[Inst]] {
+        guard trail != nil else { return [[], []] }
+        func at(_ s: Double, _ c: F4) -> [Inst] {
+            let z = Snow.start - s; guard z < motion.z + 15, z > motion.z - 420 else { return [] }
+            return [Inst(m: basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(Float(Snow.pathCenter(z) - origin.x), Float(Snow.smooth(Snow.pathCenter(z), z) + Snow.slope * (z - origin.y)), Float(z - origin.y))), color: c)]
+        }
+        let green = F4(0.01, 0.30, 0.13, 1), red = F4(0.55, 0.015, 0.02, 1)
+        return [at(Self.startLine, green) + at(Snow.shape.length + Snow.runout + Self.startLine, green), at(Snow.shape.length, red)]
+    }
+    /// Trees line a cut trail closely, and stand further back on open slopes.
+    private func treeSide(_ side: Double, _ z: Double) -> Double { (side < 0 ? -1 : 1) * (Snow.edge(z) + (abs(side) - 13) * (1 - 0.35 * Snow.inTrail(z))) }
+
+    private(set) var stackNews: (points: Int, time: Float)?      // the last stack banked (+) or lost (-)
+    private(set) var restartedAt: Float = -10, polesAt: Float = -10
+    private var polesOut: Float = 0, sink: Float = 0.095
+    private(set) var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
+        Snow.start = 0; finished = false; trailTime = 0; if morphT < 1, let i = trail { setTrail(i) }
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
-        treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; restartedAt = time
+        treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
     }
-    /// Camera height ignores mounds, like knees soaking them up.
-    private func calm(_ x: Float, _ z: Float) -> Float { Float(Snow.smooth(Double(x) + origin.x, Double(z) + origin.y) + Snow.moguls(Double(z) + origin.y) * 0.35) + Float(Snow.slope) * z }
+    /// The camera rises about half as much as the mounds, like knees soaking up part of each one.
+    private func calm(_ x: Float, _ z: Float) -> Float { Float(Snow.smooth(Double(x) + origin.x, Double(z) + origin.y) + Snow.moguls(Double(z) + origin.y) * (0.15 + 0.5 * Snow.mound(Double(x) + origin.x, Double(z) + origin.y))) + Float(Snow.slope) * z }
     func setSkin(_ i: Int) { let k = Skin.all[i]; skiColors = [F4(k.left, k.pattern), F4(k.right, k.pattern)] }
 
     /// Where the skis are on screen, for the catch ring.
@@ -76,20 +127,23 @@ final class World {
         Float(Snow.bumps(Double(x) + origin.x, Double(z) + origin.y)) + Float(Snow.slope) * z
     }
 
-    func step(_ c: SkiControl, dt: Float, fingerDt: Double? = nil) {
+    func step(_ input: SkiControl, dt: Float, fingerDt: Double? = nil) {
+        var c = input; if finished && !motion.airborne { c.steer = 0; c.wedge = 1; c.jump = nil }       // pull up after the finish
         time += dt; moodT = min(moodT + dt / 3, 1)
         if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.roam = skyCycle
+        if c.poles && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
         let from = SIMD2(motion.x, motion.z)
         motion.step(c, dt: Double(dt))
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
-        knockFlags(from); treeSafe = max(treeSafe - dt, 0)
+        runTrail(dt); knockFlags(from); treeSafe = max(treeSafe - dt, 0)
         if skyCycle && treeSafe == 0 && !motion.returning && motion.crash == 0 && hitsTree(from) { tricks.hitTree(motion); treeSafe = 2.5 }
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
         if Snow.mogul > 0 && skyCycle && Snow.moguls(motion.z) == 0 { moguls.leave() } else if Snow.mogul > 0 && skyCycle { moguls.step(motion, dt: Double(dt)); if let p = moguls.points { tricks.addScore(p); turn = (moguls.streak, p, time) } }
         if let r = tricks.result { lastTrick = (r, time) }
+        if let p = tricks.lost { stackNews = (-p, time) } else if let p = tricks.banked { stackNews = (p, time) }
 
         let o = SIMD2(floor(motion.x / Self.window), floor(motion.z / Self.window)) * Self.window
         if o != origin {
@@ -100,7 +154,8 @@ final class World {
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading)
         let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), edge = Float(motion.edge), wedge = motion.airborne ? 0 : Float(c.wedge)
         focus = F3(x, height(x, z), z)
-        let clear = Float(motion.clearance), air = motion.airborne
+        let clear = Float(motion.clearance), onRail = motion.rail != nil, air = motion.airborne || onRail
+        sink += ((air ? -0.02 : 0.095) - sink) * easing(16, dt)       // deep in the powder, or on top of steel
         // Skis rest on the ramp and hang straight over its lip. In the air, only the plain snow below counts.
         let onRamp = !air && Snow.rampAt(motion.z).s < Snow.rampLength, lifted = air ? clear + Float(Snow.kicker(motion.x, motion.z)) : 0
         func under(_ x: Float, _ z: Float) -> Float {
@@ -109,7 +164,7 @@ final class World {
         }
         if motion.tookOff != nil && motion.offRamp { airPitch = Float(2 * Snow.ramp / Snow.rampLength) }
         // Tips rise on the way up and drop to meet the snow on the way down.
-        airPitch += ((air ? max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
+        airPitch += ((air ? onRail ? 0 : max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
         if c.session != session { session = c.session; for s in 0..<2 { blend[s] = shown[s] - c.offset[s] } }
 
         let yawS = yaw + Float(tricks.spin) * 2 * .pi, SR = F3(cos(yawS), 0, sin(yawS)), SF = F3(sin(yawS), 0, -cos(yawS))
@@ -129,7 +184,7 @@ final class World {
             var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
-            p.y = (ha + hb) / 2 - 0.032 + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
+            p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0)
             let f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + press * 0.24 - side * daffy * 0.85, f0.z))
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
             let n = normalize(cross(g, f)), g2 = cross(f, n)
@@ -143,11 +198,37 @@ final class World {
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
+        posePoles(yaw, clear, dt)
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
+        if let q = motion.thump { burst(50 + Int(130 * q), 1.0 + Float(q) * 1.6, F, R); dipV -= Float(q) * 2.6 }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
         updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
+    }
+
+    /// Poles stand either side of the skis and follow the fingers. They rise out of the snow when taken out.
+    private func posePoles(_ yaw: Float, _ clear: Float, _ dt: Float) {
+        let p = motion.poles; polesOut += ((p.out ? 1 : 0) - polesOut) * easing(p.out ? 9 : 12, dt); poleMat = []
+        guard polesOut > 0.02 else { return }
+        let R = F3(cos(yaw), 0, sin(yaw)), F = F3(sin(yaw), 0, -cos(yaw)), len: Float = 1.2
+        for s in 0..<2 {
+            let side: Float = s == 0 ? -1 : 1, y = Float(p.reach[s]), up: Float = p.planted[s] && !motion.airborne ? 0 : 0.16
+            var tip = focus + R * side * 0.52 + F * (0.05 + 0.55 * y); tip.y = height(tip.x, tip.z) - 0.08 + up + clear - (1 - polesOut) * 1.3
+            // Leaning forwards at the end of a push, so the tip trails behind the hand.
+            let lean = 0.18 - 0.42 * y, d = normalize(F * lean + F3(0, 1, 0) - R * side * 0.06), x = normalize(cross(d, F)), z = cross(x, d)
+            poleMat.append(basis(x, d * (len / 1.2), z, tip))
+        }
+    }
+    /// Rails close enough to see, one list for each kind.
+    func rails() -> [[Inst]] {
+        var out = [[Inst]](repeating: [], count: Rail.Kind.allCases.count)
+        guard skyCycle else { return out }
+        for r in Snow.rails(near: motion.z) {
+            let b = Float(r.bearing), drop = Float((r.to - r.from) / r.kind.length), o = F3(Float(r.x - origin.x), Float(r.from - Snow.slope * origin.y), Float(r.z - origin.y))
+            out[r.kind.rawValue].append(Inst(m: basis(F3(cos(b), 0, sin(b)), F3(0, 1, 0), F3(-sin(b), -drop, cos(b)), o), color: [F4(0.75, 0.03, 0.04, 1), F4(0.02, 0.25, 0.75, 1), F4(0.85, 0.45, 0.02, 1), F4(0.02, 0.45, 0.25, 1), F4(0.10, 0.055, 0.03, 1)][r.kind.rawValue]))
+        }
+        return out
     }
 
     /// Snow thrown out from under both skis at take-off and landing.
@@ -163,16 +244,17 @@ final class World {
     private func updateSpray(edge: Float, wedge: Float, R: F3, F: F3, dt: Float) {
         let v = Float(motion.speed)
         for s in 0..<2 where skiDown[s] > 0 {
-            let power = min(abs(edge) * 1.1 + wedge * 0.9 + 0.03, 1.2) * min(v / 12, 1.6)
-            emit += power * 1100 * dt
+            let power = min(abs(edge) * 1.1 + wedge * 0.9 + 0.30, 1.4) * min(v / 12, 1.8)
+            emit += power * 1300 * dt
             while emit > 1 {
                 emit -= 1; guard spray.count < 5000 else { continue }
                 let m = skiMat[s], along = -0.75 + rng.next() * 1.35
-                let out: Float = wedge > abs(edge) ? (s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
+                let straight = abs(edge) < 0.2 && wedge < 0.2      // running straight, powder parts to both sides
+                let out: Float = straight ? (rng.next() < 0.5 ? -1 : 1) : wedge > abs(edge) ? (s == 0 ? -1 : 1) : (edge > 0 ? -1 : 1)
                 let p = (m * F4(-out * 0.04, 0.0, along, 1)).xyz
                 let j = F3(rng.next() - 0.5, rng.next() - 0.5, rng.next() - 0.5), k = rng.next()
                 let vel = F * v * (0.25 + 0.4 * k) + R * out * (0.6 + 2.6 * power * rng.next()) + F3(0, 0.3 + 2.4 * power * k * rng.next() - v * 0.14, 0) + j * 1.0
-                spray.append(P(p: p, v: vel, age: 0, life: 0.35 + 0.85 * rng.next(), size: 0.008 + 0.034 * k * k * min(power, 1)))
+                spray.append(P(p: p, v: vel, age: 0, life: 0.45 + 1.0 * rng.next(), size: 0.010 + 0.048 * k * k * min(power, 1)))
             }
         }
         parts.removeAll(keepingCapacity: true)
@@ -191,10 +273,10 @@ final class World {
     /// Slides the camera out sideways when it would sit inside a tree's branches.
     private func clearOfTrees(_ eye: F3) -> F3 {
         var e = eye; let z = Double(e.z) + origin.y
-        guard skyCycle, abs(Double(e.x) + origin.x - Snow.pathCenter(z)) > 11 else { return e }
+        guard skyCycle, abs(Double(e.x) + origin.x - Snow.pathCenter(z)) > Snow.edge(z) - 2 else { return e }
         for _ in 0..<2 {
             for t in (Int(floor(z / 5)) - 1...Int(floor(z / 5)) + 1).flatMap(row) where t.kind != 2 && trees - t.rank > 0.05 {
-                let c = SIMD2(Float(Snow.pathCenter(t.z) + t.side - origin.x), Float(t.z - origin.y)), size = length(t.m.columns.0)
+                let c = SIMD2(Float(Snow.pathCenter(t.z) + treeSide(t.side, t.z) - origin.x), Float(t.z - origin.y)), size = length(t.m.columns.0)
                 let d = SIMD2(e.x, e.z) - c, l = max(length(d), 0.01), r = 2.3 * size * max(1 - (e.y - height(c.x, c.y)) / (8 * size), 0)
                 if l < r { e.x += d.x / l * (r - l); e.z += d.y / l * (r - l) }
             }
@@ -242,19 +324,19 @@ final class World {
         let first = Int(floor((motion.z - 280) / 5)), last = Int(ceil((motion.z + 22) / 5))
         rows = rows.filter { $0.key >= first && $0.key <= last }
         for k in first...last {
-            for t in row(k) {
+            for t in row(k) where t.kind != 2 || Self.flagged(k) {
                 let grow = t.kind == 2 ? 1 : min(max((trees - t.rank) * 12, 0), 1); if grow <= 0 { continue }     // trees rise and sink as hills change
-                var m = t.m; let x = Float(Snow.pathCenter(t.z) + t.side - origin.x), z = Float(t.z - origin.y)
+                var m = t.m; let x = Float(Snow.pathCenter(t.z) + (t.kind == 2 ? t.side * (Snow.edge(t.z) - 0.8) : treeSide(t.side, t.z)) - origin.x), z = Float(t.z - origin.y)
                 m.columns.0 *= grow; m.columns.1 *= grow; m.columns.2 *= grow
                 if t.kind == 2 { m = bend(k * 2 + (t.side > 0 ? 1 : 0)) * m }
                 m.columns.3 = F4(x, height(x, z) - 0.1, z, 1)
-                out[t.kind].append(Inst(m: m, color: t.kind == 2 ? F4(k % 8 == 0 ? flag.a : flag.b, flag.style) : F4(1, 1, 1, 1)))
+                out[t.kind].append(Inst(m: m, color: t.kind == 2 ? F4((Snow.shape.isOpen ? k % 8 == 0 : k % 4 == 0) ? flag.a : flag.b, flag.style) : F4(1, 1, 1, 1)))
             }
         }
         if Snow.ramp > 0 {      // orange flags either side of each lip
             for n in -1...3 {
                 let k = Snow.rampAt(motion.z).k + Double(n); if k < 0 { continue }
-                let z = -Snow.rampFirst - k * Snow.rampEvery - Snow.rampLength
+                let z = Snow.lip(k); if Snow.rampAt(z + 1).k != k { continue }
                 for side in [-1.0, 1.0] {
                     let px = Float(Snow.pathCenter(z) + Snow.rampSide(k) + side * 3.7 - origin.x), pz = Float(z - origin.y)
                     var m = bend(Self.rampFlag(k, side)) * basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero)
@@ -286,24 +368,26 @@ final class World {
             guard simd_distance(from + d * u, c) < 0.5, knocked[id].map({ time - $0.at > 0.5 }) ?? true else { return }
             knocked[id] = (time, Float(motion.heading)); flagHit = true; flagHits += 1
         }
-        let k = Int((motion.z / 20).rounded()) * 4, z = Double(k) * 5
-        for side in [-1.0, 1.0] { test(Snow.pathCenter(z) + side * 12.2, z, k * 2 + (side > 0 ? 1 : 0)) }
-        let r = Snow.rampAt(motion.z), lip = -Snow.rampFirst - r.k * Snow.rampEvery - Snow.rampLength
+        let k = Int((motion.z / 10).rounded()) * 2, z = Double(k) * 5
+        for side in [-1.0, 1.0] where Self.flagged(k) { test(Snow.pathCenter(z) + side * (Snow.edge(z) - 0.8), z, k * 2 + (side > 0 ? 1 : 0)) }
+        let r = Snow.rampAt(motion.z), lip = Snow.lip(r.k)
         if Snow.ramp > 0 && r.k >= 0 { for side in [-1.0, 1.0] { test(Snow.pathCenter(lip) + Snow.rampSide(r.k) + side * 3.7, lip, Self.rampFlag(r.k, side)) } }
     }
     private func row(_ k: Int) -> [Prop] { if let r = rows[k] { return r }; let r = makeRow(k); rows[k] = r; return r }
     private var treeSafe: Float = 0         // seconds before a tree can stop the skis again, so one crash never becomes several
     /// Did the last step go through a tree? Trees narrow with height, so a big enough jump clears them.
     private func hitsTree(_ from: SIMD2<Double>) -> Bool {
-        guard abs(motion.x - Snow.pathCenter(motion.z)) > 13 else { return false }
+        guard abs(motion.x - Snow.pathCenter(motion.z)) > Snow.edge(motion.z) else { return false }
         let to = SIMD2(motion.x, motion.z), d = to - from, k = Int(floor(motion.z / 5))
         for t in (k - 1...k + 1).flatMap(row) where t.kind != 2 && trees - t.rank > 0.05 {
-            let c = SIMD2(Snow.pathCenter(t.z) + t.side, t.z), size = Double(length(t.m.columns.0)), radius = 0.95 * size * (1 - motion.clearance / (7.5 * size))
+            let c = SIMD2(Snow.pathCenter(t.z) + treeSide(t.side, t.z), t.z), size = Double(length(t.m.columns.0)), radius = 0.95 * size * (1 - motion.clearance / (7.5 * size))
             let u = clamp(simd_dot(c - from, d) / max(simd_length_squared(d), 1e-9), 0, 1)
             if radius > 0, simd_distance(from + d * u, c) < radius { return true }
         }
         return false
     }
+    /// Trail flags every 20 m on open slopes and every 10 m along a cut trail.
+    private static func flagged(_ k: Int) -> Bool { k % 4 == 0 || !Snow.shape.isOpen }
     private func makeRow(_ k: Int) -> [Prop] {
         var r = RNG(k &* 7919 &+ 13), a: [Prop] = []
         for side in [-1.0, 1.0] {
@@ -314,7 +398,7 @@ final class World {
                 let y = normalize(F3(tilt, 1, tilt * 0.5)), xx = normalize(cross(y, F3(sin(g), 0, cos(g)))), zz = cross(xx, y)
                 a.append((r.next() < 0.5 ? 0 : 1, side * spread, z, basis(xx * s, y * s * (0.9 + 0.35 * r.next()), zz * s, .zero), rank))
             }
-            if k % 4 == 0 { a.append((2, side * 12.2, Double(k) * 5, basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero), 0)) }
+            if k % 2 == 0 { a.append((2, side, Double(k) * 5, basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero), 0)) }
         }
         return a
     }

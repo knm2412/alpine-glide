@@ -9,6 +9,9 @@ final class GameState {
     var mode = Mode.free, running = false, showPanels = true
     enum Run { case free, hills, trail(Int) }
     var run = Run.free, grade = Grade.medium
+    var short = 0, shortSkin = -1        // coins missing for the skis last clicked
+    var lastBest: Double?         // best time on this trail before the run just finished
+    var title = true              // still on the title screen
     var page: Page?, lesson = 0               // the open menu page, and the last lesson taken
     var guided = GuidedTest(), profile = Profile()
     var school: School? { if case .lesson(let s) = mode { return s }; return nil }
@@ -16,10 +19,12 @@ final class GameState {
 /// Draws the on-screen panels. Plain drawing, so screenshots and the live app share the same code.
 final class HUD {
     static let blue = NSColor(srgbRed: 0.30, green: 0.58, blue: 1, alpha: 1), red = NSColor(srgbRed: 1, green: 0.32, blue: 0.32, alpha: 1)
+    static let gold = NSColor(srgbRed: 1, green: 0.80, blue: 0.30, alpha: 1), loss = NSColor(srgbRed: 1, green: 0.40, blue: 0.36, alpha: 1)
     static let green = NSColor(srgbRed: 0.45, green: 0.95, blue: 0.65, alpha: 1)
     var hits: [(rect: CGRect, id: String, hit: MenuHit)] = []
     var mouse: CGPoint?, focus: String?, heat: [String: CGFloat] = [:], lastMenu = 0.0
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
+    var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
     private var airShown: Float = -10
     private var trail: [[CGPoint]] = [[], []]
     let dim = NSColor(white: 1, alpha: 0.72)
@@ -46,7 +51,7 @@ final class HUD {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
         defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
-        guard g.running else { menu(size, w, g); return }
+        guard g.running else { if g.title { title(size, g) } else { menu(size, w, g) }; return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
@@ -58,8 +63,10 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: H - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); keys = "C  view     T  next sky     H  panels     Esc  menu"
+            popup(top, w, g); keys = (w.trail != nil ? "R  restart     " : "") + "P  poles     C  view     T  next sky     H  panels     Esc  menu"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: H - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: H - 80), 32, .bold) }
+            coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? H - 108 : H - 44), 16)
+            stack(CGPoint(x: 24, y: w.tricks.score > 0 ? H - 158 : H - 94), w)
         case .lesson(let s):
             lesson(top, s); keys = s.phase == .demo ? "Space  my turn     N  next lesson     C  view     Esc  menu" : "Space  \(s.phase == .done ? "next lesson" : "watch again")     N  next lesson     C  view     Esc  menu"
         }
@@ -133,13 +140,57 @@ final class HUD {
             if i < s.wins { HUD.green.setFill(); b.fill() } else { NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke() }
         }
     }
+    /// A gold coin and an amount. Returns the width drawn.
+    @discardableResult
+    func coins(_ n: Int, _ p: CGPoint, _ size: CGFloat, align: CGFloat = 0) -> CGFloat {
+        let s = n.formatted(), w = NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold)]).size().width + size * 1.35, x = p.x - w * align
+        let c = CGRect(x: x, y: p.y + size * 0.12, width: size, height: size), gold = NSColor(srgbRed: 1, green: 0.78, blue: 0.20, alpha: 1), dark = NSColor(srgbRed: 0.72, green: 0.46, blue: 0.05, alpha: 1)
+        dark.setFill(); NSBezierPath(ovalIn: c).fill(); gold.setFill(); NSBezierPath(ovalIn: c.insetBy(dx: size * 0.08, dy: size * 0.08)).fill()
+        dark.setStroke(); let r = NSBezierPath(ovalIn: c.insetBy(dx: size * 0.25, dy: size * 0.25)); r.lineWidth = size * 0.08; r.stroke()
+        text(s, CGPoint(x: x + size * 1.35, y: p.y), size, .bold); return w
+    }
+    static func clock(_ t: Double) -> String { String(format: "%d:%04.1f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
+    /// The bottom of a trail: your time, and what to do next.
+    private func finishCard(_ p: CGPoint, _ w: World, _ g: GameState) {
+        guard let i = w.trail else { return }
+        let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 330, width: 460, height: 290), x = p.x
+        panel(r, 18, 0.80)
+        text("\(m.name): \(m.run)", CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
+        text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
+        let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
+        text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
+        for (k, (key, what)) in [("Space", "Keep going to \(n.name)"), ("R", "Ski it again"), ("Esc", "Menu")].enumerated() {
+            let y = r.minY + 90 - CGFloat(k) * 32
+            text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
+        }
+    }
+    /// Points still at risk, with the time left until they are safe.
+    private func stack(_ p: CGPoint, _ w: World) {
+        let t = w.tricks
+        if t.stack > 0 {
+            text("+\(t.stack.formatted())", p, 26, .bold, HUD.gold); text(t.stacked == 1 ? "1 trick" : "\(t.stacked) tricks", CGPoint(x: p.x, y: p.y - 20), 13, .medium)
+            let r = CGRect(x: p.x, y: p.y - 32, width: 120, height: 5), k = CGFloat(1 - t.idle / TrickEngine.patience)
+            NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5).fill()
+            HUD.gold.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(5, r.width * k), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+        } else if let n = w.stackNews, w.time - n.time < 2 {
+            let won = n.points > 0
+            text("\(won ? "+" : "-")\(abs(n.points).formatted())", p, 26, .bold, won ? HUD.green : HUD.loss); text(won ? "Banked" : "Lost", CGPoint(x: p.x, y: p.y - 20), 13, .medium)
+        }
+    }
     private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
-        text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5)
+        if w.finished { finishCard(p, w, g); return }
+        if w.trail != nil {
+            text(HUD.clock(w.trailTime), CGPoint(x: p.x, y: p.y - 2), 22, .bold, align: 0.5)
+            let r = CGRect(x: p.x - 130, y: p.y - 12, width: 260, height: 5), k = min(max(w.along / Snow.shape.length, 0), 1)
+            NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5).fill()
+            NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(5, r.width * k), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+        } else { text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5) }
+        if w.time - w.polesAt < 2.6 { title(p, w.motion.poles.out ? "Poles out" : "Poles away", w.motion.poles.out ? "Swipe back to push. Rest your fingers to stay slow" : "Double-tap with two fingers to take them out"); return }
         guard let t = w.lastTrick, w.time - t.time < 2.6 else {
             if let q = w.turn, w.time - q.time < 1.1 { title(p, q.streak == 1 ? "Linked turn" : "\(q.streak) turns in a row", "+\(q.points)") }
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
-                case .trail(let i): title(p, Mountain.all[i].name, Mountain.all[i].place)
+                case .trail(let i): let m = Mountain.all[i]; title(p, "\(m.name): \(m.run)", "\(m.place), \(m.length.formatted()) m")
                 case .hills: title(p, "Hills", "Weave left and right around the mounds")
                 case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
                 }

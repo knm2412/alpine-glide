@@ -64,7 +64,11 @@ public final class TrickEngine {
     public private(set) var result: TrickResult?        // set for one step
     public private(set) var mark: CatchMark?            // set for one step
     public private(set) var cue: CatchCue?
-    public private(set) var score = 0
+    public private(set) var score = 0           // banked for good
+    /// Points stack up here, and are banked after `patience` seconds without a trick. A wipeout loses them.
+    public private(set) var stack = 0, stacked = 0, idle = 0.0
+    public private(set) var banked: Int?, lost: Int?    // set for one step
+    public static let patience = 5.0
     public var enabled = true
     public var window = 0.15                    // seconds either side of the perfect moment
 
@@ -79,8 +83,19 @@ public final class TrickEngine {
     private var hold: (trick: Trick, time: Double)?, settle = 0.0
 
     public init() {}
-    public func resetScore() { score = 0 }
-    public func addScore(_ n: Int) { score += n }
+    public func resetScore() { score = 0; dropStack() }
+    public func addScore(_ n: Int) { guard n > 0 else { return }; stack += n; stacked += 1; idle = 0 }
+    /// Makes the stacked points safe now.
+    public func bank() { if stack > 0 { score += stack; banked = stack }; dropStack() }
+    private func dropStack() { stack = 0; stacked = 0; idle = 0 }
+    private func loseStack() { if stack > 0 { lost = stack }; dropStack() }
+    /// The wait only runs between tricks, never in the middle of one.
+    private func wait(_ m: SkiMotion, _ dt: Double) {
+        if m.crash > 0 { loseStack(); return }
+        guard stack > 0, !m.airborne, m.rail == nil, rot == nil, hold == nil else { return }
+        idle += dt; if idle >= Self.patience { bank() }
+    }
+    private var quiet = false       // dropping off a rail is not a jump of its own
     private var fell = false        // already wiped out in the air, so the landing scores nothing
     /// Skied into something solid.
     public func hitTree(_ m: SkiMotion) {
@@ -90,6 +105,7 @@ public final class TrickEngine {
     }
     /// Drops whatever trick is under way and straightens the skis.
     public func restart() {
+        dropStack(); banked = nil; lost = nil
         fell = false; rot = nil; pose = nil; hold = nil; air = []; twist = []; twistReady = true; base = nil; session = -1
         spin = 0; flip = 0; roll = 0; shove = 0; slide = 0; settle = 0; spread = 0; cross = 0; daffy = 0; press = 0; swipeSpeed = 0
         result = nil; mark = nil; cue = nil
@@ -97,7 +113,8 @@ public final class TrickEngine {
 
     /// `fingerDt` is real time, which differs from game time while the game is slowed down.
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double, fingerDt: Double? = nil) {
-        clock += dt; result = nil; mark = nil; cue = nil
+        clock += dt; result = nil; mark = nil; cue = nil; banked = nil; lost = nil
+        defer { wait(m, dt) }
         guard enabled else { rot = nil; pose = nil; relax(dt); press *= exp(-14 * dt); flip = 0; roll = 0; shove = 0; slide = 0; m.slide = 0; hold = nil; return }
         let both = c.down[0] && c.down[1]
         let fresh = c.session != session && both            // both fingers have just come down
@@ -109,6 +126,13 @@ public final class TrickEngine {
             if let q = rot { settle += (1 - q.done) * q.dir; rot = nil }    // a butter cut short by a jump
             base = both ? c.offset : nil
         }
+        if let g = m.railed {
+            quiet = true
+            if g.metres > 2 {
+                let sideways = g.sideways > 0.4
+                score(TrickResult(tricks: [], title: String(format: "%@ %@ %.0f m", g.kind.name, sideways ? "Boardslide" : "Grind", g.metres), points: (g.kind.points + Int(g.metres * 15)) * (sideways ? 2 : 1)))
+            }
+        } else if m.tookOff != nil { quiet = false }
         if m.airborne { inAir(c, both, fresh, m, dt, fingerDt ?? dt) } else {
             if m.landed != nil { land(m) }
             if m.crash > 0 { relax(dt); press *= exp(-14 * dt); slide *= exp(-14 * dt); hold = nil } else { onSnow(c, both, m, dt) }
@@ -149,7 +173,9 @@ public final class TrickEngine {
         let together = hypot(mean.x, mean.y), apart = hypot(half.x, half.y)
 
         // Riding off a ramp with fingers still down: slow steering is not a trick, only a real flick is.
-        if m.offRamp && swipeSpeed < 220 {
+        if quiet && swipeSpeed < 220 {      // coming off a rail: untwisting is not a trick either
+            let k = 1 - exp(-25 * dt); base = [b[0] + l * k, b[1] + r * k]; relax(dt); return
+        } else if m.offRamp && swipeSpeed < 220 {
             let k = 1 - exp(-8 * dt); base = [b[0] + mean * k, b[1] + mean * k]
         } else if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
             closePose()
@@ -209,7 +235,7 @@ public final class TrickEngine {
 
     private func land(_ m: SkiMotion) {
         defer { air = []; pose = nil; rot = nil; fell = false }
-        if fell { return }
+        if fell || quiet && air.isEmpty && rot == nil && pose == nil { return }
         if rot != nil || pose != nil {
             if let q = rot { unwind(q, to: q.done.rounded()) }
             m.wipeout()
@@ -228,6 +254,7 @@ public final class TrickEngine {
     // MARK: snow
     private func onSnow(_ c: SkiControl, _ both: Bool, _ m: SkiMotion, _ dt: Double) {
         relax(dt)
+        if m.poles.out { rot = nil; hold = nil; press *= exp(-12 * dt); slide *= exp(-12 * dt); return }       // hands are busy with the poles
         if var q = rot {        // butters finish on their own
             let d = min(q.rate * dt, 1 - q.done); q.done += d; spin += d * q.dir; rot = q
             if q.done > 1 - 1e-6 { rot = nil; score(TrickResult(tricks: [.butter], title: Trick.butter.name, points: Trick.butter.points)) }
@@ -263,7 +290,7 @@ public final class TrickEngine {
     }
 
     private func relax(_ dt: Double) { let k = exp(-14 * dt); spread *= k; cross *= k; daffy *= k }
-    private func score(_ r: TrickResult) { result = r; score += r.points }
+    private func score(_ r: TrickResult) { result = r; if r.wipeout { loseStack() } else { addScore(r.points) } }
 }
 
 /// Scoring for Hills: link turns left, right, left without a break.

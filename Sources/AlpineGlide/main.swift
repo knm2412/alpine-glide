@@ -8,19 +8,20 @@ func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < arg
 /// Renders without a window: --snapshot out.png [--trail 0-35 | --moguls] [--mood 0-8] [--page 1-7] [--hover id --heat 0-1] [--pose carve|wedge|stagger|lift|glide] [--fp] [--nohud] [--seconds s]
 func snapshot(_ path: String) throws {
     let r = try Renderer(), w = World(), g = GameState(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
-    if let n = opt("--trail").flatMap({ Int($0) }) { g.run = .trail(n); w.setTerrain(Mountain.all[n].terrain); g.grade = Mountain.all[n].grade }
+    if let n = opt("--trail").flatMap({ Int($0) }) { g.run = .trail(n); w.setTrail(n); g.grade = Mountain.all[n].grade }
     else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
     if let m = opt("--mood") { w.setMood(Int(m)!) }
     w.skyCycle = opt("--lesson") == nil
     w.setSkin(Int(opt("--skin") ?? "0")!); w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
-    g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
-    if args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
+    g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
+    g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
+    if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
-    var gpu = 0.0
+    var gpu = 0.0, handAt = 0.0
     for i in 0..<frames {
         let t = Double(i) / 60, s = sin(t * 1.5) * 17
         var f = [Finger(id: 1, pos: .init(46, 37)), Finger(id: 2, pos: .init(76, 37))]
@@ -29,6 +30,12 @@ func snapshot(_ path: String) throws {
             case "carve": f[0].pos.x += s; f[1].pos.x += s; f[0].pos.y += s * 0.25; f[1].pos.y -= s * 0.25
             case "tree": let v = min(max(t - 1.5, 0), 1) * 26; f[0].pos.x += v; f[1].pos.x += v
             case "flag": let r = Snow.rampAt(w.motion.z), v = flagSteer(w.motion, max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)); f[0].pos.x += v; f[1].pos.x += v
+            case "trail": let v = i > 30 ? trailSteer(w.motion) : 0; f[0].pos.x += v; f[1].pos.x += v
+            case "poles": if i == 30 { w.tracker.doubleClicked() }; let v = trailSteer(w.motion) * 0.6, q = Double(i % 50) / 50; if i > 60 { for n in 0..<2 { f[n].pos += .init(v, q < 0.6 ? 20 - q * 70 : 0) }; if q > 0.7 { f = [] } else { f = f.map { Finger(id: $0.id + i / 50 * 10, pos: $0.pos) } } }
+            case "rail":
+                let g = Snow.rails(near: w.motion.z).first { $0.local(w.motion.x, w.motion.z).t < 2 }.map { ($0, $0.local(w.motion.x, w.motion.z)) }
+                let v = w.motion.airborne || w.motion.rail != nil ? 0 : g.map { $0.1.t > -45 ? min(max((atan2(-$0.1.side, 9) + $0.0.bearing - w.motion.heading) * 110, -26), 26) : trailSteer(w.motion) } ?? trailSteer(w.motion)
+                handAt += min(max(v - handAt, -1.8), 1.8); f[0].pos.x += handAt; f[1].pos.x += handAt
             case "ramp":   // steer for the nearest jump
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
                 let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
@@ -49,6 +56,8 @@ func snapshot(_ path: String) throws {
             if i > frames - 60 { gpu += CACurrentMediaTime() - a }
         }
     }
+    print(String(format: "trail time %.1f, finished %d", w.trailTime, w.finished ? 1 : 0))
+    print("rail", w.motion.rail.map { "\($0.kind)" } ?? "-", "poles", w.motion.poles.out, "clear", w.motion.clearance)
     print(String(format: "z %.1f, off trail %.1f, flags hit %d, bend %.2f, crash %.2f, last %@", w.motion.z, w.motion.x - Snow.pathCenter(w.motion.z), w.flagHits, w.flagBend, w.motion.crash, w.lastTrick?.result.title ?? "-"))
     print(String(format: "CPU+GPU %.1f ms/frame at %.2fx, speed %.1f m/s", gpu / 59 * 1000, r.renderScale, w.motion.speed))
     var px = [UInt8](repeating: 0, count: W * H * 4)

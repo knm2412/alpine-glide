@@ -8,7 +8,7 @@ import SkiInput
 struct Uniforms {
     var viewProj = float4x4(), shadowNear = float4x4(), shadowFar = float4x4()
     var cam = F4(), right = F4(), up = F4(), fwd = F4(), sunDir = F4(), sunCol = F4(), zenith = F4(), horizon = F4()
-    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4(), peak = F4()
+    var fog = F4(), misc = F4(), origin = F4(), track = F4(), res = F4(), ski0 = F4(), ski1 = F4(), skiDown = F4(), skiPrev0 = F4(), skiPrev1 = F4(), hill = F4(), ta0 = F4(), ta1 = F4(), tb0 = F4(), tb1 = F4(), peak = F4()
 }
 
 final class Renderer {
@@ -20,6 +20,7 @@ final class Renderer {
     private var pipes: [String: MTLRenderPipelineState] = [:]
     private let trackPipe: MTLComputePipelineState
     private let depthWrite: MTLDepthStencilState, shadowDepth: MTLDepthStencilState
+    private let lightTrees: [(buf: MTLBuffer, n: Int)]
     private let meshes: [(buf: MTLBuffer, n: Int)]            // tree, tree, pole, ski
     private let patch: Grid, far: Grid, mount: Grid
     private var tracks: [MTLTexture] = [], trackIndex = 0, prevTrack: SIMD2<Double>?, prevSki: [F4]?, prevOrigin = SIMD2<Double>(0, 0)
@@ -52,10 +53,11 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski()]
-        meshes = models.map {
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.map { MeshBuilder.rail($0) }
+        func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
-        }
+        } }
+        meshes = load(models); lightTrees = load([5, 23].map { MeshBuilder.tree(seed: $0, light: true) })
         patch = Grid(d, 420, 420); far = Grid(d, 360, 360); mount = Grid(d, 720, 110)
         func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ u: MTLTextureUsage) -> MTLTexture {
             let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
@@ -114,9 +116,20 @@ final class Renderer {
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
-        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }]
+        let instances = w.scenery() + [(0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails()
         let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
         let UL = MemoryLayout<Uniforms>.stride
+        // Trees are the heaviest thing here, so draw only those that can be seen or can cast a shadow in view.
+        func trees(_ i: Int, _ keep: (F3) -> Bool) -> (MTLBuffer, Int)? {
+            let a = instances[i].filter { keep($0.m.columns.3.xyz) }
+            return a.isEmpty ? nil : (device.makeBuffer(bytes: a, length: a.count * MemoryLayout<Inst>.stride, options: .storageModeShared)!, a.count)
+        }
+        let reach = 11.0 as Float, tanX = w.tanY * Float(target.width) / Float(target.height), sx = sqrt(1 + tanX * tanX)
+        func seen(_ p: F3) -> Float? {      // distance ahead, or nil outside the view
+            let d = p - w.eye, z = dot(d, w.fwd); return z > -reach && abs(dot(d, w.right)) < z * tanX + reach * sx ? z : nil
+        }
+        let closeTrees = (0..<2).map { trees($0) { seen($0).map { $0 < 60 } ?? false } }, farTrees = (0..<2).map { trees($0) { seen($0).map { $0 >= 60 } ?? false } }
+        let shadeTrees = (0..<2).map { trees($0) { p in let q = u.shadowFar * F4(p, 1); return abs(q.x) < 1.15 && abs(q.y) < 1.15 } }
 
         // Ski tracks.
         let src = tracks[trackIndex], dst = tracks[1 - trackIndex]; trackIndex = 1 - trackIndex
@@ -133,6 +146,12 @@ final class Renderer {
             e.setVertexBuffer(meshes[i].buf, offset: 0, index: 0); e.setVertexBuffer(ib[i], offset: 0, index: 1)
             e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: meshes[i].n, instanceCount: instances[i].count)
         }
+        func forest(_ e: MTLRenderCommandEncoder, _ list: [(MTLBuffer, Int)?], _ models: [(buf: MTLBuffer, n: Int)]) {
+            for i in 0..<2 { if let (b, n) = list[i] {
+                e.setVertexBuffer(models[i].buf, offset: 0, index: 0); e.setVertexBuffer(b, offset: 0, index: 1)
+                e.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: models[i].n, instanceCount: n)
+            } }
+        }
         // Shadows: a tight map for skis and grooves, a wide one for the forest.
         for (tex, near) in [(shNear, true), (shFar, false)] {
             let p = MTLRenderPassDescriptor(); p.depthAttachment.texture = tex; p.depthAttachment.loadAction = .clear
@@ -144,7 +163,8 @@ final class Renderer {
                 e.setRenderPipelineState(pipes["patchSh"]!); e.setVertexBytes(&u, length: UL, index: 2); e.setVertexTexture(dst, index: 0); grid(e, patch)
             }
             e.setRenderPipelineState(pipes["meshSh"]!); e.setVertexBytes(&m, length: 64, index: 2)
-            for i in near ? [3] : [0, 1, 2, 3] { mesh(e, i) }
+            for i in near ? [3] + Array(6..<meshes.count) : Array(2..<meshes.count) { mesh(e, i) }
+            if !near { forest(e, shadeTrees, lightTrees) }
             e.endEncoding()
         }
         // G-buffer.
@@ -154,7 +174,7 @@ final class Renderer {
         let e = cb.makeRenderCommandEncoder(descriptor: gp)!
         e.setDepthStencilState(depthWrite); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
         e.setVertexTexture(dst, index: 0); e.setFragmentTexture(dst, index: 0)
-        e.setRenderPipelineState(pipes["mesh"]!); for i in [3, 0, 1, 2] { mesh(e, i) }
+        e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees); for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
         for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
         e.endEncoding()
 
@@ -207,6 +227,10 @@ final class Renderer {
         u.ski0 = w.skiGPU[0]; u.ski1 = w.skiGPU[1]; u.skiDown = w.skiDown
         let sh = F4(Float(prevOrigin.x - o.x), Float(prevOrigin.y - o.y), 0, 0), ps = prevSki ?? w.skiGPU
         u.skiPrev0 = ps[0] + sh; u.skiPrev1 = ps[1] + sh; prevSki = w.skiGPU; prevOrigin = o
+        let now0 = Snow.shape, then = Snow.next ?? .open
+        func sway(_ t: TrailShape) -> F4 { F4(Float(t.amp1), Float(t.len1), Float(t.amp2), Float(t.len2)) }
+        u.ta0 = sway(now0); u.ta1 = sway(then)
+        u.tb0 = F4(Float(now0.width), Float(now0.length), Float(now0.phase), Float(Snow.start)); u.tb1 = F4(Float(then.width), Float(then.length), Float(then.phase), 0)
         u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.skiDown.z = w.wasted
         return u
     }
