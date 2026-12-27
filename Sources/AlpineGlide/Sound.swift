@@ -16,6 +16,8 @@ final class Sound {
         for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
         own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
+        // The player's own voice saying "K.O.", if they have put a recording in the folder. It stays on their Mac.
+        for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 1), f); return } }
         Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
     }
     func playWasted() {
@@ -23,6 +25,15 @@ final class Sound {
         if let o = own { o.currentTime = 0; o.play(); return }
         if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
         player.stop(); player.scheduleBuffer(wasted); player.play()
+    }
+    /// A recording as one channel, at most four seconds of it from the first loud moment.
+    static func recording(_ url: URL) -> ([Float], Double)? {
+        guard let a = try? AVAudioFile(forReading: url), a.length > 0, let b = AVAudioPCMBuffer(pcmFormat: a.processingFormat, frameCapacity: AVAudioFrameCount(min(a.length, 5_000_000))), (try? a.read(into: b)) != nil, let d = b.floatChannelData else { return nil }
+        let c = Int(b.format.channelCount), rate = b.format.sampleRate, all = (0..<Int(b.frameLength)).map { i in (0..<c).reduce(Float(0)) { $0 + d[$1][i] } / Float(c) }
+        // Short blocks, so one click does not count as the start, and quiet room noise is cut off both ends.
+        let w = max(Int(rate / 50), 1), loud = stride(from: 0, to: all.count, by: w).map { s in let q = all[s..<min(s + w, all.count)]; return (q.reduce(0) { $0 + $1 * $1 } / Float(q.count)).squareRoot() }
+        guard let top = loud.max(), top > 0.002, let first = loud.firstIndex(where: { $0 > top * 0.12 }), let last = loud.lastIndex(where: { $0 > top * 0.08 }) else { return nil }
+        let from = max(first - 1, 0) * w, to = min((last + 3) * w, all.count, from + Int(rate * 4)); return (Array(all[from..<to]), rate)
     }
     private static func buffer(_ s: [(Float, Float)], _ f: AVAudioFormat) -> AVAudioPCMBuffer {
         let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.count))!; b.frameLength = b.frameCapacity
@@ -47,11 +58,11 @@ final class Sound {
     }
     /// Written from scratch, like the end of a round in an arcade: a punch on "K", then a bigger one with a bright synth chord on "O".
     /// `voice` may be empty, and then the punches and chords play alone.
-    static func knockout(_ voice: [Float], _ rate: Double) -> [(Float, Float)] {
+    static func knockout(_ voice: [Float], _ rate: Double, slow: Double = 0.88) -> [(Float, Float)] {
         let R = 44100.0, start = 0.05; var said: [Float] = [], second = 0.62
         let top = voice.map { abs($0) }.max() ?? 0
         if top > 0, let a = voice.firstIndex(where: { abs($0) > top * 0.04 }), let z = voice.lastIndex(where: { abs($0) > top * 0.02 }), z > a + 100 {
-            let v = Array(voice[a...z]), step = rate / R * 0.88      // slowed a little, so it is deeper
+            let v = Array(voice[a...z]), step = rate / R * slow      // slowed a little, so it is deeper
             said = (0..<Int(Double(v.count - 1) / step)).map { let q = Double($0) * step, k = Int(q), f = Float(q - Double(k)); return (v[k] * (1 - f) + v[k + 1] * f) / top }
             // The quietest moment in the middle is the gap between the two letters.
             let w = 1764, blocks = (0..<said.count / w).map { b in said[b * w..<(b + 1) * w].reduce(0) { $0 + $1 * $1 } }
