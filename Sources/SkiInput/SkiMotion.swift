@@ -1,0 +1,54 @@
+import Foundation
+
+/// Snow surface shared with the GPU. Must match baseH() in Shaders.metal.
+public enum Snow {
+    public static let slope = 0.27
+
+    static func hash(_ x: Int32, _ y: Int32) -> Double {
+        var h = UInt32(bitPattern: x) &* 374761393 &+ UInt32(bitPattern: y) &* 668265263
+        h = (h ^ (h >> 13)) &* 1274126177
+        return Double((h ^ (h >> 16)) & 0xffffff) / 16777215
+    }
+    static func noise(_ x: Double, _ y: Double) -> Double {
+        let ix = floor(x), iy = floor(y), fx = x - ix, fy = y - iy
+        let u = fx * fx * fx * (fx * (fx * 6 - 15) + 10), v = fy * fy * fy * (fy * (fy * 6 - 15) + 10)
+        let i = Int32(ix), j = Int32(iy)
+        let a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1)
+        return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v
+    }
+    public static func pathCenter(_ z: Double) -> Double { 10 * sin(z / 90) + 5 * sin(z / 37) }
+    public static func bumps(_ x: Double, _ z: Double) -> Double {
+        let n = 2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5)
+        let d = max(abs(x - pathCenter(z)) - 13, 0)
+        return n + 7 * (1 - exp(-d * d / 400)) + d * 0.1
+    }
+}
+
+/// Deliberately simple skiing, enough to feel each finger. Real tuning is milestone 2.
+public final class SkiMotion {
+    public private(set) var x = 0.0, z = 0.0       // downhill is -z
+    public private(set) var speed = 6.0            // m/s
+    public private(set) var heading = 0.0          // radians, + is right
+    public private(set) var edge = 0.0             // smoothed lean, -1...1
+    public private(set) var distance = 0.0
+
+    public init() {}
+
+    public func step(_ c: SkiControl, dt: Double) {
+        edge += (c.steer - edge) * (1 - exp(-dt * 14))
+        // Carve: more lean, tighter turn. A gentle pull points the skis back downhill.
+        heading += (edge * (0.75 + 6 / (speed + 6)) - heading * 0.55) * dt
+        let off = x - Snow.pathCenter(z)
+        if abs(off) > 10 { heading -= (off > 0 ? 1 : -1) * (abs(off) - 10) * 0.35 * dt }
+        heading = clamp(heading, -1.25, 1.25)
+
+        let pull = 9.81 * Snow.slope * cos(heading) * 0.8
+        let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05
+        let brake = c.wedge * (3.8 + speed * 0.4)
+        speed = clamp(speed + (pull - drag - brake) * dt, 0, 32)
+
+        x += sin(heading) * speed * dt
+        z -= cos(heading) * speed * dt
+        distance += speed * dt
+    }
+}
