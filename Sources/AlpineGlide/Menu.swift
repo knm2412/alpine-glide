@@ -91,9 +91,10 @@ extension HUD {
         func word(_ t: String) -> NSAttributedString { NSAttributedString(string: t, attributes: [.font: font, .foregroundColor: NSColor.white, .kern: -size * 0.02, .shadow: sh]) }
         let first = word("A"), a = word("pine G"), b = word("de"), gap = size * 0.80, slot = size * 0.31, x0 = (W - first.size().width - slot - a.size().width - gap - b.size().width) / 2, x = x0 + first.size().width + slot, y = H * 0.50, base = y - font.descender
         first.draw(at: CGPoint(x: x0, y: y)); a.draw(at: CGPoint(x: x, y: y)); b.draw(at: CGPoint(x: x + a.size().width + gap, y: y))
-        let time = forceTitle ?? CACurrentMediaTime() - titleAt, lean = CGFloat(Self.fall(time - 3)), hit = time - Self.throwAt - Self.flight, tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
+        if titleAt == 0 { titleAt = CACurrentMediaTime() }      // the clock starts with the first picture on screen
+        let time = forceTitle ?? CACurrentMediaTime() - titleAt, lean = CGFloat(Self.fall(time - Self.fallAt)), hit = time - Self.throwAt - Self.flight, tall = size * 0.92, wide = size * 0.19, mid = x + a.size().width + gap * 0.47
         do {        // the board stands up as the "l", and rocks when the skis drop
-            let k = time - 3.4, rock = k > 0 ? CGFloat(3 * exp(-2.6 * k) * sin(11 * k)) : 0
+            let k = time - Self.fallAt - 0.4, rock = k > 0 ? CGFloat(3 * exp(-2.6 * k) * sin(11 * k)) : 0
             NSGraphicsContext.saveGraphicsState()
             let m = NSAffineTransform(); m.translateX(by: x - slot * 0.54, yBy: base - size * 0.02); m.rotate(byDegrees: rock); m.concat(); sh.set()
             boardPicture(g.profile.design(g.profile.skin)).draw(in: CGRect(x: -wide * 0.52, y: 0, width: wide * 1.04, height: tall))
@@ -113,7 +114,7 @@ extension HUD {
         option(r, "enter", .enter, NSColor(srgbRed: 0.93, green: 0.16, blue: 0.48, alpha: 1), selected: false, radius: 14)
         text("Continue", CGPoint(x: r.midX, y: r.midY - 16), 27, .bold, align: 0.5)
     }
-    static let throwAt = 4.7, flight = 0.75, hop = 0.50
+    static let fallAt = 0.15, throwAt = 0.6, flight = 0.75, hop = 0.50
     /// Thrown in from the left, it bounces off the left ski and stops on the right one, as the dot of the "i".
     private func snowball(_ t: Double, from: CGPoint, left: CGPoint, right: CGPoint, _ r: CGFloat) {
         guard t > 0 else { return }
@@ -241,7 +242,7 @@ extension HUD {
         if let f = forceHover { focus = f; heat[f] = forceHeat }
         hits = []
     }
-    func openTitle() { titleAt = CACurrentMediaTime(); leaveScreen() }
+    func openTitle() { titleAt = 0; leaveScreen() }
     func leaveScreen() { hits = []; heat = [:]; focus = nil }
 
     // MARK: colour bleed
