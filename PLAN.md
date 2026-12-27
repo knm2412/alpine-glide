@@ -18,3 +18,4 @@ A skiing game for the MacBook trackpad. Each finger is one ski on a macbook trac
 6. **Sound and polish.** Wind, edge sound, haptics, music, performance pass.
 
 Milestone 2 should not start until the Trackpad Lab passes on the real trackpad. 
+make ski jumps
