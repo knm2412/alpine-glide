@@ -6,6 +6,16 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 
 **Status:** early. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
 
+## Download and play
+
+**[Download Alpine Glide](https://github.com/knm2412/alpine-glide/releases/latest/download/Alpine-Glide.zip)** (free, under 1 MB)
+
+You need a Mac with Apple silicon (M1 or newer), macOS 14 or later, and a trackpad.
+
+1. Open the zip, then drag **Alpine Glide** into Applications.
+2. Open it. The first time, macOS says it cannot check the app, because it is not registered with Apple. Click **Done**.
+3. Go to **System Settings > Privacy & Security**, scroll down, and click **Open Anyway**. You only do this once.
+
 ## Controls
 
 | Fingers | Skis |
