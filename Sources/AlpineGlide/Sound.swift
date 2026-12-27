@@ -26,26 +26,26 @@ final class Sound {
         player.stop(); player.scheduleBuffer(wasted); player.play()
     }
 
-    /// Written from scratch: a short breath in, one soft low hit that drops in pitch, and a warm chord sinking a little as it fades.
+    /// Written from scratch: a light tap, then a soft bell chord that dips a little as it fades.
     static func wastedSamples() -> [(Float, Float)] {
-        let rate = 44100.0, length = 3.2, n = Int(rate * length), lead = 0.10
+        let rate = 44100.0, length = 2.4, n = Int(rate * length), lead = 0.10
         var dry = [(Double, Double)](repeating: (0, 0), count: n), sub = 0.0, body = 0.0, air = 0.0, thud = 0.0, seed: UInt32 = 7, low = (0.0, 0.0), phase = [Double](repeating: 0, count: 6)
-        let drone = [98.0, 146.8, 246.9]      // G, D and B: a plain major chord, so it sounds more like "oops" than doom
-        let plate = [(196.0, 1.0), (293.7, 0.7), (392.0, 0.5), (587.3, 0.30), (784.0, 0.2)]      // a soft bell, in tune with the chord
+        let drone = [196.0, 293.7, 493.9]      // G, D and B: a plain major chord, so it sounds more like "oops" than doom
+        let plate = [(392.0, 1.0), (493.9, 0.7), (587.3, 0.6), (784.0, 0.35), (1174.7, 0.12)]      // a soft bell, in tune with the chord
         for i in 0..<n {
             let now = Double(i) / rate, t = now - lead
             seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1
             air += (white - air) * 0.25; thud += (white - thud) * 0.035
-            if t < 0 { let u = now / lead; dry[i] = (air * u * u * 0.30, air * u * u * 0.30); continue }
-            sub += 2 * .pi * (49 + 50 * exp(-t * 6)) / rate; body += 2 * .pi * (98 + 110 * exp(-t * 16)) / rate
-            let hit = sin(sub) * exp(-t * 3) * min(t / 0.008, 1) * 0.60 + sin(body) * exp(-t * 7) * 0.30 + thud * exp(-t * 11) * 1.2 + air * exp(-t * 45) * 0.15
+            if t < 0 { let u = now / lead; dry[i] = (air * u * u * 0.06, air * u * u * 0.06); continue }
+            sub += 2 * .pi * (98 + 40 * exp(-t * 8)) / rate; body += 2 * .pi * (196 + 90 * exp(-t * 16)) / rate
+            let hit = sin(sub) * exp(-t * 3) * min(t / 0.015, 1) * 0.14 + sin(body) * exp(-t * 9) * min(t / 0.01, 1) * 0.16 + thud * exp(-t * 16) * 0.25
             let sag = pow(2, -2.0 / 12 * min(t / 1.6, 1)), swell = (1 - exp(-t * 5)) * exp(-max(t - 0.4, 0) * 1.6); var l = 0.0, r = 0.0
             for (k, f) in drone.enumerated() { for side in 0..<2 {
                 let j = k * 2 + side; phase[j] += f * sag * (side == 0 ? 0.9955 : 1.0045) / rate; phase[j] -= floor(phase[j]); let saw = phase[j] * 2 - 1; if side == 0 { l += saw } else { r += saw }
             } }
             let cut = 0.012 + 0.09 * exp(-t * 1.8); low.0 += (l - low.0) * cut; low.1 += (r - low.1) * cut
-            let ring = plate.reduce(0.0) { $0 + sin(2 * .pi * $1.0 * sag * t) * $1.1 * exp(-t * (1.6 + $1.0 / 420)) } * 0.055
-            dry[i] = (hit + ring + low.0 * swell * 0.42, hit + ring + low.1 * swell * 0.42)
+            let ring = plate.reduce(0.0) { $0 + sin(2 * .pi * $1.0 * sag * t) * $1.1 * exp(-t * (1.8 + $1.0 / 420)) } * min(t / 0.006, 1) * 0.11
+            dry[i] = (hit + ring + low.0 * swell * 0.16, hit + ring + low.1 * swell * 0.16)
         }
         // The space around it: four echoes a side, each feeding back and losing its brightness.
         var wet = [(Double, Double)](repeating: (0, 0), count: n)
@@ -55,6 +55,6 @@ final class Sound {
         } }
         let out = (0..<n).map { i -> (Double, Double) in let end = min((length - Double(i) / rate) / 0.9, 1); return ((dry[i].0 + wet[i].0 * 0.45) * end, (dry[i].1 + wet[i].1 * 0.45) * end) }
         let peak = out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }
-        return out.map { (Float($0.0 / peak * 0.5), Float($0.1 / peak * 0.5)) }
+        return out.map { (Float($0.0 / peak * 0.3), Float($0.1 / peak * 0.3)) }
     }
 }
