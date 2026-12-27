@@ -32,7 +32,7 @@ final class Sound {
 
     /// The Mac's own voice says "K.O." into memory, once, when the game opens.
     static func sayKO(_ who: AVSpeechSynthesizer, _ done: @escaping ([Float], Double) -> Void) {
-        let u = AVSpeechUtterance(string: "Kay, Oh!"); u.rate = 0.40; u.pitchMultiplier = 0.8
+        let u = AVSpeechUtterance(string: "Kay, Oh!"); u.rate = 0.40; u.pitchMultiplier = 0.9
         u.voice = ["com.apple.eloquence.en-US.Rocko", "com.apple.voice.super-compact.en-GB.Daniel"].lazy.compactMap { AVSpeechSynthesisVoice(identifier: $0) }.first ?? AVSpeechSynthesisVoice(language: "en-US")
         var all: [Float] = [], rate = 22050.0, ended = false
         who.write(u) { b in
@@ -51,7 +51,7 @@ final class Sound {
         let R = 44100.0, start = 0.05; var said: [Float] = [], second = 0.62
         let top = voice.map { abs($0) }.max() ?? 0
         if top > 0, let a = voice.firstIndex(where: { abs($0) > top * 0.04 }), let z = voice.lastIndex(where: { abs($0) > top * 0.02 }), z > a + 100 {
-            let v = Array(voice[a...z]), step = rate / R * 0.80      // slowed, so it is deeper
+            let v = Array(voice[a...z]), step = rate / R * 0.88      // slowed a little, so it is deeper
             said = (0..<Int(Double(v.count - 1) / step)).map { let q = Double($0) * step, k = Int(q), f = Float(q - Double(k)); return (v[k] * (1 - f) + v[k + 1] * f) / top }
             // The quietest moment in the middle is the gap between the two letters.
             let w = 1764, blocks = (0..<said.count / w).map { b in said[b * w..<(b + 1) * w].reduce(0) { $0 + $1 * $1 } }
@@ -78,15 +78,26 @@ final class Sound {
                 out[j].0 += lo2.0 * loud; out[j].1 += lo2.1 * loud
             }
         }
-        punch(start, 0.6); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.45)                         // B flat, short
-        punch(start + second, 0.9); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.62)      // up to C, held
+        // Runs under everything: a pulsing synth that climbs from the first letter to the second, then holds and fades.
+        var ph = [Double](repeating: 0, count: 6), lo = (0.0, 0.0), rush = 0.0, rush2 = 0.0
+        for i in 0..<n {
+            let t = Double(i) / R - start; guard t > 0 else { continue }
+            let up = min(t / second, 1), after = max(t - second, 0), bend = pow(2, -2.0 / 12 * (1 - up * up)); var l = 0.0, r = 0.0      // B flat sliding up to C
+            for (k, f) in [130.8, 196.0, 261.6].enumerated() { for side in 0..<2 { let q = k * 2 + side; ph[q] += f * bend * (side == 0 ? 0.996 : 1.004) / R; ph[q] -= floor(ph[q]); if side == 0 { l += ph[q] * 2 - 1 } else { r += ph[q] * 2 - 1 } } }
+            let open = 0.05 + 0.16 * up * up * exp(-after * 2); lo.0 += (l - lo.0) * open; lo.1 += (r - lo.1) * open
+            seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1; rush += (white - rush) * (0.05 + 0.35 * up); rush2 += (rush - rush2) * 0.05
+            let pulse = 0.75 + 0.25 * cos(2 * .pi * 12 * t), loud = min(t / 0.03, 1) * (0.11 + 0.10 * up) * exp(-after * 1.7) * pulse, air = (rush - rush2) * 0.16 * up * up * exp(-after * 14)
+            out[i].0 += lo.0 * loud + air; out[i].1 += lo.1 * loud + air
+        }
+        punch(start, 0.6); chord(start, [116.5, 233.1, 293.7, 349.2], 0.16, 0.36)                         // B flat, short
+        punch(start + second, 0.9); chord(start + second, [130.8, 261.6, 329.6, 392.0, 523.3], 0.75, 0.46)      // up to C, held
         var dull = 0.0; for (i, x) in said.enumerated() {
             let j = Int(start * R) + i, fade = min(Double(said.count - i) / 5000, 1); guard j < n else { break }
-            dull += (tanh(Double(x) * 1.8) - dull) * 0.6; out[j].0 += dull * fade * 0.62; out[j].1 += dull * fade * 0.62
+            dull += (tanh(Double(x) * 1.8) - dull) * 0.6; out[j].0 += dull * fade * 1.05; out[j].1 += dull * fade * 1.05
         }
         // Two quick echoes that cross from side to side, then a clean fade.
         for (late, amount) in [(0.11, 0.22), (0.23, 0.13)] { let d = Int(late * R); let dry = out; for i in d..<n { out[i].0 += dry[i - d].1 * amount; out[i].1 += dry[i - d].0 * amount } }
         let peak = max(out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }, 0.001)
-        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.55 / peak; return (Float(x.0 * end), Float(x.1 * end)) }
+        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.70 / peak; return (Float(x.0 * end), Float(x.1 * end)) }
     }
 }
