@@ -11,7 +11,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case enter, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -29,7 +29,12 @@ extension HUD {
 
         warm()
         let oh: CGFloat = min(58, (H - 250) / 9 - 8)
-        coins(g.profile.coins, CGPoint(x: W - 48, y: H - 84), 24, align: 1)
+        let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
+        option(x, "home", .home, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: false, radius: 21)
+        let cross = NSBezierPath(); for k in [CGFloat(-1), 1] { cross.move(to: CGPoint(x: x.minX + 19, y: x.midY - 6 * k)); cross.line(to: CGPoint(x: x.minX + 31, y: x.midY + 6 * k)) }
+        cross.lineWidth = 3; cross.lineCapStyle = .round; NSColor.white.setStroke(); cross.stroke()
+        text("Close", CGPoint(x: x.minX + 43, y: x.midY - 11), 17, .bold)
+        coins(g.profile.coins, CGPoint(x: x.minX - 24, y: H - 86), 24, align: 1)
         for p in Page.allCases {
             let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
@@ -46,12 +51,20 @@ extension HUD {
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .skis:
-            grid(a, count: Skin.all.count, cols: 4, h: 120, title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. Every 10 points earns 1" : "Your skis. Every 10 points earns 1 coin", color: page.color, id: "skin", picked: g.profile.skin, hit: { .skin($0) }) { r, i in
-                let k = Skin.all[i]
-                for (n, c) in [k.left, k.right].enumerated() { self.skiArt(CGRect(x: r.minX + 18, y: r.maxY - 36 - CGFloat(n) * 24, width: r.width - 36, height: 16), display(c), k.pattern) }
-                if g.profile.owned.contains(i) { self.text(k.name, CGPoint(x: r.midX, y: r.minY + 14), 15, .semibold, align: 0.5); return }
-                self.text(k.name, CGPoint(x: r.minX + 18, y: r.minY + 14), 15, .semibold)
-                self.coins(k.price, CGPoint(x: r.maxX - 18, y: r.minY + 14), 15, align: 1)
+            if g.editing { makerPage(a, g.profile); break }
+            let n = Skin.all.count, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
+            grid(a, count: n + 1, cols: 5, h: min((a.height - 44) / 4 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "Your skis. \(rate)", color: page.color, id: "skin",
+                 picked: Skin.shop.firstIndex(of: g.profile.skin) ?? n, hit: { $0 == n ? .make(true) : .skin(Skin.shop[$0]) }) { r, i in
+                let id = i == n ? Skin.custom : Skin.shop[i], k = g.profile.design(id), wide = min((r.height - 42) / 2, 30)
+                for side in [0, 1] {
+                    NSGraphicsContext.saveGraphicsState()
+                    let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
+                    self.skiPicture(k, side, small: true).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
+                    NSGraphicsContext.restoreGraphicsState()
+                }
+                if i == n || g.profile.owned.contains(id) { self.text(i == n ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + 9), 14, .semibold, align: 0.5); return }
+                self.text(k.name, CGPoint(x: r.minX + 12, y: r.minY + 9), r.width < 185 ? 12 : 14, .semibold)
+                self.coins(k.price, CGPoint(x: r.maxX - 10, y: r.minY + 9), r.width < 185 ? 12 : 14, align: 1)
             }
         case .flags:
             grid(a, count: Flag.all.count, cols: 3, h: 130, title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
@@ -81,7 +94,7 @@ extension HUD {
             let lean = lean + (knock > 0 ? CGFloat(3.5 * exp(-5 * knock) * sin(20 * knock)) * k : 0)
             NSGraphicsContext.saveGraphicsState()
             let m = NSAffineTransform(); m.translateX(by: mid + k * size * 0.125, yBy: base - size * 0.02); m.rotate(byDegrees: -k * lean); m.concat(); sh.set()
-            skiPicture(g.profile.skin, side).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: tall))
+            skiPicture(g.profile.design(g.profile.skin), side).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: tall))
             NSGraphicsContext.restoreGraphicsState()
         }
         func tip(_ k: CGFloat) -> CGPoint { let a = lean * .pi / 180; return CGPoint(x: mid + k * size * 0.125 + k * sin(a) * tall, y: base - size * 0.02 + cos(a) * tall) }
@@ -132,28 +145,19 @@ extension HUD {
         return end
     }
     /// The skis as they look in the game, seen from above with the tip up. The patterns must match material 2 in Shaders.metal.
-    private func skiPicture(_ skin: Int, _ side: Int) -> NSImage {
-        if let c = skiPictures[skin * 2 + side] { return c }
-        let k = Skin.all[skin], color = side == 0 ? k.left : k.right, dark = F3(0.012, 0.016, 0.026), w = 150, h = 720; var px = [UInt8](repeating: 0, count: w * h * 4)
+    private func skiPicture(_ k: Skin, _ side: Int, small: Bool = false) -> NSImage {
+        let color = side == 0 ? k.left : k.right, key = "\(color) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
+        let dark = F3(0.012, 0.016, 0.026), w = small ? 60 : 150, h = small ? 288 : 720; var px = [UInt8](repeating: 0, count: w * h * 4)
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
-        func part(_ v: Float) -> Float { v - v.rounded(.down) }
         for j in 0..<h { for i in 0..<w {
             let z = (Float(j) + 0.5) / Float(h) * 1.75 - 0.875, x = ((Float(i) + 0.5) / Float(w) - 0.5) * 0.136, t = 0.5 - z / 1.75, q = (t - 0.46) / 0.54
             var half = 0.037 + 0.026 * q * q
             if t > 0.93 { let e = (t - 0.93) / 0.07; half *= sqrt(max(1 - e * e, 0)) }; if t < 0.025 { half *= 0.75 + 10 * t }
             let cover = min(max((half - abs(x)) / 0.0010 + 0.5, 0), 1); if cover <= 0 { continue }
-            var g: Float
-            switch Int(k.pattern) {
-            case 1: g = step(0.35, -0.75, z)
-            case 2: g = (floor(z / 0.03 + 100) + floor(x / 0.03 + 100)).truncatingRemainder(dividingBy: 2)
-            case 3: g = step(0.004, 0, abs(x - (abs(part(z * 6) - 0.5) - 0.25) * 0.13) - 0.010)
-            case 4: g = step(0.022, 0.019, length(SIMD2(x, (part(z * 12) - 0.5) / 12)))
-            case 5: g = step(0.013, 0.011, abs(x)) + step(0.003, 0.001, abs(abs(x) - 0.026))
-            default: g = z > 0.05 ? 0 : step(0.004, 0, abs(part((z + x * 1.6) * 5) - 0.5) - 0.13 * step(0.1, -0.85, z))
-            }
-            var c = mix(dark, color, t: min(g, 1))
-            if z < -0.60 { c = max(c, mix(color, dark, t: step(-0.84, -0.60, z))) }
-            if z > 0.50 && z < 0.74 { c = color }
+            let (g, tint) = Skin.paint(k.pattern, x, z, color)
+            var c = mix(dark, tint, t: min(g, 1))
+            if z < -0.60 { c = max(c, mix(tint, dark, t: step(-0.84, -0.60, z))) }
+            if z > 0.50 && z < 0.74 { c = tint }
             if abs(z - 0.49) < 0.006 || abs(abs(x) - 0.034) < 0.0012 && abs(z) < 0.62 { c = F3(repeating: 0.85) }
             if abs(x) > half - 0.0045 { c = F3(0.62, 0.64, 0.68) }                      // steel edge
             // Binding: plate, toe piece, heel piece and brake arms, each with a lit upper edge.
@@ -168,7 +172,7 @@ extension HUD {
         } }
         let data = CGDataProvider(data: Data(px) as CFData)!
         let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
-        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[skin * 2 + side] = image; return image
+        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
     }
     /// Colour builds up in whatever is pointed at, and drains from the rest. Hits from the last frame decide what that is.
     private func warm() {
@@ -274,22 +278,32 @@ extension HUD {
         }
         b.fill(); NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke()
     }
-    private func pattern(_ p: Float, _ r: CGRect, _ c: NSColor, _ dark: NSColor) {
-        c.setFill()
-        switch Int(p) {
-        case 1: NSGradient(starting: dark, ending: c)!.draw(in: r, angle: 0)
-        case 2: let q = r.height / 2; for i in 0..<Int(r.width / q) + 1 { for j in 0..<2 where (i + j) % 2 == 0 { CGRect(x: r.minX + CGFloat(i) * q, y: r.minY + CGFloat(j) * q, width: q, height: q).fill() } }
-        case 3: let b = NSBezierPath(); for i in 0...Int(r.width / 8) { let q = CGPoint(x: r.minX + CGFloat(i) * 8, y: i % 2 == 0 ? r.minY + 3 : r.maxY - 3); if i == 0 { b.move(to: q) } else { b.line(to: q) } }; b.lineWidth = 4; c.setStroke(); b.stroke()
-        case 4: for i in 0..<Int(r.width / 14) { NSBezierPath(ovalIn: CGRect(x: r.minX + 4 + CGFloat(i) * 14, y: r.midY - 4, width: 8, height: 8)).fill() }
-        case 5: CGRect(x: r.minX, y: r.midY - 3, width: r.width, height: 6).fill()
-        default: for i in 0..<Int(r.width / 22) + 1 { let x = r.minX + CGFloat(i) * 22, b = NSBezierPath(); b.move(to: CGPoint(x: x, y: r.minY)); b.line(to: CGPoint(x: x + 9, y: r.minY)); b.line(to: CGPoint(x: x + 17, y: r.maxY)); b.line(to: CGPoint(x: x + 8, y: r.maxY)); b.close(); b.fill() }
+    /// Paint a pair of your own. Every click shows at once on the skis.
+    private func makerPage(_ a: CGRect, _ p: Profile) {
+        let k = p.design(Skin.custom), tall = min(a.height - 20, 540), wide = tall * 0.205, x = a.minX + wide * 2 + 74, color = Page.skis.color
+        for side in [0, 1] { skiPicture(k, side).draw(in: CGRect(x: a.minX + CGFloat(side) * (wide + 14), y: a.maxY - tall, width: wide, height: tall)) }
+        text("Make your own", CGPoint(x: x, y: a.maxY - 30), 26, .bold)
+        let q: CGFloat = min((a.maxX - x - 7 * 8) / 8, 50); var y = a.maxY - 48
+        for (part, name) in ["Left ski", "Right ski"].enumerated() {
+            y -= 24; text(name, CGPoint(x: x, y: y), 15, .semibold); y -= 6
+            for (i, c) in Skin.paints.enumerated() {
+                let r = CGRect(x: x + CGFloat(i % 8) * (q + 8), y: y - q - CGFloat(i / 8) * (q + 8), width: q, height: q), id = "paint\(part)-\(i)", on = p.mine[part] == i, d: CGFloat = on ? 7 : 5 - 4 * (heat[id] ?? 0)
+                option(r, id, .mine(part, i), .white, selected: on, radius: 10)
+                display(c).setFill(); NSBezierPath(roundedRect: r.insetBy(dx: d, dy: d), xRadius: 6, yRadius: 6).fill()
+            }
+            y -= 2 * (q + 8) + 6
         }
-    }
-    private func skiArt(_ r: CGRect, _ c: NSColor, _ p: Float) {
-        let dark = NSColor(srgbRed: 0.09, green: 0.10, blue: 0.13, alpha: 1), b = NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2)
-        NSGraphicsContext.saveGraphicsState(); b.addClip(); dark.setFill(); r.fill(); pattern(p, r, c, dark)
-        c.setFill(); CGRect(x: r.maxX - 26, y: r.minY, width: 26, height: r.height).fill(); CGRect(x: r.minX, y: r.minY, width: 16, height: r.height).fill()
-        NSGraphicsContext.restoreGraphicsState(); NSColor(white: 1, alpha: 0.55).setStroke(); b.lineWidth = 1; b.stroke()
+        y -= 24; text("Pattern", CGPoint(x: x, y: y), 15, .semibold); y -= 6
+        let w = q * 2 + 8
+        for (i, t) in Skin.patterns.enumerated() {
+            let r = CGRect(x: x + CGFloat(i % 4) * (w + 8), y: y - 40 - CGFloat(i / 4) * 48, width: w, height: 40)
+            option(r, "pattern\(i)", .mine(2, i), color, selected: p.mine[2] == i); text(t.name, CGPoint(x: r.midX, y: r.midY - 9), 14, .semibold, align: 0.5)
+        }
+        y -= 2 * 48 + 12
+        let r = CGRect(x: x, y: y - 46, width: w * 2 + 8, height: 46)
+        option(r, "made", .make(false), color, selected: false); text("Done", CGPoint(x: r.midX, y: r.midY - 12), 19, .bold, align: 0.5)
+        text("Flames, stars, camo, lightning,", CGPoint(x: r.maxX + 16, y: r.midY + 1), 12, .medium, dim)
+        text("rainbow and galaxy are shop only", CGPoint(x: r.maxX + 16, y: r.midY - 16), 12, .medium, dim)
     }
     private func flagArt(_ p: CGPoint, _ c: NSColor, _ style: Float) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74).fill()
@@ -366,23 +380,13 @@ extension HUD {
     // MARK: wipeout
     func wastedScreen(_ s: CGSize, _ w: World) {
         guard w.wasted > 0.02 else { return }
-        let k = CGFloat(w.wasted), y = s.height / 2, size = s.height * (0.20 + 0.22 * pow(1 - k, 2)), font = NSFont.systemFont(ofSize: size, weight: .black, width: .compressed)
-        // Slams in large, then settles: a thick black outline, a glow, and letters shaded from pink to deep red.
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: "wasted", attributes: [.font: font, .kern: size * 0.012])), letters = CGMutablePath()
-        for run in CTLineGetGlyphRuns(line) as! [CTRun] {
-            for i in 0..<CTRunGetGlyphCount(run) {
-                var g = CGGlyph(), p = CGPoint.zero; CTRunGetGlyphs(run, CFRange(location: i, length: 1), &g); CTRunGetPositions(run, CFRange(location: i, length: 1), &p)
-                if let q = CTFontCreatePathForGlyph(font as CTFont, g, nil) { letters.addPath(q, transform: CGAffineTransform(translationX: p.x, y: p.y)) }
-            }
-        }
-        let b = letters.boundingBoxOfPath; guard let c = NSGraphicsContext.current?.cgContext else { return }
-        c.saveGState(); c.setAlpha(min(k * 1.3, 1)); c.translateBy(x: s.width / 2, y: y); c.rotate(by: -0.035); c.translateBy(x: -b.midX, y: -b.midY); c.beginTransparencyLayer(auxiliaryInfo: nil)
-        c.setLineJoin(.round); c.setShadow(offset: .zero, blur: 46, color: CGColor(srgbRed: 1, green: 0.10, blue: 0.36, alpha: 0.95))
-        c.addPath(letters); c.setLineWidth(size * 0.085); c.setStrokeColor(CGColor(srgbRed: 0.03, green: 0, blue: 0.02, alpha: 1)); c.strokePath(); c.setShadow(offset: .zero, blur: 0, color: nil)
-        c.saveGState(); c.addPath(letters); c.clip()
-        let ramp = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: [CGColor(srgbRed: 1, green: 0.42, blue: 0.62, alpha: 1), CGColor(srgbRed: 0.96, green: 0.10, blue: 0.26, alpha: 1), CGColor(srgbRed: 0.62, green: 0.01, blue: 0.08, alpha: 1)] as CFArray, locations: [0, 0.5, 1])!
-        c.drawLinearGradient(ramp, start: CGPoint(x: 0, y: b.maxY), end: CGPoint(x: 0, y: b.minY), options: []); c.restoreGState()
-        c.endTransparencyLayer(); c.restoreGState()
+        let k = min(CGFloat(w.wasted) * 1.15, 1), y = s.height * 0.52, W = s.width, tall = s.height * 0.17
+        // A soft dark band right across the screen, fading out above and below.
+        NSGradient(colors: [0, 0.78, 0.78, 0].map { NSColor(srgbRed: 0.01, green: 0.01, blue: 0.015, alpha: $0 * k) }, atLocations: [0, 0.32, 0.68, 1], colorSpace: .sRGB)!.draw(in: CGRect(x: 0, y: y - tall, width: W, height: tall * 2), angle: 90)
+        // Plain, heavy capitals that drift slowly closer.
+        let size = s.height * 0.135 * (1 + 0.10 * CGFloat(max(1.4 - w.motion.crash, 0) / 1.4)), sh = NSShadow(); sh.shadowColor = NSColor(white: 0, alpha: 0.9 * k); sh.shadowBlurRadius = size * 0.10; sh.shadowOffset = NSSize(width: 0, height: -size * 0.02)
+        let a = NSAttributedString(string: "WASTED", attributes: [.font: NSFont.systemFont(ofSize: size, weight: .heavy, width: .condensed), .kern: size * 0.045, .shadow: sh, .foregroundColor: NSColor(srgbRed: 0.76, green: 0.07, blue: 0.09, alpha: k)])
+        a.draw(at: CGPoint(x: (W - a.size().width + size * 0.045) / 2, y: y - a.size().height / 2))
     }
 
     // MARK: catching

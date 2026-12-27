@@ -64,7 +64,7 @@ public final class Poles {
     public private(set) var reach = [0.0, 0.0]      // -1 pushed right back ... +1 reaching forward
     public private(set) var planted = [false, false]
     public private(set) var pushing = 0.0           // seconds since the last push, counted down from 0.6
-    public static let slow = 3.2, fastest = 14.0
+    public static let slow = 3.2, fastest = 11.0
     private var last: [SIMD2<Double>]?, session = -1
 
     public init() {}

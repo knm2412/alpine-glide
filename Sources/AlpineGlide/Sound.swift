@@ -5,7 +5,9 @@ final class Sound {
     var enabled = true
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
     private let wasted: AVAudioPCMBuffer
-    private var ready = false
+    private var own: AVAudioPlayer?
+    /// A sound of the player's own, kept on their Mac and never part of the project: "wasted" as mp3, m4a, wav or aiff.
+    static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Alpine Glide")
 
     init() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
@@ -13,10 +15,13 @@ final class Sound {
         b.frameLength = b.frameCapacity
         for i in s.indices { b.floatChannelData![0][i] = s[i].0; b.floatChannelData![1][i] = s[i].1 }
         wasted = b
+        for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
+        own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
     }
     func playWasted() {
         guard enabled else { return }
+        if let o = own { o.currentTime = 0; o.play(); return }
         if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
         player.stop(); player.scheduleBuffer(wasted); player.play()
     }

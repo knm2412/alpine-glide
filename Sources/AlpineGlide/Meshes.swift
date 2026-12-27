@@ -200,6 +200,38 @@ struct MeshBuilder {
         m.quad([F3(-0.16, -1.86, -0.396), F3(0.16, -1.86, -0.396), F3(0.16, -2.12, -0.396), F3(-0.16, -2.12, -0.396)], F3(0, 0, -1), 8)      // number plate on the back
         return m.v
     }
+    /// A rounded lump for bodies and helmets.
+    mutating func blob(_ c: F3, _ r: F3, _ mat: Float, rows: Int = 10, sides: Int = 16) {
+        func at(_ i: Int, _ j: Int) -> Vert { let a = Float(i) / Float(rows) * .pi, b = Float(j) / Float(sides) * 2 * .pi, n = F3(sin(a) * cos(b), cos(a), sin(a) * sin(b)); return Vert(pos: F4(c + n * r, mat), nrm: F4(normalize(n / r), 0)) }
+        for i in 0..<rows { for j in 0..<sides { tri(at(i, j), at(i, j + 1), at(i + 1, j + 1)); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j)) } }
+    }
+    mutating func limb(_ a: F3, _ b: F3, _ r: Float, _ mat: Float) { tube(a, b, r, mat, sides: 14); blob(a, F3(repeating: r), mat, rows: 7, sides: 14); blob(b, F3(repeating: r), mat, rows: 7, sides: 14) }
+    /// Someone sitting on a chair, facing +z, with skis on. The origin is the seat under them. The head is separate, so it can turn.
+    static func rider() -> [Vert] {
+        var m = MeshBuilder()
+        m.blob(F3(0, 0.13, -0.10), F3(0.19, 0.15, 0.17), 5); m.blob(F3(0, 0.36, -0.13), F3(0.20, 0.26, 0.145), 10, rows: 14, sides: 20)       // hips, jacket
+        m.blob(F3(0, 0.53, -0.13), F3(0.215, 0.11, 0.125), 10); m.tube(F3(0, 0.56, -0.12), F3(0, 0.68, -0.11), 0.075, 5, sides: 14)             // shoulders, neck warmer
+        m.tube(F3(0, 0.20, 0.032), F3(0, 0.55, 0.012), 0.007, 3, sides: 6)                                                                        // zip
+        for s: Float in [-1, 1] {
+            let shoulder = F3(s * 0.20, 0.52, -0.12), elbow = F3(s * 0.27, 0.30, 0.06), hand = F3(s * 0.17, 0.30, 0.36), hip = F3(s * 0.10, 0.11, -0.04), knee = F3(s * 0.12, 0.10, 0.40), ankle = F3(s * 0.13, -0.34, 0.47)
+            m.limb(shoulder, elbow, 0.066, 10); m.limb(elbow, hand, 0.054, 10); m.blob(hand + F3(0, 0, 0.05), F3(0.052, 0.05, 0.068), 5)
+            m.limb(hip, knee, 0.088, 5); m.limb(knee, ankle, 0.068, 5)
+            m.tube(ankle + F3(0, 0.10, -0.01), ankle + F3(0, -0.08, 0.01), 0.078, 8, sides: 14); m.box(ankle + F3(0, -0.10, 0.06), F3(0.056, 0.045, 0.145), 8, taper: 0.85)      // boots
+            for y: Float in [-0.02, 0.05] { m.box(ankle + F3(0, y, 0.075), F3(0.05, 0.008, 0.012), 5) }
+            let ski = ankle + F3(0, -0.165, 0.10); m.box(ski, F3(0.044, 0.010, 0.72), 10); m.box(ski + F3(0, 0.026, -0.02), F3(0.036, 0.016, 0.17), 5)
+            m.box(ski + F3(0, 0.022, 0.77), F3(0.040, 0.009, 0.07), 10); m.box(ski + F3(0, 0.055, 0.86), F3(0.028, 0.008, 0.035), 10)
+        }
+        for s: Float in [-1, 1] { m.tube(F3(s * 0.03 + 0.10, 0.22, 0.42), F3(s * 0.05 + 0.16, 0.05, -0.55), 0.009, 3, sides: 6) }       // poles across the lap
+        return m.v
+    }
+    /// Helmet, goggles and face covering. The origin is the top of the neck.
+    static func riderHead() -> [Vert] {
+        var m = MeshBuilder()
+        m.blob(F3(0, 0.12, 0), F3(0.108, 0.125, 0.128), 10, rows: 14, sides: 22); m.blob(F3(0, 0.055, 0.035), F3(0.082, 0.085, 0.092), 5)
+        m.blob(F3(0, 0.115, 0.075), F3(0.088, 0.044, 0.066), 5); m.blob(F3(0, 0.115, 0.088), F3(0.078, 0.034, 0.060), 3); m.tube(F3(-0.112, 0.11, 0.0), F3(0.112, 0.11, 0.0), 0.030, 5, sides: 12)
+        for x: Float in [-0.05, 0, 0.05] { m.box(F3(x, 0.232 - abs(x) * 0.25, 0.01), F3(0.009, 0.010, 0.055), 5) }
+        return m.v
+    }
     /// A lift tower. The origin is at cable height, between the two cables.
     static func liftTower() -> [Vert] {
         var m = MeshBuilder(); m.tube(F3(0, -16, 0), F3(0, -5, 0), 0.30, 10, sides: 22); m.tube(F3(0, -5, 0), F3(0, 0.55, 0), 0.24, 10, sides: 22)

@@ -105,8 +105,8 @@ public final class SkiMotion {
     public private(set) var x = 0.0, z = 0.0       // downhill is -z
     public private(set) var speed = 6.0            // m/s
     /// Skis move at a pace you can steer, while the speedometer climbs quicker, as a real 150 km/h would feel.
-    public var shownKPH: Double { speed * 3.6 * (1 + 1.2 * min(speed / 15, 1)) }
-    static let topSpeed = 26.0, wind = 0.0095
+    public var shownKPH: Double { speed * 3.6 * (1 + 2.2 * min(speed / 11, 1)) }
+    static let topSpeed = 18.0, wind = 0.020
     public private(set) var heading = 0.0          // radians, + is right
     public private(set) var edge = 0.0             // smoothed lean, -1...1
     public private(set) var distance = 0.0
@@ -245,7 +245,7 @@ public final class SkiMotion {
         }
         let throwPower = boost; boost = nil
         guard a.k == b.k, a.s < L, b.s >= L, high > Snow.ramp * 0.25 else { return false }
-        let rise = min(2 * Snow.ramp / L * speed * cos(heading), 7.5)
+        let rise = min(2 * Snow.ramp / L * speed * 1.4 * cos(heading), 7.5)
         climb = rise + (throwPower.map { (Self.hop + (Self.leap - Self.hop) * $0) * 0.5 * jumpScale } ?? 0)
         y = Snow.smooth(x, z) + Snow.slope * z + high; vy = groundSpeed + climb
         airborne = true; offRamp = true; airTime = 0; clearance = max(y - ground, 0.01); peak = clearance

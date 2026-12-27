@@ -12,8 +12,9 @@ func snapshot(_ path: String) throws {
     else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
     if let m = opt("--mood") { w.setMood(Int(m)!) }
     w.skyCycle = opt("--lesson") == nil
-    w.setSkin(Int(opt("--skin") ?? "0")!); w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
+    w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
+    if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); w.setSkin(g.profile.design(g.profile.skin))
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
@@ -40,6 +41,7 @@ func snapshot(_ path: String) throws {
             case "ramp":   // steer for the nearest jump
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
                 let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
+            case "look": let v = Double(opt("--turn") ?? "0")! * min(t / 1.5, 1), u = Double(opt("--tilt") ?? "0")! * min(t / 1.5, 1); for n in 0..<2 { f[n].pos += .init(v, u) }
             case "wedge": f[0].pos.x -= 11; f[1].pos.x += 11
             case "stagger": f[0].pos.y += 14; f[1].pos.y -= 14
             case "jump":   // throw 0.12 s long, --ago seconds before the picture is taken

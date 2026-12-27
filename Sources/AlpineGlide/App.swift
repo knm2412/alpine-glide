@@ -115,9 +115,17 @@ final class Autoplay {
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
     private var first = 0
+    /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
+    private func shop() {
+        let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
+        app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
+        app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); let k = s.profile.design(s.profile.skin), own = s.profile.skin == Skin.custom && k.left == Skin.paints[4] && k.pattern == 13
+        app.choose(.make(false)); let back = !s.editing && s.page == .skis; app.choose(.home)
+        say(bought && refused && own && back && s.title && s.page == nil, "Shop: buying, too few coins, own skis, close button"); s.profile = was; app.choose(.enter)
+    }
     private func ride(_ now: Double) {
         let w = app.world, m = w.motion
-        if phase == 0 { if clock > 1 { first = Int(opt("--ride")!)!; app.choose(.trail(first)); reset(); phase = 1 }; return }
+        if phase == 0 { if clock > 1 { shop(); first = Int(opt("--ride")!)!; app.choose(.trail(first)); reset(); phase = 1 }; return }
         if w.ride != nil { rode = true; clock = 0; return }
         let x = clock > 0.5 ? trailSteer(m) : 0
         app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
@@ -125,7 +133,7 @@ final class Autoplay {
             let q = Mountain.all[first]
             say(slowest > 50 && app.state.profile.times[q.name] != nil, String(format: "Trail: %@ (%@), %d m finished in %.1f s", q.name, q.run, q.length, w.trailTime))
             app.keepGoing(); reset(); phase = 2; rode = false
-        } else if phase == 1 && clock > 150 { say(false, String(format: "Trail: not finished, %.0f m down at %.0f m/s", w.along, m.speed)); finish() }
+        } else if phase == 1 && clock > 420 { say(false, String(format: "Trail: not finished, %.0f m down at %.0f m/s", w.along, m.speed)); finish() }
         if phase == 2 && clock > 12 {
             say(rode && w.trail == World.after(first) && !w.finished && w.along > 60 && slowest > 50, String(format: "Took the lift up %@: %.0f m down after 12 s", Mountain.all[w.trail ?? 0].name, w.along)); finish()
         }
@@ -296,7 +304,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
     private func applyProfile() {
         let p = state.profile, w = world
-        w.setSkin(p.skin); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
+        w.setSkin(p.design(p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
         renderer.renderScale = p.maxScale
     }
     private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
@@ -308,18 +316,23 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         guard !isAutoplaying, !state.running, let h = hud.hits.last(where: { $0.rect.contains(p) }) else { return }
         choose(h.hit)
     }
+    /// Back to the title screen, from the menu or any of its pages.
+    private func goHome() { state.page = nil; state.editing = false; state.title = true; world.menuPage = false; hud.openTitle(); saveProfile() }
     func choose(_ h: MenuHit) {
         switch h {
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.hills): state.page = nil; ski(.hills); return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
-        case .page(let p): state.page = state.page == p ? nil : p
+        case .home: goHome(); return
+        case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
         case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
+        case .make(let on): state.editing = on; state.short = 0; if on { state.profile.skin = Skin.custom }; hud.leaveScreen()
+        case .mine(let part, let v): state.profile.mine[part] = v; state.profile.skin = Skin.custom
         case .flag(let i): state.profile.flag = i
         case .setting(let i, let k): state.profile[keyPath: Profile.settings[i].key] = k
         }
@@ -339,7 +352,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func key(_ e: NSEvent) {
         if isAutoplaying { return }
-        if e.keyCode == 53 { if state.running { pause() } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { state.title = true; hud.openTitle() }; return }
+        if e.keyCode == 53 { if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
         if k == "t" { world.nextSky(); return }
         guard state.running else {

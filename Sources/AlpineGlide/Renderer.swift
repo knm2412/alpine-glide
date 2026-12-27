@@ -53,7 +53,7 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation()]
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation(), MeshBuilder.rider(), MeshBuilder.riderHead()]
         func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }

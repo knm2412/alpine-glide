@@ -25,9 +25,9 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 The speedometer climbs faster than the skis really move, so it feels quick but stays steerable.
 
-**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 10 points banked earns a coin, and coins buy skis.
+**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 25 points banked earns a coin, and coins buy skis.
 
-**You have to catch every air trick before you land, or you wipe out.** The screen goes red, time slows down, and you are WASTED.
+**You have to catch every air trick before you land, or you wipe out.** The colour drains away, time slows down, and you are WASTED.
 
 - **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
 - **Poses:** hold the shape, then bring your fingers back before you land.
@@ -38,7 +38,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 **Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have.
 
-**Moguls:** Free Ski and the Medium and Hard mountains have stretches of snow mounds between the jumps. Hills has them all the way down.
+**Moguls:** Free Ski and every mountain above Green Circle have stretches of snow mounds between the jumps. Hills has them all the way down.
 
 **Trees and flags:** lean hard to leave the trail, but hit a tree and you are WASTED. A big enough jump clears them. Flags bend flat when you ski over them, then spring back up.
 
@@ -67,17 +67,17 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding your fingers lets you look around. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 ## Start screen
 
-The title screen leads here. Esc goes back to it.
+The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
 
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, each named after a run there. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Ski School:** lessons for every trick
-- **Skis:** a shop, paid for with coins
+- **Skis:** 19 designs to buy with coins, and a maker for painting your own pair, free. Flames, stars, camo, lightning, rainbow and galaxy are only in the shop
 - **Flags:** choose your look
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
@@ -102,6 +102,10 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | Command-Q | Quit |
 
 While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.
+
+## Your own Wasted sound
+
+The built-in sound is original. To use another one, put a file named `wasted.mp3` (or .m4a, .wav, .aiff) in `~/Library/Application Support/Alpine Glide/` and restart the game. It stays on your Mac.
 
 ## Build and run
 

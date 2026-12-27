@@ -187,6 +187,37 @@ vertex float4 meshShadowV(uint vid [[vertex_id]], uint iid [[instance_id]], cons
                           const device Inst *in [[buffer(1)]], constant float4x4 &m [[buffer(2)]]) {
     return m * (in[iid].m * float4(v[vid].pos.xyz, 1));
 }
+static float tri(float v) { return abs(fract(v) - 0.5) - 0.25; }
+// The colour at a point on the ski, and in w how much of it shows. Must match Skin.paint in Profile.swift.
+static float4 skiPaint(int pat, float x, float z, float3 c) {
+    float g = 0;
+    if (pat == 1) g = smoothstep(0.35, -0.75, z);
+    else if (pat == 2) g = fmod(floor(z / 0.03 + 100) + floor(x / 0.03 + 100), 2.0);
+    else if (pat == 3) g = smoothstep(0.004, 0.0, abs(x - tri(z * 6) * 0.13) - 0.010);
+    else if (pat == 4) g = smoothstep(0.022, 0.019, length(float2(x, (fract(z * 12) - 0.5) / 12)));
+    else if (pat == 5) g = smoothstep(0.013, 0.011, abs(x)) + smoothstep(0.003, 0.001, abs(abs(x) - 0.026));
+    else if (pat == 6) {
+        float f = z + 0.50 - 0.42 * abs(fract(x * 26 + 0.5) - 0.5) * 2 * (0.65 + 0.35 * sin(x * 95 + 1));
+        g = smoothstep(0.012, 0.0, f); c = mix(c, float3(1.0, 0.72, 0.04), smoothstep(-0.03, -0.30, f));
+    } else if (pat == 7) {
+        float q = (fract(z * 9) - 0.5) / 9, k = abs(fract(atan2(x, -q) * 0.795775) - 0.5) * 2;
+        g = smoothstep(0.002, 0.0, length(float2(x, q)) - 0.014 - 0.022 * pow(k, 1.5));
+    } else if (pat == 8) {
+        float v = sin(x * 70 + sin(z * 9) * 2) + sin(z * 23 + sin(x * 60) * 1.5);
+        g = 0.22 + 0.33 * smoothstep(-0.42, -0.36, v) + 0.45 * smoothstep(0.50, 0.56, v);
+    } else if (pat == 9) g = smoothstep(0.03, 0.0, abs(fract((z - abs(x) * 1.5) * 7) - 0.5) - 0.22);
+    else if (pat == 10) { float3 r = cos(z * 0.75 * 6.28318 + float3(0, 2.094, 4.189)) * 0.5 + 0.5; c = r * r; g = 1; }
+    else if (pat == 11) {
+        float d = abs(x - tri(z * 3.1) * 0.10 - tri(z * 10.7 + 0.3) * 0.045);
+        g = smoothstep(0.007, 0.004, d) + 0.35 * exp(-d * 70); c = mix(c, float3(1), 0.7 * smoothstep(0.004, 0.001, d));
+    } else if (pat == 12) {
+        float cloud = 0.5 + 0.25 * sin(z * 11 + sin(x * 50) * 1.2) + 0.25 * sin(z * 5 - x * 45); float2 q = floor(float2(z, x) * 95);
+        float star = step(0.90, fract(sin(q.x * 12.9898 + q.y * 78.233) * 437.585)) * smoothstep(0.0042, 0.0015, length(float2(z, x) - (q + 0.5) / 95));
+        g = max(cloud * cloud, star); c = mix(c, float3(1), star);
+    } else if (pat == 13) g = 1;
+    else g = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z)) * step(z, 0.05);
+    return float4(c, g);
+}
 fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     float3 n = normalize(i.n), a = 0.5; float rough = 0.6, id = 1; int m = int(i.mat + 0.5);
     float3 V = normalize(u.cam.xyz - i.p);
@@ -194,17 +225,11 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     if (m == 2) {                               // ski topsheet: lacquered graphic
         float z = i.local.z, x = i.local.x; id = 2; rough = 0.10;
         float3 base = float3(0.012, 0.016, 0.026);
-        int pat = int(i.color.w + 0.5); float g = 0;
-        if (pat == 1) g = smoothstep(0.35, -0.75, z);
-        else if (pat == 2) g = fmod(floor(z / 0.03 + 100) + floor(x / 0.03 + 100), 2.0);
-        else if (pat == 3) g = smoothstep(0.004, 0.0, abs(x - (abs(fract(z * 6) - 0.5) - 0.25) * 0.13) - 0.010);
-        else if (pat == 4) g = smoothstep(0.022, 0.019, length(float2(x, (fract(z * 12) - 0.5) / 12)));
-        else if (pat == 5) g = smoothstep(0.013, 0.011, abs(x)) + smoothstep(0.003, 0.001, abs(abs(x) - 0.026));
-        else g = smoothstep(0.004, 0.0, abs(fract((z + x * 1.6) * 5.0) - 0.5) - 0.13 * smoothstep(0.1, -0.85, z)) * step(z, 0.05);
-        a = mix(base, i.color.rgb, saturate(g));
-        float3 fade = mix(i.color.rgb, base, smoothstep(-0.84, -0.60, z));
+        float4 paint = skiPaint(int(i.color.w + 0.5), x, z, i.color.rgb);
+        a = mix(base, paint.rgb, saturate(paint.w));
+        float3 fade = mix(paint.rgb, base, smoothstep(-0.84, -0.60, z));
         a = max(a, fade * step(z, -0.60));
-        a = mix(a, i.color.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
+        a = mix(a, paint.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
         a = mix(a, float3(0.85), step(abs(z - 0.49), 0.006) + step(abs(abs(x) - 0.034), 0.0012) * step(abs(z), 0.62));
     } else if (m == 3) { a = float3(0.62, 0.64, 0.68); rough = 0.22; id = 3; }     // steel edge
     else if (m == 4) { float z = i.local.z; a = mix(float3(0.02), i.color.rgb, step(abs(fract(z * 1.6 + 0.5) - 0.5), 0.36)); rough = 0.25; }
@@ -513,10 +538,8 @@ fragment float4 toneF(FS i [[stage_in]], constant U &u [[buffer(0)]], texture2d<
     float f = u.skiDown.w * smoothstep(0.03, 0.36, dot(q, q)); c = mix(c, float3(dot(c, float3(0.3, 0.59, 0.11))) * float3(0.30, 0.48, 0.72), f * 0.85);
     // Wasted: colour drains away and the edges go dark.
     float w = u.skiDown.z; float gray = dot(c, float3(0.3, 0.59, 0.11));
-    c = mix(c, float3(gray) * float3(0.62, 0.56, 0.62), w * 0.92);
-    // A pink and red glow behind the word, falling away to black.
-    float glow = exp(-pow(q.y / 0.17, 2)) * exp(-pow(q.x / 0.50, 2)); c = mix(c, c * float3(0.55, 0.12, 0.22) + float3(0.62, 0.05, 0.20) * glow, w * saturate(glow * 0.85 + 0.12));
-    c *= 1 - w * smoothstep(0.05, 0.42, dot(q * float2(0.8, 1.15), q * float2(0.8, 1.15))) * 0.95;
+    c = mix(c, smoothstep(0.02, 1.05, gray) * float3(0.80, 0.83, 0.88), w);
+    c *= 1 - w * smoothstep(0.08, 0.50, dot(q, q)) * 0.75;
     return float4(c + (ign(i.clip.xy + fract(u.cam.w) * 61) - 0.5) * 0.012, 1);
 }
 fragment float4 fxaaF(FS i [[stage_in]], texture2d<float> t [[texture(0)]]) {

@@ -9,6 +9,7 @@ final class GameState {
     var mode = Mode.free, running = false, showPanels = true
     enum Run { case free, hills, trail(Int) }
     var run = Run.free, grade = Grade.medium
+    var editing = false                  // the ski maker is open
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
     var lastBest: Double?         // best time on this trail before the run just finished
     var title = true              // still on the title screen
@@ -25,7 +26,7 @@ final class HUD {
     var mouse: CGPoint?, focus: String?, heat: [String: CGFloat] = [:], lastMenu = 0.0
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
     var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
-    var skiPictures: [Int: NSImage] = [:]
+    var skiPictures: [String: NSImage] = [:]
     private var airShown: Float = -10
     private var trail: [[CGPoint]] = [[], []]
     let dim = NSColor(white: 1, alpha: 0.72)
@@ -57,7 +58,7 @@ final class HUD {
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
-        wastedScreen(size, w)
+        wastedScreen(size, w); if w.wasted > 0.3 { return }        // nothing else on screen
         catchRing(size, w, Double(w.time))
         let top = CGPoint(x: W / 2, y: H - 36), keys: String
         switch g.mode {
@@ -174,6 +175,7 @@ final class HUD {
         NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
         text("Loading" + String(repeating: ".", count: Int(k * 18) % 4), CGPoint(x: x - 38, y: r.minY - 32), 20, .bold)
+        text("Slide your fingers to look around", CGPoint(x: x, y: 30), 15, .semibold, dim, align: 0.5)
         text("Space  skip the lift     Esc  menu", CGPoint(x: s.width - 24, y: s.height - 28), 11, .medium, dim, align: 1)
         // Fades in from white, and back out at the top.
         let f = max(1 - k * 14, (k - 0.95) * 20, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }

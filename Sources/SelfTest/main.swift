@@ -70,7 +70,7 @@ print("Motion")
 do {
     var c = SkiControl(); let m = SkiMotion()
     for _ in 0..<600 { m.step(c, dt: 1 / 60.0) }
-    let cruise = m.speed; check(cruise > 14 && cruise < 24 && m.shownKPH > 110, String(format: "gravity cruise speed %.1f m/s, shown as %.0f km/h", cruise, m.shownKPH))
+    let cruise = m.speed; check(cruise > 10 && cruise < 15 && m.shownKPH > 110, String(format: "gravity cruise speed %.1f m/s, shown as %.0f km/h", cruise, m.shownKPH))
     c.wedge = 1; for _ in 0..<240 { m.step(c, dt: 1 / 60.0) }
     check(m.speed < 1, String(format: "full snowplow stops within 4 s (%.1f m/s)", m.speed))
     let r = SkiMotion(); c.wedge = 0; c.steer = 1; for _ in 0..<60 { r.step(c, dt: 1 / 60.0) }
@@ -347,7 +347,7 @@ do {
             return (t0, off)
         }
         let a = ski(true), b = ski(false)
-        check(a.off < 0 && a.time < 170, String(format: "%@: steered down in %.0f s without leaving the trail (%.1f m to spare)", name, a.time, -a.off))
+        check(a.off < 0 && a.time < 230, String(format: "%@: steered down in %.0f s without leaving the trail (%.1f m to spare)", name, a.time, -a.off))
         check(b.time < 300, String(format: "%@: hands off takes %.0f s and strays %.1f m past the edge", name, b.time, b.off))
     }
     Snow.shape = .open; Snow.next = nil; Snow.patches = false; Snow.mogul = 0; Snow.ramp = 0; Snow.slope = 0.27
