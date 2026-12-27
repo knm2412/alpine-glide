@@ -67,7 +67,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding one or two fingers lets you look around. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 ## Start screen
 

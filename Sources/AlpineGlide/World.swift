@@ -58,9 +58,26 @@ final class World {
     // MARK: chairlift
     /// Seconds into the ride up to the start of a trail, or nil when skiing.
     private(set) var ride: Double?
-    private(set) var chairs = [[Inst]](repeating: [], count: 6)        // chairs, towers, cable, top station, riders, their heads
+    private(set) var chairs = [[Inst]](repeating: [], count: 10)        // chairs, towers, cable, top station, riders, their heads, then whoever sits next to you: body, upper arm, and a waving or peace sign forearm
     static let rideTime = 9.0, liftX = -17.0, liftFrom = -92.0, liftTo = 4.0
-    func startLift() { restart(); ride = 0; gaze = .zero; aim = .zero; held = nil; stepLift(0) }
+    func startLift() { restart(); ride = 0; gaze = .zero; aim = .zero; held = nil; hello = 0; buddy = Int.random(in: 0..<3) == 0 ? nil : Int.random(in: 0..<32); stepLift(0) }
+    /// Two rides in three, someone sits next to you. The number decides the side, the greeting and the clothes. They greet you when you look at them.
+    var buddy: Int?
+    private(set) var hello: Float = 0        // 0 hands in lap ... 1 greeting you
+    private func sitBeside(_ b: Int, _ c: float4x4, _ dt: Float) {
+        let side: Float = b % 2 == 0 ? 1 : -1, peace = b / 2 % 2 == 1, coats: [F3] = [F3(0.02, 0.48, 0.56), F3(0.85, 0.42, 0.02), F3(0.72, 0.04, 0.24), F3(0.80, 0.68, 0.06)], coat = coats[b / 4 % 4], hat = coats[(b / 4 + 1 + b / 16) % 4]
+        // Built for the seat on your right, and mirrored for the left.
+        let body = c * basis(F3(side, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(-0.64 * side, -2.43, -0.10)), head = (body * F4(0, 0.78, -0.10, 1)).xyz
+        let seen = dot(normalize(head - eye), fwd) > 0.80; hello += ((seen ? 1 : 0) - hello) * easing(seen ? 6 : 3, dt)
+        let g = hello * hello * (3 - 2 * hello), beat = sin(time * (peace ? 2.2 : 9)) * g
+        chairs[6] = [Inst(m: body, color: F4(coat, 1))]
+        let turn = 0.25 * sin(time * 0.5) * (1 - g) + 1.25 * g, nod = 0.10 * sin(time * 3.2) * g
+        chairs[5].append(Inst(m: body * basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(0, 0.66, -0.10)) * float4x4(simd_quatf(angle: turn, axis: F3(0, 1, 0)) * simd_quatf(angle: nod, axis: F3(1, 0, 0))), color: F4(hat, 1)))
+        let shoulder = F3(-0.20, 0.52, -0.12), elbow = mix(F3(-0.27, 0.30, 0.06), F3(-0.36, 0.34, 0.12), t: g), wrist = mix(F3(-0.17, 0.30, 0.36), F3(-0.30, 0.64, 0.24 + (peace ? 0.015 : 0.085) * beat), t: g)
+        func arm(_ a: F3, _ b: F3, _ palm: F3, long: Float) -> float4x4 { let y = normalize(b - a), z = normalize(cross(palm, y)), x = cross(y, z); return body * basis(x, y * long, z, a) }
+        chairs[7] = [Inst(m: arm(shoulder, elbow, F3(1, 0, 0), long: length(elbow - shoulder)), color: F4(coat, 1))]
+        chairs[peace ? 9 : 8] = [Inst(m: arm(elbow, wrist, normalize(mix(F3(0.2, -1, 0), F3(1, 0, -0.25), t: g)), long: 1), color: F4(coat, 1))]
+    }
     /// Height of the cable, sharing the shape of the hill but none of its bumps, and coming down at the top.
     private func cable(_ z: Double) -> Float {
         let g = [-16.0, -8, 0, 8, 16].reduce(0) { $0 + Double(height(Float(Self.liftX - origin.x), Float(z + $1 - origin.y))) } / 5, k = clamp((z - Self.liftTo + 26) / 26, 0, 1)
@@ -123,6 +140,7 @@ final class World {
         eye = at(F3(0, -1.72, -0.12)); focus = F3(X, height(X, Float(z)), Float(z))
         let g = gaze.x + 0.05 * sin(time * 0.35), p = min(max(-0.13 + gaze.y, -1.2), 1.0), v = F3(-sin(g) * cos(p), sin(p), cos(g) * cos(p)), r = normalize(cross(v, F3(0, 1, 0)))
         fwd = v; right = r; up = cross(r, v); tanY = tan(70 * .pi / 360)
+        chairs[6] = []; chairs[7] = []; chairs[8] = []; chairs[9] = []; if let b = buddy { sitBeside(b, mine, dt) }
     }
 
     // MARK: trails
@@ -169,7 +187,7 @@ final class World {
     private(set) var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[Inst]](repeating: [], count: 6); focusing = false; railMix = 0; railTurn = 0
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; chairs = [[Inst]](repeating: [], count: 10); focusing = false; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time

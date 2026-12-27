@@ -18,7 +18,7 @@ func snapshot(_ path: String) throws {
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
-    if args.contains("--lift") { w.startLift() }
+    if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared

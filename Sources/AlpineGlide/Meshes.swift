@@ -211,14 +211,15 @@ struct MeshBuilder {
     }
     mutating func limb(_ a: F3, _ b: F3, _ r: Float, _ mat: Float) { tube(a, b, r, mat, sides: 14); blob(a, F3(repeating: r), mat, rows: 7, sides: 14); blob(b, F3(repeating: r), mat, rows: 7, sides: 14) }
     /// Someone sitting on a chair, facing +z, with skis on. The origin is the seat under them. The head is separate, so it can turn.
-    static func rider() -> [Vert] {
+    /// `greeter` leaves off the -x arm, which is drawn apart so it can wave.
+    static func rider(greeter: Bool = false) -> [Vert] {
         var m = MeshBuilder()
         m.blob(F3(0, 0.13, -0.10), F3(0.19, 0.15, 0.17), 5); m.blob(F3(0, 0.36, -0.13), F3(0.20, 0.26, 0.145), 10, rows: 14, sides: 20)       // hips, jacket
         m.blob(F3(0, 0.53, -0.13), F3(0.215, 0.11, 0.125), 10); m.tube(F3(0, 0.56, -0.12), F3(0, 0.68, -0.11), 0.075, 5, sides: 14)             // shoulders, neck warmer
         m.tube(F3(0, 0.20, 0.032), F3(0, 0.55, 0.012), 0.007, 3, sides: 6)                                                                        // zip
         for s: Float in [-1, 1] {
             let shoulder = F3(s * 0.20, 0.52, -0.12), elbow = F3(s * 0.27, 0.30, 0.06), hand = F3(s * 0.17, 0.30, 0.36), hip = F3(s * 0.10, 0.11, -0.04), knee = F3(s * 0.12, 0.10, 0.40), ankle = F3(s * 0.13, -0.34, 0.47)
-            m.limb(shoulder, elbow, 0.066, 10); m.limb(elbow, hand, 0.054, 10); m.blob(hand + F3(0, 0, 0.05), F3(0.052, 0.05, 0.068), 5)
+            if !greeter || s > 0 { m.limb(shoulder, elbow, 0.066, 10); m.limb(elbow, hand, 0.054, 10); m.blob(hand + F3(0, 0, 0.05), F3(0.052, 0.05, 0.068), greeter ? 8 : 5) }
             m.limb(hip, knee, 0.088, 5); m.limb(knee, ankle, 0.068, 5)
             m.tube(ankle + F3(0, 0.10, -0.01), ankle + F3(0, -0.08, 0.01), 0.078, 8, sides: 14); m.box(ankle + F3(0, -0.10, 0.06), F3(0.056, 0.045, 0.145), 8, taper: 0.85)      // boots
             for y: Float in [-0.02, 0.05] { m.box(ankle + F3(0, y, 0.075), F3(0.05, 0.008, 0.012), 5) }
@@ -226,6 +227,22 @@ struct MeshBuilder {
             m.box(ski + F3(0, 0.022, 0.77), F3(0.040, 0.009, 0.07), 10); m.box(ski + F3(0, 0.055, 0.86), F3(0.028, 0.008, 0.035), 10)
         }
         for s: Float in [-1, 1] { m.tube(F3(s * 0.03 + 0.10, 0.22, 0.42), F3(s * 0.05 + 0.16, 0.05, -0.55), 0.009, 3, sides: 6) }       // poles across the lap
+        return m.v
+    }
+    /// Upper arm, 1 long up the y axis. Scaled to fit between shoulder and elbow.
+    static func upperArm() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 1, 0), 0.066, 10, sides: 14); m.blob(F3(0, 0, 0), F3(0.066, 0.24, 0.066), 10); m.blob(F3(0, 1, 0), F3(0.066, 0.24, 0.066), 10); return m.v }
+    /// Forearm up the y axis with a gloved hand, palm facing +x: open for a wave, or two fingers up in a V.
+    static func forearm(peace: Bool) -> [Vert] {
+        var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0.25, 0), 0.052, 10, sides: 14); m.blob(F3(0, 0, 0), F3(repeating: 0.054), 10); m.tube(F3(0, 0.235, 0), F3(0, 0.275, 0), 0.047, 5, sides: 14)
+        m.blob(F3(0, 0.325, 0), F3(0.024, 0.058, 0.048), 8)
+        func finger(_ a: F3, _ b: F3) { m.limb(a, b, 0.0135, 8) }
+        for (i, z) in [Float(-0.036), -0.012, 0.012, 0.036].enumerated() {
+            let root = F3(0, 0.365, z)
+            if peace {
+                if i == 1 || i == 2 { finger(root, root + F3(0, 0.105, z * 2.6)) } else { finger(root, root + F3(0.034, 0.014, 0)); finger(root + F3(0.034, 0.014, 0), root + F3(0.036, -0.030, 0)) }
+            } else { finger(root, root + F3(0, i == 0 || i == 3 ? 0.072 : 0.092, z * 0.9)) }
+        }
+        if peace { finger(F3(0.012, 0.315, 0.040), F3(0.044, 0.350, 0.004)) } else { finger(F3(0.006, 0.315, 0.036), F3(0.012, 0.362, 0.088)) }
         return m.v
     }
     /// Helmet, goggles and face covering. The origin is the top of the neck.
