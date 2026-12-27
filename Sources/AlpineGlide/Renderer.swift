@@ -53,12 +53,12 @@ final class Renderer {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
         }
         depthWrite = ds(.greater); shadowDepth = ds(.less)
-        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation(), MeshBuilder.rider(), MeshBuilder.riderHead()]
+        let models: [[Vert]] = [MeshBuilder.tree(seed: 5), MeshBuilder.tree(seed: 23), MeshBuilder.pole(), MeshBuilder.ski(), MeshBuilder.gate("START"), MeshBuilder.gate("FINISH"), MeshBuilder.skiPole()] + Rail.Kind.allCases.flatMap { k in [false, true].map { MeshBuilder.rail(k, small: $0) } } + [MeshBuilder.railRamp(), MeshBuilder.chair(), MeshBuilder.liftTower(), MeshBuilder.cable(), MeshBuilder.liftStation(), MeshBuilder.rider(), MeshBuilder.riderHead()]
         func load(_ m: [[Vert]]) -> [(buf: MTLBuffer, n: Int)] { m.map {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
         meshes = load(models); lightTrees = load([5, 23].map { MeshBuilder.tree(seed: $0, light: true) })
-        patch = Grid(d, 420, 420); far = Grid(d, 360, 360); mount = Grid(d, 720, 110)
+        patch = Grid(d, 340, 340); far = Grid(d, 340, 340); mount = Grid(d, 560, 90)
         func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ u: MTLTextureUsage) -> MTLTexture {
             let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
             x.usage = u; x.storageMode = .private; return d.makeTexture(descriptor: x)!
@@ -106,6 +106,8 @@ final class Renderer {
         make("br", hdr, 4); make("b1", hdr, 4, .shaderWrite); make("b2", hdr, 4, .shaderWrite)
     }
 
+    private(set) var best = 1e9
+    var skip: Set<String> = []        // for --bench: parts to leave out
     func draw(_ w: World, to target: MTLTexture, prepare: ((MTLCommandBuffer) -> Void)? = nil, wait: Bool = false) {
         gate.wait()
         resize(Int(Double(target.width) * renderScale), Int(Double(target.height) * renderScale))
@@ -113,6 +115,7 @@ final class Renderer {
         cb.addCompletedHandler { [weak self, gate] b in
             gate.signal(); if b.error != nil { print("GPU error:", b.error!) }
             let ms = (b.gpuEndTime - b.gpuStartTime) * 1000
+            if let s = self, ms > 0 { s.best = min(s.best, ms) }
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
@@ -128,7 +131,7 @@ final class Renderer {
         func seen(_ p: F3) -> Float? {      // distance ahead, or nil outside the view
             let d = p - w.eye, z = dot(d, w.fwd); return z > -reach && abs(dot(d, w.right)) < z * tanX + reach * sx ? z : nil
         }
-        let closeTrees = (0..<2).map { trees($0) { seen($0).map { $0 < 60 } ?? false } }, farTrees = (0..<2).map { trees($0) { seen($0).map { $0 >= 60 } ?? false } }
+        let closeTrees = (0..<2).map { trees($0) { seen($0).map { $0 < 42 } ?? false } }, farTrees = (0..<2).map { trees($0) { seen($0).map { $0 >= 42 } ?? false } }
         let shadeTrees = (0..<2).map { trees($0) { p in let q = u.shadowFar * F4(p, 1); return abs(q.x) < 1.15 && abs(q.y) < 1.15 } }
 
         // Ski tracks.
@@ -153,7 +156,7 @@ final class Renderer {
             } }
         }
         // Shadows: a tight map for skis and grooves, a wide one for the forest.
-        for (tex, near) in [(shNear, true), (shFar, false)] {
+        for (tex, near) in [(shNear, true), (shFar, false)] where !skip.contains(near ? "near" : "wide") {
             let p = MTLRenderPassDescriptor(); p.depthAttachment.texture = tex; p.depthAttachment.loadAction = .clear
             p.depthAttachment.clearDepth = 1; p.depthAttachment.storeAction = .store
             let e = cb.makeRenderCommandEncoder(descriptor: p)!
@@ -174,11 +177,12 @@ final class Renderer {
         let e = cb.makeRenderCommandEncoder(descriptor: gp)!
         e.setDepthStencilState(depthWrite); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
         e.setVertexTexture(dst, index: 0); e.setFragmentTexture(dst, index: 0)
-        e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees); for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
-        for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
+        e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); if !skip.contains("trees") { forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees) }; for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
+        for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] where !skip.contains(n) { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
         e.endEncoding()
 
         func pass(_ name: String, _ out: MTLTexture, _ inputs: [MTLTexture?]) {
+            if skip.contains(name) { return }
             let p = MTLRenderPassDescriptor(); p.colorAttachments[0].texture = out; p.colorAttachments[0].loadAction = .dontCare; p.colorAttachments[0].storeAction = .store
             let e = cb.makeRenderCommandEncoder(descriptor: p)!
             e.setRenderPipelineState(pipes[name]!); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)

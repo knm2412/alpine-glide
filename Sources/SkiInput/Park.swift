@@ -7,8 +7,12 @@ public struct Rail {
         public var name: String { ["Rail", "Box", "Rainbow Rail", "Kinked Rail", "Log"][rawValue] }
         public var length: Double { [20, 16, 22, 24, 18][rawValue] }
         var points: Int { [100, 80, 200, 180, 120][rawValue] }
+        /// Rounded bumps to ride over, by their distance along.
+        public var bumps: [Double] { Array(stride(from: 6.0, to: length - 3, by: 6)) }
+        public func bump(_ t: Double) -> Double { bumps.reduce(0) { let d = abs(t - $1) / 1.2; return $0 + (d < 1 ? 0.10 * (1 + cos(.pi * d)) : 0) } }
         /// Height above the slope, `t` metres along.
-        public func height(_ t: Double) -> Double {
+        public func height(_ t: Double) -> Double { bar(t) + bump(t) }
+        private func bar(_ t: Double) -> Double {
             switch self {
             case .rail: 0.55
             case .box: 0.45
@@ -25,11 +29,12 @@ public struct Rail {
     /// Half the width of the top.
     public static func width(_ k: Kind, small: Bool) -> Double { k == .box ? small ? 0.22 : 0.60 : small ? 0.075 : 0.30 }
     var topple: Double { small ? 15 : 4 }
+    var jolt: Double { small ? 1.0 : 0.7 }       // how hard a bump knocks you sideways
     var sway: Double { small ? 2.0 : 0.8 }
     var points: Int { small ? kind.points * 2 : kind.points }
-    public var id: Int, kind: Kind, x: Double, z: Double, bearing: Double, from: Double, to: Double     // from, to: height of the snow at each end
+    public var id: Int, kind: Kind, x: Double, z: Double, bearing: Double, from: Double, to: Double, foot: Double     // heights: the bar's base at each end, and the snow where the ramp begins
 
-    public func top(_ t: Double) -> Double { from + (to - from) * t / kind.length + (t < 0 ? kind.height(0) * max(1 + t / Self.wedge, 0) : kind.height(t)) }
+    public func top(_ t: Double) -> Double { t < 0 ? foot + (from + kind.height(0) - foot) * max(1 + t / Self.wedge, 0) : from + (to - from) * t / kind.length + kind.height(t) }
     /// Metres along and to the right of the rail.
     public func local(_ px: Double, _ pz: Double) -> (t: Double, side: Double) {
         let a = px - x, b = pz - z; return (a * sin(bearing) - b * cos(bearing), a * cos(bearing) + b * sin(bearing))
@@ -51,7 +56,8 @@ extension Snow {
                 let from = smooth(rx, rz) + slope * rz, to = smooth(ex, ez) + slope * ez
                 // Stand on legs tall enough for any hump of snow underneath.
                 let hump = (1..<8).map { i -> Double in let q = Double(i) / 8, z = rz + (ez - rz) * q; return smooth(rx + (ex - rx) * q, z) + slope * z - (from + (to - from) * q) }.max()!, lift = max(hump - 0.12, 0)
-                out.append(Rail(small: n % 2 == 1, id: Int(k) * 2 + j, kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift))
+                let fx = rx - Rail.wedge * sin(b), fz = rz + Rail.wedge * cos(b)       // the ramp starts on the real snow, however tall the legs are
+                out.append(Rail(small: n % 2 == 1, id: Int(k) * 2 + j, kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift, foot: smooth(fx, fz) + slope * fz))
             }
         }
         return out

@@ -41,7 +41,7 @@ func snapshot(_ path: String) throws {
             case "ramp":   // steer for the nearest jump
                 let m = w.motion, r = Snow.rampAt(m.z), k = max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0), off = Snow.pathCenter(m.z - 12) + Snow.rampSide(k) - m.x
                 let v = min(max((atan2(off, 12) - m.heading) * 60, -26), 26); f[0].pos.x += v; f[1].pos.x += v
-            case "look": let v = Double(opt("--turn") ?? "0")! * min(t / 1.5, 1), u = Double(opt("--tilt") ?? "0")! * min(t / 1.5, 1); for n in 0..<2 { f[n].pos += .init(v, u) }
+            case "look": let v = Double(opt("--turn") ?? "0")! * min(t / 1.5, 1), u = Double(opt("--tilt") ?? "0")! * min(t / 1.5, 1); for n in 0..<2 { f[n].pos += .init(v, u) }; if args.contains("--one") { f.removeLast() }
             case "wedge": f[0].pos.x -= 11; f[1].pos.x += 11
             case "stagger": f[0].pos.y += 14; f[1].pos.y -= 14
             case "jump":   // throw 0.12 s long, --ago seconds before the picture is taken
@@ -59,6 +59,17 @@ func snapshot(_ path: String) throws {
             let a = CACurrentMediaTime(); r.draw(w, to: tex, wait: true)
             if i > frames - 60 { gpu += CACurrentMediaTime() - a }
         }
+    }
+    // --bench: frames sent back to back, as fast as the Mac can draw them.
+    if args.contains("--bench") {
+        for q in ["none", "near", "wide", "trees", "patch", "far", "mount", "ao", "aoBlur", "light", "ssr", "bright", "tone", "fxaa", "none"] where args.contains("--parts") {
+            r.skip = [q]; for _ in 0..<30 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
+            let a = CACurrentMediaTime(); for _ in 0..<79 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
+            print(String(format: "without %@: %.1f ms", q, (CACurrentMediaTime() - a) / 80 * 1000))
+        }
+        r.skip = []; for _ in 0..<60 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
+        let a = CACurrentMediaTime(); for _ in 0..<239 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
+        let s = (CACurrentMediaTime() - a) / 240; print(String(format: "best %.1f ms on the GPU,", r.best), terminator: " "); print(String(format: "bench %.1f ms a frame, %.0f fps at %.2fx", s * 1000, 1 / s, r.renderScale)); return
     }
     print(String(format: "trail time %.1f, finished %d", w.trailTime, w.finished ? 1 : 0))
     print("rail", w.motion.rail.map { "\($0.kind)" } ?? "-", "poles", w.motion.poles.out, "clear", w.motion.clearance)

@@ -183,18 +183,22 @@ public final class SkiMotion {
     }
 
     // MARK: rails
+    /// How far below the rail's line the skis still are after getting on. It eases away, so there is no snap.
+    public private(set) var settle = 0.0
     private func mount() {
+        var drop: Double?
         for r in Snow.rails(near: z) {
             let (t, side) = r.local(x, z); guard r.id != slipped, abs(side) < (airborne ? Rail.width(r.kind, small: r.small) + 0.45 : Rail.mouth), abs(heading - r.bearing) < 0.8 else { continue }
-            if !airborne { guard t > -Rail.wedge, t < -Rail.wedge + 1.6 else { continue } } else {
+            if !airborne { guard t > -Rail.wedge, t < -Rail.wedge + 2.6 else { continue } } else {
                 guard t > 0, t < r.kind.length - 1, climb < 0, y < r.top(t) + 0.03, y > r.top(t) - 0.7 else { continue }
-                landed = max(-climb, 0); lastAir = (airTime, peak); airborne = false; climb = 0
+                drop = y; landed = max(-climb, 0); lastAir = (airTime, peak); airborne = false; climb = 0
             }
-            rail = r; railStats = (0, 0); balance = clamp(side * 0.35, -0.3, 0.3); tipping = (r.small ? 0.6 : 0.35) * (r.id % 2 == 0 ? 1 : -1); slipped = nil; clearance = max(r.top(t) - ground, 0); buffered = nil; return
+            settle = r.top(t) - (drop ?? ground)
+            rail = r; railStats = (0, 0); balance = clamp(side * 0.35, -0.3, 0.3); tipping = (r.small ? 0.6 : 0.35) * (r.id % 2 == 0 ? 1 : -1); slipped = nil; clearance = max(r.top(t) - settle - ground, 0); buffered = nil; return
         }
     }
     private func ride(_ r: Rail, _ c: SkiControl, _ dt: Double) {
-        tookOff = nil; landed = nil
+        tookOff = nil; landed = nil; thump = nil
         // Like standing on a beam: the further over you are, the faster you tip, so small corrections win.
         if r.local(x, z).t > 0 {        // the ramp up is steady
             railStats.time += dt; let sway = r.sway * sin(railStats.time * 2.6 + Double(r.id) * 1.7)
@@ -203,9 +207,11 @@ public final class SkiMotion {
         edge += (balance * 0.45 - edge) * (1 - exp(-dt * 12)); heading += (r.bearing - heading) * (1 - exp(-dt * 12))
         speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
         var (t, side) = r.local(x, z); let before = r.top(t)
-        t += speed * dt; side *= exp(-8 * dt); (x, z) = r.world(t, side); distance += speed * dt
+        // Each bump jolts you to one side, so be ready to lean back.
+        if let n = r.kind.bumps.firstIndex(where: { t < $0 && t + speed * dt >= $0 }) { thump = 0.45; tipping += r.jolt * ((n + r.id) % 2 == 0 ? 1 : -1) }
+        t += speed * dt; side *= exp(-6 * dt); (x, z) = r.world(t, side); distance += speed * dt
         if t > 0 { railStats.metres += speed * dt }
-        clearance = max(r.top(t) - ground, 0)
+        settle *= exp(-10 * dt); clearance = max(r.top(t) - settle - ground, 0)
         let rate = (r.top(t) - before) / dt
         if let p = c.jump { hopOff(r, t, rate, climb: (Self.hop + (Self.leap - Self.hop) * p) * jumpScale, power: p) }
         else if abs(balance) >= 1 { slipped = r.id; let s = balance > 0 ? 0.8 : -0.8; (x, z) = r.world(t, s); heading += s * 0.3; hopOff(r, t, rate, climb: 0.4, power: 0) }      // lost it: off the side

@@ -134,9 +134,9 @@ struct MeshBuilder {
         m.tube(F3(0, 0.085, 0), F3(0, 0.10, 0), 0.055, 5, sides: 12); m.tube(F3(0, 1.03, 0), F3(0, 1.18, 0), 0.017, 5, sides: 8); m.tube(F3(0, 1.18, 0), F3(0, 1.20, 0), 0.023, 10, sides: 8)
         return m.v
     }
-    /// Something to slide on, along -z: a rounded bar whose top follows `Rail.Kind.height`, with a snow ramp up to its near end.
+    /// Something to slide on, along -z: a rounded bar whose top follows `Rail.Kind.height`.
     static func rail(_ k: Rail.Kind, small: Bool) -> [Vert] {
-        var m = MeshBuilder(); let L = Float(k.length), n = k == .rainbow ? 44 : 26, w = Float(Rail.width(k, small: small)), deep = k == .box ? 0.20 : min(w, 0.15), foot = max(w * 1.4, 0.30), arc = 18
+        var m = MeshBuilder(); let L = Float(k.length), n = Int(k.length * 3.5), w = Float(Rail.width(k, small: small)), deep = k == .box ? 0.20 : min(w, 0.15), foot = max(w * 1.4, 0.30), arc = 13
         func h(_ t: Float) -> Float { Float(k.height(Double(t))) }
         // Cross-section: a full round for narrow bars, and a wide one with a gently domed top for the rest.
         let ring = (0..<arc * 2).map { i -> (p: SIMD2<Float>, n: SIMD2<Float>) in
@@ -145,10 +145,10 @@ struct MeshBuilder {
             return (SIMD2(x, y - deep), normalize(SIMD2(c / w, s / deep)))
         }
         for i in 0..<n {
-            let a = L * Float(i) / Float(n), b = L * Float(i + 1) / Float(n), ha = h(a), hb = h(b), band: Float = i % 7 == 6 ? 8 : 10
+            let a = L * Float(i) / Float(n), b = L * Float(i + 1) / Float(n), ha = h(a), hb = h(b), band: Float = k.bump(Double(a + b) / 2) > 0.03 ? 8 : 10, tilt = (hb - ha) / (b - a)       // bumps are painted white
             for q in ring.indices {
                 let u = ring[q], v = ring[(q + 1) % ring.count], mat: Float = u.p.y + v.p.y < -deep * 2.3 ? 5 : band
-                let V = [(u, a, ha), (v, a, ha), (v, b, hb), (u, b, hb)].map { Vert(pos: F4($0.0.p.x, $0.2 + $0.0.p.y, -$0.1, mat), nrm: F4($0.0.n.x, $0.0.n.y, 0, 0)) }
+                let V = [(u, a, ha), (v, a, ha), (v, b, hb), (u, b, hb)].map { Vert(pos: F4($0.0.p.x, $0.2 + $0.0.p.y, -$0.1, mat), nrm: F4(normalize(F3($0.0.n.x, $0.0.n.y, $0.0.n.y * tilt)), 0)) }
                 m.tri(V[0], V[1], V[2]); m.tri(V[0], V[2], V[3])
             }
         }
@@ -162,10 +162,14 @@ struct MeshBuilder {
             for s: Float in [-1, 1] { m.tube(F3(s * spread, top, -t), F3(s * foot, -0.9, -t), 0.032, 5, sides: 12); m.tube(F3(s * spread, top - 0.05, -t), F3(s * (spread + 0.01), top + 0.03, -t), 0.05, 3, sides: 12) }
             m.tube(F3(-(spread + foot) / 2, top * 0.45, -t), F3((spread + foot) / 2, top * 0.45, -t), 0.018, 5, sides: 8)
         }
-        let v = Float(Rail.mouth), e = Float(Rail.wedge), y = h(0) - 0.02
-        m.quad([F3(-v, -0.10, e), F3(v, -0.10, e), F3(v, y, 0.02), F3(-v, y, 0.02)], normalize(F3(0, e, y)), 12)
-        for s: Float in [-1, 1] { m.quad([F3(s * v, -0.10, e), F3(s * v, y, 0.02), F3(s * (v + 0.6), -0.9, 0.02), F3(s * (v + 0.6), -0.9, e)], normalize(F3(s, 0.7, 0)), 12) }
-        m.quad([F3(-v, y, 0.02), F3(v, y, 0.02), F3(v + 0.6, -0.9, -0.35), F3(-v - 0.6, -0.9, -0.35)], normalize(F3(0, 0.5, -1)), 12)
+        return m.v
+    }
+    /// The snow ramp onto a rail. Its top is level here; each one is tilted to run from the snow up to its rail, and carries on a little way under the snow.
+    static func railRamp() -> [Vert] {
+        var m = MeshBuilder(); let v = Float(Rail.mouth), e = Float(Rail.wedge) + 0.5, deep: Float = -1.8
+        m.quad([F3(-v, 0, e), F3(v, 0, e), F3(v, 0, 0.02), F3(-v, 0, 0.02)], F3(0, 1, 0), 12)
+        for s: Float in [-1, 1] { m.quad([F3(s * v, 0, e), F3(s * v, 0, 0.02), F3(s * (v + 0.9), deep, 0.02), F3(s * (v + 0.9), deep, e)], normalize(F3(s, 0.6, 0)), 12) }
+        m.quad([F3(-v, 0, 0.02), F3(v, 0, 0.02), F3(v + 0.9, deep, -0.4), F3(-v - 0.9, deep, -0.4)], normalize(F3(0, 0.4, -1)), 12)
         return m.v
     }
     mutating func bend(_ p: [F3], _ r: Float, _ mat: Float, sides: Int = 12) { for i in 1..<p.count { tube(p[i - 1], p[i], r, mat, sides: sides) } }

@@ -366,7 +366,11 @@ do {
     for (k, r) in one.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
         let a = slideOn(r); check(a.out.count == 1 && a.out[0].title.contains(k.name + " Slide") && a.still, "\(k.name): ridden to the end and landed: \(a.out.map { "\($0.title) +\($0.points)" })")
     }
+    let step = all.map { r -> Double in let p = r.world(-Rail.wedge, 0); return abs(r.top(-Rail.wedge) - (Snow.smooth(p.x, p.z) + Snow.slope * p.z)) }.max()!
+    check(step < 0.01, String(format: "every rail's ramp starts on the snow (%.3f m step)", step))
     let r = one[.rail]!
+    var jolts = 0, high = 0.0; _ = slideOn(r) { m, _ in if m.rail != nil { if m.thump != nil { jolts += 1 }; let t = r.local(m.x, m.z).t; if t > 0 { high = max(high, r.kind.height(t)) } } }
+    check(jolts == r.kind.bumps.count && jolts == 2 && high > 0.72, String(format: "every bump is felt: %d, up to %.2f m high", jolts, high))
     check(slideOn(r, aside: 2).on == 0, "skiing past a rail does nothing")
     let twist = slideOn(one[.kinked]!) { m, c in let t = m.rail == nil ? 0 : min((c.offset[0].y + 1.0), 16); c.offset = [.init(0, t), .init(0, -t)] }
     check(twist.out.count == 1 && twist.out[0].title.contains("Slide"), "twisting the fingers stays on: \(twist.out.map { $0.title })")

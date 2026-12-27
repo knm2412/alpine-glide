@@ -111,7 +111,7 @@ static float3 skyColor(float3 d, constant U &u, bool full) {
         float3 cc = u.horizon.rgb * 0.85 + u.sunCol.rgb * (0.06 + 0.3 * pow(s, 5.0)) * mix(0.3, 1.0, day);
         c = mix(c, cc, cov * 0.85);
         if (u.horizon.w > 0.01) {
-            float3 a = 0; int n = full ? 28 : 8;
+            float3 a = 0; int n = full ? 16 : 6;
             for (int i = 0; i < n; i++) {
                 float h = float(i) / n;
                 float2 p = d.xz / (d.y + 0.08) * (1 + h * 0.55);
@@ -271,15 +271,20 @@ vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)
 vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
     float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
     float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
-    Hill hill = u.hill; hill.h.zw *= smoothstep(95.0, 55.0, length(r - u.origin.zw));    // mesh is too coarse for mounds far away
+    float out = length(r - u.origin.zw);
+    Hill hill = u.hill; hill.h.z *= smoothstep(95.0, 55.0, out); hill.h.w *= smoothstep(230.0, 180.0, out);     // mesh is too coarse for mounds far away
+    if (hill.h.w > 0) {     // the row nearest a jump's lip moves onto it, so the edge stays sharp and still from any distance
+        float gap = 9 - rampAt(spot(r.y + u.origin.y, hill), hill).y, cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+        if (abs(gap) < cell * 0.5) r.y -= gap - 0.001;
+    }
     TO o; o.p = float3(r.x, baseH(r + u.origin.xy, hill) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
     float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
     o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
 }
-static float peaks(float2 p) {
+static float peaks(float2 p, int oct = 7) {
     float s = 0, a = 0.5; float2 q = p / 900 + 7.3; float w = 1;
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < oct; i++) {
         float n = 1 - abs(vn(q) * 2 - 1); n *= n; s += a * n * w; w = saturate(n * 1.6);
         q = float2(1.6 * q.x + 1.2 * q.y, -1.2 * q.x + 1.6 * q.y) + 5.1; a *= 0.48;
     }
@@ -289,7 +294,7 @@ static float mountH(float2 p, float4 k) {
     float r = length(p), h = 560 + 1150 * k.x * peaks(p * 0.62 + k.y * 400);
     if (k.z > 0.01) {       // one famous peak standing over the rest
         float2 q = (p - float2(500, -5200)) / 1000; q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y);
-        float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4));
+        float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4, 4));
         float cone = exp(-length(q) * 1.45) * 1.12 - 0.10 * smoothstep(0.16, 0.0, length(q));
         h = max(h, 560 + 1420 * k.z * mix(sharp, cone, k.w));
     }
@@ -308,7 +313,7 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
         float h = mountH(p, u.peak);
         float3 n = normalize(float3(h - mountH(p + float2(e, 0), u.peak), e, h - mountH(p + float2(0, e), u.peak)));
         float2 rq = float2(p.x + p.y * 0.4, h * 1.3 + p.y * 0.6);
-        n = normalize(n + (float3(fbm(rq / 34, 4), 0.5, fbm(rq / 34 + 40, 4)) - 0.5) * 1.1 * (1.15 - n.y));
+        n = normalize(n + (float3(fbm(rq / 34, 3), 0.5, fbm(rq / 34 + 40, 3)) - 0.5) * 1.1 * (1.15 - n.y));
         float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3) - 0.45));
         o.a = float4(mix(float3(0.86, 0.90, 0.96), float3(0.10, 0.10, 0.115) * (0.6 + vn(p / 16)), rock), 0.95);
         o.b = float4(n, 0); return o;
@@ -396,15 +401,15 @@ static float shadowTap(depth2d<float> m, float4x4 M, float3 p, float bias, float
     float4 q = M * float4(p, 1); float2 uv = q.xy * float2(0.5, -0.5) + 0.5;
     in = all(uv > 0.01) && all(uv < 0.99) && q.z < 1 && q.z > 0; if (!in) return 1;
     float s = 0;
-    for (int i = 0; i < 12; i++) {
-        float r = sqrt((i + 0.5) / 12.0), t = i * 2.39996 + rot * 6.283;
+    for (int i = 0; i < 8; i++) {
+        float r = sqrt((i + 0.5) / 8.0), t = i * 2.39996 + rot * 6.283;
         s += m.sample_compare(shS, uv + float2(cos(t), sin(t)) * r * rad, q.z - bias);
     }
-    return s / 12;
+    return s / 8;
 }
 static float shadow(float3 p, float3 n, constant U &u, depth2d<float> a, depth2d<float> b, float rot) {
     bool in; float s = 1;
-    float nearS = shadowTap(a, u.shadowNear, p + n * 0.006, 0.0004, 0.0012, rot, in); if (in) s = nearS;
+    float nearS = shadowTap(a, u.shadowNear, p + n * 0.006, 0.0004, 0.0012, rot, in); if (in) s = nearS; if (s <= 0) return 0;
     float farS = shadowTap(b, u.shadowFar, p + n * 0.12, 0.0006, 0.0012, rot, in); if (in) s = min(s, farS);
     return s;
 }
@@ -439,6 +444,7 @@ fragment float4 lightF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<f
         for (int k = 0; k < 3; k++) {
             float cell = 0.007 * pow(3.2, float(k)), f = smoothstep(cell * 90, cell * 160, z) * smoothstep(cell * 900, cell * 350, z);
             if (k == 0) f = smoothstep(6.0, 2.5, z);
+            if (f <= 0) continue;
             float2 c = w / cell; float3 h = h3(int2(floor(c)) + k * 977);
             float dotm = smoothstep(0.5, 0.1, length(fract(c) - 0.5));
             float3 fn = normalize(n + (h * 2 - 1) * 0.9);

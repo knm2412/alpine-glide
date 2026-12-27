@@ -34,7 +34,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 130 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
-**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. Ski up the snow ramp and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double.
+**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. Ski up the snow ramp and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
 
 **Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have.
 
@@ -67,7 +67,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding your fingers lets you look around. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top. Other skiers ride it too, and sliding one or two fingers lets you look around. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 ## Start screen
 

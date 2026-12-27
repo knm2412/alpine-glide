@@ -114,7 +114,7 @@ final class Autoplay {
         if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed"); next() }
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
-    private var first = 0
+    private var first = 0, turned = 0.0
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     private func shop() {
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
@@ -126,7 +126,10 @@ final class Autoplay {
     private func ride(_ now: Double) {
         let w = app.world, m = w.motion
         if phase == 0 { if clock > 1 { shop(); first = Int(opt("--ride")!)!; app.choose(.trail(first)); reset(); phase = 1 }; return }
-        if w.ride != nil { rode = true; clock = 0; return }
+        if let t = w.ride {      // one finger, sliding right, turns the view
+            rode = true; clock = 0; app.touched([Finger(id: 650, pos: .init(40 + min(t * 6, 40), 37))], at: now); turned = max(turned, Double(w.gaze.x)); return
+        }
+        if turned >= 0 && rode { say(turned > 1, String(format: "Lift: one finger turns the view by %.1f radians", turned)); turned = -1 }
         let x = clock > 0.5 ? trailSteer(m) : 0
         app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
         if phase == 1 && w.finished && m.speed < 1 {
@@ -302,10 +305,11 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
+    private var quality = -1
     private func applyProfile() {
         let p = state.profile, w = world
         w.setSkin(p.design(p.skin)); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window; sound.enabled = p.sound == 1
-        renderer.renderScale = p.maxScale
+        if p.quality != quality { quality = p.quality; renderer.renderScale = min(p.maxScale, 0.65) }      // it finds its own level from here
     }
     private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
     /// Ends the demo and hands over with a fresh start.
@@ -394,7 +398,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             let budget = 1000 / Double(view.preferredFramesPerSecond)
             // Act on missed frames, or on frames long enough to queue up and add touch lag. Lighter GPU load
             // than that is ignored, because the GPU just lowers its clock and the timing misleads.
-            if metrics.fps < Double(view.preferredFramesPerSecond) * 0.94 || metrics.gpu > budget * 1.1 { renderer.renderScale = max(0.5, renderer.renderScale - 0.05) }
+            if metrics.fps < Double(view.preferredFramesPerSecond) * 0.94 || metrics.gpu > budget * 1.1 { renderer.renderScale = max(0.45, renderer.renderScale - (metrics.fps < Double(view.preferredFramesPerSecond) * 0.8 ? 0.12 : 0.05)) }
             else if metrics.gpu < budget * 0.6 { renderer.renderScale = min(state.profile.maxScale, renderer.renderScale + 0.05) }
         }
         eventTimes.removeAll { $0 < now - 1 }
