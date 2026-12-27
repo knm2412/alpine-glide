@@ -18,6 +18,12 @@ final class Sound {
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
         Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
     }
+    func playWasted() {
+        guard enabled else { return }
+        if let o = own { o.currentTime = 0; o.play(); return }
+        if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
+        player.stop(); player.scheduleBuffer(wasted); player.play()
+    }
     private static func buffer(_ s: [(Float, Float)], _ f: AVAudioFormat) -> AVAudioPCMBuffer {
         let b = AVAudioPCMBuffer(pcmFormat: f, frameCapacity: AVAudioFrameCount(s.count))!; b.frameLength = b.frameCapacity
         for i in s.indices { b.floatChannelData![0][i] = s[i].0; b.floatChannelData![1][i] = s[i].1 }
