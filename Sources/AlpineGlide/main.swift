@@ -9,9 +9,11 @@ func opt(_ n: String) -> String? { args.firstIndex(of: n).flatMap { $0 + 1 < arg
 func snapshot(_ path: String) throws {
     let r = try Renderer(), w = World(), g = GameState(), hud = HUD(), W = 2560, H = 1600, dt: Float = 1 / 60
     if let n = opt("--trail").flatMap({ Int($0) }) { g.run = .trail(n); w.setTrail(n); g.grade = Mountain.all[n].grade }
+    else if let n = opt("--jump").flatMap({ Int($0) }) { g.run = .jump(n); w.setJump(n); w.restart() }
+    else if let n = opt("--wing").flatMap({ Int($0) }) { g.run = .wing(n); w.setWing(n); w.restart() }
     else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
     if let m = opt("--mood") { w.setMood(Int(m)!) }
-    w.skyCycle = opt("--lesson") == nil
+    w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot()
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
@@ -53,6 +55,7 @@ func snapshot(_ path: String) throws {
             default: break
             }
         }
+        if w.sport != nil { f = bot.fingers(w) }
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
         if let q = opt("--hop").flatMap({ Double($0) }), i == Int(q * 60) { w.restart() }      // gets off the lift early
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
@@ -93,7 +96,8 @@ func snapshot(_ path: String) throws {
 /// --targets: a decent but imperfect computer skier takes one run down every mountain, on the real physics. These become the times to beat.
 /// It sees the trail a fifth of a second late, wanders a little, and pushes with its poles only to get going.
 func targets() {
-    for (n, q) in Mountain.all.enumerated() {
+    let part = opt("--part").flatMap { Int($0) }      // one of four, to share the work
+    for (n, q) in Mountain.all.enumerated() where part.map({ n % 4 == $0 }) ?? true {
         let w = World(); w.setTrail(n); w.skyCycle = true; w.restart(); let m = w.motion
         var t = 0.0, seen = [Double](repeating: 0, count: 12), falls = 0, down = false; w.tracker.doubleClicked(); let dt = 1 / 60.0
         while !w.finished && t < 600 {
@@ -110,6 +114,24 @@ func targets() {
     }
 }
 
+/// --sports: the computer player takes three jumps on every hill and one flight down every course.
+func sports() {
+    for (n, s) in JumpSite.all.enumerated() where !args.contains("--wings") {
+        var line = "\(s.name) K\(Int(s.hill.k)):"
+        for a in 0..<4 {
+            let w = World(), b = SportBot(); w.setJump(n); w.restart(); w.jumper!.seed = Double(a) * 7.3 + 1; b.late = [0, 0.04, -0.06, 0.1][a]; var t = 0.0, top = 0.0
+            while w.jumper!.phase != .done && t < 60 { t += 1 / 60.0; w.tracker.update(b.fingers(w), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60); if w.jumper!.phase == .running { top = w.motion.speed } }
+            let r = w.jumper!.result; line += String(format: "  %.1f m q%.2f %.0f km/h %.1f s %.1f pts%@%@", r?.metres ?? -1, w.jumper!.takeoff?.quality ?? -1, top * 3.6, w.motion.lastAir?.time ?? 0, r?.points ?? 0, r?.telemark == true ? " T" : "", r?.fell == true ? " FELL" : "")
+        }
+        print(line); fflush(stdout)
+    }
+    for (n, s) in WingSite.all.enumerated() where opt("--only").map({ Int($0)! == n }) ?? true {
+        let w = World(), b = SportBot(); w.setWing(n); w.restart(); var t = 0.0, falls = 0, air = 0.0, high = 0.0
+        while !w.finished && t < 400 { t += 1 / 60.0; w.tracker.update(b.fingers(w), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60); if args.contains("--trace"), Int(t * 60) % 20 == 0, t < 22 { let g = w.wing!, i = g.marks.firstIndex(of: .ahead).map { s.line.rings[$0] }; print(String(format: "%5.1f s%6.1f v%5.1f path%6.2f brake%5.2f steer%5.2f head%5.2f x%6.1f up%5.1f  ring s%5.0f x%6.1f up%4.1f hits %d", t, w.along, w.motion.speed, g.path, g.brake, w.tracker.control.steer, w.motion.heading, w.motion.x - Snow.pathCenter(w.motion.z), w.motion.clearance, i?.s ?? 0, i?.x ?? 0, i?.up ?? 0, g.hits)) }; if w.sportFell { falls += 1 }; if w.motion.airborne { air += 1 / 60 }; high = max(high, w.motion.clearance) }
+        print(String(format: "\"%@\": %d,   // %d of %d rings, %.0f s, %.0f%% in the air, up to %.0f m, %.0f s skimming, %d falls", s.name, w.wing!.score, w.wing!.hits, s.line.rings.count, w.trailTime, air / t * 100, high, w.wing!.skimmed, falls)); fflush(stdout)
+    }
+}
+if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }

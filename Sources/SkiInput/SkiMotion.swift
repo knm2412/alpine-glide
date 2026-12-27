@@ -17,6 +17,10 @@ public enum Snow {
     public static var slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0, ramp = 0.0       // ramp: height of the ski jumps, 0 for none
     public static var patches = false      // mounds only in stretches between the jumps, instead of everywhere
 
+    /// A ski jumping hill in place of the usual slope, or cliffs this many metres high for speed flying.
+    public static var jump: JumpHill?, steps = 0.0
+    public static let stepEvery = 260.0
+
     static func hash(_ x: Int32, _ y: Int32) -> Double {
         var h = UInt32(bitPattern: x) &* 374761393 &+ UInt32(bitPattern: y) &* 668265263
         h = (h ^ (h >> 13)) &* 1274126177
@@ -52,7 +56,7 @@ public enum Snow {
     /// Which way the trail heads here, in radians.
     public static func bearing(_ z: Double) -> Double { atan2(pathCenter(z - 1) - pathCenter(z + 1), 2) }
     /// From the middle of the trail to its edge.
-    public static func edge(_ z: Double) -> Double { let (t, s) = place(z); return 13 + (t.width - 13) * inTrail(t, s) }
+    public static func edge(_ z: Double) -> Double { let (t, s) = place(z); if let j = jump { return 4 + (t.width - 4) * ease((s - j.lip + 2) / 17) }; return 13 + (t.width - 13) * inTrail(t, s) }
     /// How much of the mound height applies here. Stretches sit well past every other jump, clear of the landing.
     public static func moguls(_ z: Double) -> Double {
         guard mogul > 0, patches else { return mogul }
@@ -86,6 +90,11 @@ public enum Snow {
     public static func smooth(_ x: Double, _ z: Double) -> Double {
         let n = bump * (2.2 * (noise(x / 38, z / 38) - 0.5) + 0.7 * (noise(x / 11 + 17, z / 11 + 17) - 0.5))
         let d = max(abs(x - pathCenter(z)) - edge(z), 0)       // cut trails have steeper banks
+        if let j = jump {      // smooth where they ski; the in-run stands proud of the hill, and the landing lies in a hollow
+            let s = start - z, side = -1.6 + 2.6 * ease((s - j.lip + 5) / 45)
+            return n * ease(d / 12) + side * (7 * (1 - exp(-d * d / 250)) + d * 0.1) - j.drop(s)
+        }
+        if steps > 0 { let u = (start - z) / stepEvery, k = u - floor(u); return n + steps * (k - ease((k - 0.80) / 0.12)) * inTrail(z) + 7 * (1 - exp(-d * d / (400 - 250 * inTrail(z)))) + d * 0.1 }
         return n + 7 * (1 - exp(-d * d / (400 - 250 * inTrail(z)))) + d * 0.1
     }
 }
@@ -102,39 +111,50 @@ public enum BendyPole {
 
 /// Deliberately simple skiing, enough to feel each finger. Real tuning is milestone 2.
 public final class SkiMotion {
-    public private(set) var x = 0.0, z = 0.0       // downhill is -z
-    public private(set) var speed = 6.0            // m/s
+    public internal(set) var x = 0.0, z = 0.0       // downhill is -z
+    public internal(set) var speed = 6.0            // m/s
     /// Skis move at a pace you can steer, while the speedometer climbs quicker, as a real 150 km/h would feel.
-    public var shownKPH: Double { speed * 3.6 * (1 + 2.2 * min(speed / 11, 1)) }
+    public var shownKPH: Double { flier != nil ? speed * 3.6 : speed * 3.6 * (1 + 2.2 * min(speed / 11, 1)) }
     static let topSpeed = 18.0, wind = 0.020
-    public private(set) var heading = 0.0          // radians, + is right
-    public private(set) var edge = 0.0             // smoothed lean, -1...1
-    public private(set) var distance = 0.0
+    public internal(set) var heading = 0.0          // radians, + is right
+    public internal(set) var edge = 0.0             // smoothed lean, -1...1
+    public internal(set) var distance = 0.0
 
     // Jumping
     public static let gravity = 6.4, hop = 2.6, leap = 6.6     // m/s², and take-off speed for the smallest and biggest throw
-    public private(set) var airborne = false
-    public private(set) var clearance = 0.0        // m above the snow
-    public private(set) var climb = 0.0            // m/s relative to the snow below
-    public private(set) var airTime = 0.0, peak = 0.0
-    public private(set) var tookOff: Double?       // jump power, on the frame of take-off
-    public private(set) var landed: Double?        // impact speed, on the frame of landing
-    public private(set) var lastAir: (time: Double, height: Double)?
+    public internal(set) var airborne = false
+    public internal(set) var clearance = 0.0        // m above the snow
+    public internal(set) var climb = 0.0            // m/s relative to the snow below
+    public internal(set) var airTime = 0.0, peak = 0.0
+    public internal(set) var tookOff: Double?       // jump power, on the frame of take-off
+    public internal(set) var landed: Double?        // impact speed, on the frame of landing
+    public internal(set) var lastAir: (time: Double, height: Double)?
     public var jumpScale = 1.0
-    public private(set) var offRamp = false        // this jump came from a ramp
+    public internal(set) var offRamp = false        // this jump came from a ramp
     private var boost: Double?                     // a throw made on the ramp, saved for the lip
     var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
     public let poles = Poles()
     // Rails
-    public private(set) var rail: Rail?
-    public private(set) var railed: (rail: Rail, metres: Double)?     // set on the frame a rail ends
+    public internal(set) var rail: Rail?
+    public internal(set) var railed: (rail: Rail, metres: Double)?     // set on the frame a rail ends
     /// Lean on a rail: 0 is steady, and at -1 or 1 the skis slip off that side. Sliding the fingers leans the other way.
-    public private(set) var balance = 0.0, tipping = 0.0
+    public internal(set) var balance = 0.0, tipping = 0.0
+    /// On the snow ramp in front of a rail, still steering. Only the middle of it leads onto the rail.
+    public var onRamp: Bool { rail.map { $0.local(x, z).t < 0 } ?? false }
+    /// Set for one step when the skis go off the top of the ramp beside the rail.
+    public internal(set) var missed = false
     private var slipped: Int?         // the rail just fallen off, which cannot be landed on again
     private var railStats = (metres: 0.0, time: 0.0)
-    public private(set) var crash = 0.0            // seconds left of a wipeout
+    public internal(set) var crash = 0.0            // seconds left of a wipeout
     private var y = 0.0, vy = 0.0, buffered: (power: Double, left: Double)?
 
+    /// Set while ski jumping or speed flying, which have their own physics.
+    public var flier: Flier?
+    /// Seconds left of a roll after slipping off the side of a rail, and which way: the skis are still sideways, so they roll on over the snow.
+    public internal(set) var rolling = 0.0, rollSide = 1.0
+    public static let rollTime = 1.25
+    /// 0 to 1 through the roll.
+    public var rolled: Double { rolling > 0 ? 1 - rolling / Self.rollTime : 0 }
     public init() {}
 
     /// Seconds until touchdown if the slope below stays as it is.
@@ -143,14 +163,14 @@ public final class SkiMotion {
     public func restart() {
         z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8
         airborne = false; clearance = 0; climb = 0; airTime = 0; peak = 0; crash = 0
-        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0; slide = 0; offRamp = false; boost = nil; returning = false; rail = nil; railed = nil; slipped = nil; poles.out = false
+        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0; slide = 0; offRamp = false; boost = nil; returning = false; rail = nil; railed = nil; slipped = nil; poles.out = false; rolling = 0
     }
     /// Puts the skis somewhere, for tests.
     public func place(_ p: (x: Double, z: Double), heading h: Double, speed v: Double) { x = p.x; z = p.z; heading = h; speed = v }
     /// Lets hard steering leave the trail and go in among the trees.
     public var roam = false
     /// After hitting a tree, the skis make their own way back to the trail before steering returns.
-    public private(set) var returning = false
+    public internal(set) var returning = false
     /// Knocked back towards the trail. In the air, the skis drop.
     func hitTree() { wipeout(); returning = true; heading = x > Snow.pathCenter(z) ? -0.8 : 0.8; edge = 0; vy = min(vy, 0); boost = nil; buffered = nil }
     func wipeout() { speed *= 0.18; crash = 1.4; if rail != nil { rail = nil; clearance = 0 } }
@@ -160,16 +180,17 @@ public final class SkiMotion {
     private var ground: Double { Snow.bumps(x, z) + Snow.slope * z }
     private var level: Double { Snow.smooth(x, z) + Snow.slope * z + Snow.moguls(z) * 0.5 }
     /// Set for one step when the skis thump into a mound: how hard, 0 to 1.
-    public private(set) var thump: Double?
+    public internal(set) var thump: Double?
     private var onMound = false
     /// How far up a mound the skis are, 0 to 1.
     public var crest: Double { Snow.moguls(z) > 0 ? Snow.mound(x, z) : 0 }
 
     public func step(_ c: SkiControl, dt: Double) {
         guard dt > 0 else { return }
-        crash = max(crash - dt, 0)
-        let c = crash > 0 || returning ? SkiControl() : c, before = level, from = (x: x, z: z)
-        railed = nil
+        if let f = flier { f.step(c, self, dt: dt); return }
+        crash = max(crash - dt, 0); rolling = crash > 0 || rail != nil ? 0 : max(rolling - dt, 0)
+        let c = crash > 0 || returning || rolling > 0 ? SkiControl() : c, before = level, from = (x: x, z: z)
+        railed = nil; missed = false
         if let r = rail { ride(r, c, dt); return }
         steer(c, dt)
         x += sin(heading) * speed * dt
@@ -177,14 +198,14 @@ public final class SkiMotion {
         distance += speed * dt
         if airborne && !Snow.shape.isOpen { heading = clamp(heading + Snow.bearing(z) - Snow.bearing(from.z), -1.25, 1.25) }     // flights bend with a cut trail, not into its trees
         jump(c.jump, groundSpeed: (level - before) / dt, from, dt)
-        if crash == 0 && !returning { mount() }
+        if crash == 0 && !returning && rolling == 0 { mount() }
         thump = nil; let up = crest
         if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 16, 0.2, 1) } } else if up < 0.35 { onMound = false }
     }
 
     // MARK: rails
     /// How far below the rail's line the skis still are after getting on. It eases away, so there is no snap.
-    public private(set) var settle = 0.0
+    public internal(set) var settle = 0.0
     private func mount() {
         var drop: Double?
         for r in Snow.rails(near: z) {
@@ -200,6 +221,7 @@ public final class SkiMotion {
     }
     private func ride(_ r: Rail, _ c: SkiControl, _ dt: Double) {
         tookOff = nil; landed = nil; thump = nil
+        if r.local(x, z).t < 0 && c.jump == nil { climbRamp(r, c, dt); return }
         // Like standing on a beam: the further over you are, the faster you tip, so small corrections win.
         if r.local(x, z).t > 0 {        // the ramp up is steady
             railStats.time += dt; let sway = r.sway * sin(railStats.time * 2.6 + Double(r.id) * 1.7)
@@ -215,8 +237,21 @@ public final class SkiMotion {
         settle *= exp(-10 * dt); clearance = max(r.top(t) - settle - ground, 0)
         let rate = (r.top(t) - before) / dt
         if let p = c.jump { hopOff(r, t, rate, climb: (Self.hop + (Self.leap - Self.hop) * p) * jumpScale, power: p) }
-        else if abs(balance) >= 1 { slipped = r.id; let s = balance > 0 ? 0.8 : -0.8; (x, z) = r.world(t, s); heading += s * 0.3; hopOff(r, t, rate, climb: 0.4, power: 0) }      // lost it: off the side
+        else if abs(balance) >= 1 { slipped = r.id; let s = balance > 0 ? 0.8 : -0.8; (x, z) = r.world(t, s); heading += s * 0.3; hopOff(r, t, rate, climb: 0.9, power: 0); rolling = Self.rollTime; rollSide = s > 0 ? 1 : -1 }      // lost it: off the side
         else if t >= r.kind.length { hopOff(r, t, rate, climb: 1.0, power: 0) }
+    }
+    private func climbRamp(_ r: Rail, _ c: SkiControl, _ dt: Double) {
+        edge += (c.steer - edge) * (1 - exp(-dt * 24)); heading = clamp(heading + (edge * 1.6 - (heading - r.bearing) * 0.5) * dt, -1.25, 1.25)
+        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
+        let before = r.top(r.local(x, z).t); x += sin(heading) * speed * dt; z -= cos(heading) * speed * dt; distance += speed * dt
+        let (t, side) = r.local(x, z), rate = (r.top(min(t, 0)) - before) / dt
+        settle *= exp(-10 * dt); clearance = max(r.top(t) - settle - ground, 0)
+        balance = clamp(side * 0.7, -1, 1); tipping = (heading - r.bearing) * 4
+        if abs(side) > Rail.mouth + 0.5 || t >= 0 && abs(side) > r.reach {       // off the side of the ramp, or over the top of it and past the rail
+            missed = t >= 0; slipped = r.id; rail = nil; balance = 0; tipping = 0
+            y = r.top(min(t, 0)) - settle; climb = 0.2; vy = max(rate, 0) * 0.5 + climb; clearance = max(y - ground, 0)
+            if clearance > 0.03 { airborne = true; offRamp = false; airTime = 0; peak = clearance } else { clearance = 0; climb = 0 }
+        } else if t >= 0 { balance = clamp(side * 0.35, -0.3, 0.3); tipping = (r.small ? 0.6 : 0.35) * (r.id % 2 == 0 ? 1 : -1) }
     }
     private func hopOff(_ r: Rail, _ t: Double, _ rate: Double, climb up: Double, power: Double) {
         rail = nil; railed = (r, railStats.metres)
@@ -267,9 +302,10 @@ public final class SkiMotion {
             speed = max(speed - 0.003 * speed * speed * dt, 0)
             return
         }
-        // Carve: more lean, tighter turn. A gentle pull points the skis back downhill.
+        // Carve: more lean, tighter turn. A gentle pull points the skis back down the trail, so hands held still follow it.
+        let along = Snow.shape.isOpen ? 0 : Snow.bearing(z - speed * 0.7)
         heading += (edge * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.8 : 1)      // quicker feet among mounds
-                    - heading * 0.55) * dt
+                    - (heading - along) * (Snow.shape.isOpen ? 0.55 : 0.80)) * dt
         let off = x - Snow.pathCenter(z), edge0 = Snow.edge(z), rim = edge0 - 3
         if returning {
             if abs(off) < max(edge0 - 5, edge0 * 0.6) { returning = false } else { heading += ((off > 0 ? -0.9 : 0.9) - heading) * 4 * dt; speed = max(speed, 4) }
@@ -282,7 +318,7 @@ public final class SkiMotion {
         let pull = 9.81 * Snow.slope * cos(heading) * 1.3
         let drag = Self.wind * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.12     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
-        let brake = deep + c.wedge * (6.5 + speed * 0.4) + slide * (1.2 + speed * 0.10)
+        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (1.2 + speed * 0.10)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)
     }
 }

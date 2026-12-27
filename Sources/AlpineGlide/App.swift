@@ -83,8 +83,26 @@ final class Autoplay {
     private func say(_ ok: Bool, _ s: String) { if ok { passed += 1 } else { failed += 1 }; print((ok ? "ok    " : "FAIL  ") + s + String(format: "  (lowest %.0f fps)", slowest)); fflush(stdout) }
     private func reset() { clock = 0; slowest = 999; phase = 0 }
 
+    private var bot = SportBot(), sportStep = 0, mark0 = 0
+    /// Both sports from the menu, played by the computer: a jump, a pause, then the start of a flight, and back to the menu.
+    private func sports(_ now: Double, _ dt: Double) {
+        let w = app.world
+        switch sportStep {
+        case 0: if clock > 1 { app.choose(.enter); app.choose(.page(.jumping)); mark0 = app.state.profile.spare + app.state.profile.coins * 25; app.choose(.jump(1)); say(w.jumper != nil && app.state.running, "Jumping page opens a hill"); reset(); sportStep = 1 }
+        case 1:
+            app.touched(bot.fingers(w, dt: dt), at: now)
+            if w.jumper?.phase == .done { let r = w.jumper!.result!; say(!r.fell && r.metres > 70 && app.state.profile.jumps["Seefeld"] != nil && app.state.profile.spare + app.state.profile.coins * 25 > mark0, String(format: "Jumped %.1f m for %.1f points, saved and paid", r.metres, r.points)); reset(); bot = SportBot(); app.choose(.wing(2)); sportStep = 2 }
+            else if clock > 40 { say(false, "Jump never ended"); finish() }
+        case 2:
+            app.touched(bot.fingers(w, dt: dt), at: now)
+            if clock > 18 { say(w.wing != nil && w.along > 200 && w.wing!.score > 0 && w.motion.crash == 0, String(format: "Flew %.0f m, %d rings", w.along, w.wing?.hits ?? 0)); reset(); app.pause(); mark0 = Int(w.along * 100); sportStep = 3 }
+        case 3: if clock > 1 { say(app.state.paused && Int(w.along * 100) == mark0, "Pause holds the flight still"); app.choose(.resume); app.choose(.leave); say(w.sport == nil && Snow.jump == nil && Snow.steps == 0 && !app.state.running, "Back in the menu"); app.choose(.trail(12)); w.restart(); reset(); sportStep = 4 }
+        default: if clock > 2 { say(w.motion.flier == nil && w.tricks.enabled && w.motion.distance > 5, "Trails still work afterwards"); finish() }
+        }
+    }
     func step(now: Double, dt: Double) {
-        clock += dt; if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }
+        clock += dt; if CommandLine.arguments.contains("--sport") { if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }; sports(now, dt); return }
+        if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }
         if stop == -1 { ride(now); return }
         if stop == 0 { if clock > 1.6 { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
         if stop <= trails.count {
@@ -310,8 +328,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .free: world.setTerrain(.freeSki)
         case .hills: world.setTerrain(.hills)
         case .trail(let i): world.setTrail(i); state.grade = Mountain.all[i].grade
+        case .jump(let i): world.setJump(i)
+        case .wing(let i): world.setWing(i)
         }
-        start(.free); if state.running { world.skyCycle = true; restart() }
+        start(.free); if state.running { world.skyCycle = world.sport == nil; restart(); if world.sport != nil { world.tricks.enabled = false } }
         if state.running, case .trail = r, !isAutoplaying || opt("--ride") != nil { world.startLift() }
     }
     /// From the finish of one trail, up the lift to the next.
@@ -322,14 +342,14 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     /// Esc while skiing: everything holds still until you carry on. Lessons and the trackpad test go straight to the menu.
     func pause() {
         guard state.running else { return }
-        guard case .free = state.mode, !world.finished else { leave(); return }
+        guard case .free = state.mode, !world.finished, world.jumper?.phase != .done else { leave(); return }
         state.running = false; state.paused = true; hud.leaveScreen(); hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveProfile()
     }
     private func resume() { guard state.paused else { return }; state.paused = false; state.pauseSettings = false; state.running = true; hud.leaveScreen(); world.tracker.releaseAll(); setLock(true) }
     /// Back to the menu, for good.
     private func leave() {
         state.paused = false; state.pauseSettings = false; hud.leaveScreen()
-        if world.motion.crash == 0 { world.tricks.bank(); tally() }       // leaving on your feet keeps what you earned
+        if world.sport != nil { world.setTerrain(.school); restart() } else if world.motion.crash == 0 { world.tricks.bank(); tally() }       // leaving on your feet keeps what you earned
         if world.ride != nil || world.offAt != nil { restart() }
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
@@ -366,6 +386,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
+        case .jump(let i): ski(.jump(i)); return
+        case .wing(let i): ski(.wing(i)); return
         case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
@@ -408,6 +430,11 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             return
         }
         if k == "c" { world.firstPerson.toggle(); return }
+        if world.sport != nil {
+            if k == "h" { state.showPanels.toggle() } else if k == "n" { nextSport() } else if k == "p" { restart() }
+            else if go { if world.jumper?.phase == .gate { world.jumper?.go() } else if world.jumper?.phase == .done || world.finished { restart() } }
+            return
+        }
         if k == "r", case .free = state.mode { world.tracker.doubleClicked(); return }      // poles
         if k == "e", case .free = state.mode { world.toggleFocus(); return }
         if k == "h" { state.showPanels.toggle() }
@@ -443,7 +470,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         autoplay?.step(now: now, dt: dt)
         if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail ? 1 : state.school != nil ? 0.5 : state.profile.airTime
+        let slow = world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
         let wanted = world.focusing ? min(slow, 0.4) : slow
         pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))
@@ -455,7 +482,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             else { if demo { restart() }; c = world.tracker.advance(to: now) }
         } else { c = world.tracker.advance(to: now) }
         world.step(c, dt: Float(gdt), fingerDt: demoing ? gdt : dt)
-        if state.running { tally() }
+        if state.running { if world.sport != nil { sportTally() } else { tally() } }
+        if world.sportFell, state.running, !isAutoplaying { sound.playWasted() }
         if state.running, world.finishedNow, let i = world.trail {
             let n = Mountain.all[i].name, old = state.profile.times[n], t = world.trailTime
             state.lastBest = old; if t < old ?? .infinity { state.profile.times[n] = t }; saveProfile()
@@ -479,6 +507,23 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         }
         renderer.draw(world, to: d.texture, prepare: { $0.present(d) })
         pad.needsDisplay = true
+    }
+    private var jumpDone = false
+    private func nextSport() {
+        switch world.sport { case .jump(let i): ski(.jump((i + 1) % JumpSite.all.count)); case .wing(let i): ski(.wing((i + 1) % WingSite.all.count)); case nil: break }
+    }
+    /// Keeps records and pays coins once a jump or a flight is over.
+    private func sportTally() {
+        let m = world.motion, moved = m.distance - lastDistance; lastDistance = m.distance; if moved < 5 { state.profile.distance += moved }
+        state.profile.topSpeed = max(state.profile.topSpeed, m.shownKPH / 3.6)
+        if world.sportFell { state.profile.wipeouts += 1 }
+        if let r = world.jumper?.result, let n = world.jumpSite?.name {
+            guard !jumpDone else { return }; jumpDone = true; let old = state.profile.jumps[n]; state.lastJump = old
+            if !r.fell { state.profile.jumps[n] = [max(old?[0] ?? 0, r.metres), max(old?[1] ?? 0, r.points)] }; state.profile.earn(Int(r.points) * 4); saveProfile()
+        } else { jumpDone = false }
+        if world.finishedNow, let w = world.wing, let n = world.wingSite?.name {
+            state.lastWing = state.profile.wings[n]; state.profile.wings[n] = max(state.lastWing ?? 0, w.score); state.profile.earn(w.score / 2); saveProfile()
+        }
     }
     private var lastDistance = 0.0, lastScore = 0
     private func tally() {

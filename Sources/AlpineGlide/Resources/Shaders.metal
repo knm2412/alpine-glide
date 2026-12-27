@@ -6,6 +6,9 @@ struct Hill {
     float4 h;        // curve, bumpiness, mound height (negative: only in stretches), ski jump height
     float4 a[2];     // this trail and the next: sway, its length, second sway, its length
     float4 b[2];     // width, length, phase, start
+    float4 form;     // ski jumping: metres to the lip (0 for none); cliff height; where the hill rolls off
+    float4 marks;    // ski jumping: metres to the K point and the hill size
+    float4 piece[8]; // ski jumping: start, drop, slope, bend. Must match JumpHill.Piece
 };
 struct U {
     float4x4 viewProj, shadowNear, shadowFar;
@@ -62,7 +65,7 @@ static Spot spot(float z, Hill H) {             // must match Snow.place and pat
     float4 a = H.a[o.i], b = H.b[o.i];
     if (b.y > 1e8) { o.k = 0; o.w = 13; o.c = H.h.x * (a.x * sin(z / a.y) + a.z * sin(z / a.w)); return o; }
     o.k = smoothstep(0.0, 1.0, (o.s - 20) / 90) * smoothstep(0.0, 1.0, (b.y - o.s) / 90);
-    o.c = o.k * (a.x * sin(o.s / a.y + b.z) + a.z * sin(o.s / a.w + 2 * b.z)); o.w = mix(13.0, b.x, o.k); return o;
+    o.c = o.k * (a.x * sin(o.s / a.y + b.z) + a.z * sin(o.s / a.w + 2 * b.z)); o.w = H.form.x > 0 ? mix(4.0, b.x, smoothstep(0.0, 1.0, (o.s - H.form.x + 2) / 17)) : mix(13.0, b.x, o.k); return o;
 }
 static float2 rampAt(Spot q, Hill H) {          // which ski jump, and metres along it
     float t = q.s - 80, k = floor(t / 190); return float2(80 + k * 190 + 135 < H.b[q.i].y ? k : -1, t - k * 190);
@@ -75,11 +78,17 @@ static float mogulH(Spot q, Hill H) {
 static float2 rampUV(float x, Spot q, Hill H) { // across and along the nearest ski jump, in metres
     float2 r = rampAt(q, H); return r.x < 0 ? float2(99) : float2(x - q.c - min(5.0, max(H.b[q.i].x - 5, 0.0)) * sin(2.4 * r.x + 0.7), r.y);
 }
+static float profile(float s, Hill H) {
+    if (s <= 0) return 0; int i = 7; while (i > 0 && s < H.piece[i].x) i--;
+    float4 p = H.piece[i]; float t = s - p.x; return p.y + t * (p.z + 0.5 * p.w * t);
+}
 static float mogulC(float cx, float z) { return 0.5 + 0.5 * cos(PI * cx / 4.6) * cos(PI * z / 14); }
 static float baseH(float2 w, Hill H) {          // must match Snow.bumps in Swift
     Spot q = spot(w.y, H); float cx = w.x - q.c;
     float n = H.h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5));
     float d = max(abs(cx) - q.w, 0.0);
+    if (H.form.x > 0) return n * smoothstep(0.0, 12.0, d) + mix(-1.6, 1.0, smoothstep(0.0, 1.0, (q.s - H.form.x + 5) / 45)) * (7 * (1 - exp(-d * d / 250)) + d * 0.1) - profile(q.s, H);
+    if (H.form.y > 0) { float v = fract(q.s / 260); n += H.form.y * (v - smoothstep(0.0, 1.0, (v - 0.80) / 0.12)) * q.k; }
     n += 7 * (1 - exp(-d * d / (400 - 250 * q.k))) + d * 0.1;
     float mh = H.h.z != 0 && abs(cx) < q.w ? mogulH(q, H) : 0;
     if (mh > 0) { float c = mogulC(cx, w.y); n += mh * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (q.w - 1.5 - abs(cx)) / 2); }
@@ -345,6 +354,10 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         } else if (i.param > 2.5) seam = 0.10 * sin(q.x * 150) * smoothstep(0.05, 0.02, abs(fract((i.local.y + 2.4175) / 0.135) - 0.5));
         n = bumped(n, i.p, near * (0.020 * tuft + 0.012 * seam + 0.004 * give + 0.0003 * grain));
         a = i.color.rgb * (0.80 + 0.12 * give) * (1 + 0.55 * tuft + 0.35 * seam); rough = 0.44 + 0.06 * grain;
+    } else if (m == 21) {                                                            // parachute cloth, lit through by the sun
+        float cell = i.param; float band = fmod(floor(cell) + 40, 6.0); float3 w = float3(0.86);
+        a = band < 0.5 ? w : fmod(floor(cell / 6) + 40, 2.0) < 0.5 ? i.color.rgb : mix(i.color.rgb, float3(0.02, 0.03, 0.07), 0.55);
+        float seam = abs(fract(cell) - 0.5); a *= 0.80 + 0.20 * smoothstep(0.5, 0.40, seam); a *= 1 + 0.9 * saturate(-dot(n, u.sunDir.xyz)) * (1 - u.sunDir.w); rough = 0.62;
     } else if (m == 18) {                                                            // helmet: glossy, with a darker stripe over the top
         a = mix(i.color.rgb, i.color.rgb * 0.12 + 0.01, smoothstep(0.0135, 0.0125, abs(i.local.x)) * step(0.16, i.local.y)); rough = 0.20;
     }
@@ -374,9 +387,13 @@ vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant
         float gap = 9 - rampAt(spot(r.y + u.origin.y, hill), hill).y, cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
         if (abs(gap) < cell * 0.5) r.y -= gap - 0.001;
     }
+    if (hill.form.x > 0) {      // keeps the take-off edge sharp from far away, as for the ramps
+        float gap = hill.form.x - (hill.b[0].w - r.y - u.origin.y), cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+        if (abs(gap) < cell * 0.5) r.y -= gap - 0.001; else if (gap < 0 && gap > -cell * 1.5) r.y -= gap + 0.6;
+    }
     TO o; o.p = float3(r.x, baseH(r + u.origin.xy, hill) + u.misc.z * r.y, r.y);
     // Beyond the trail the hill rolls off into the valley.
-    float d = length(r - u.origin.zw); o.p.y -= pow(max(d - 260, 0.0) / 100, 2.0) * 9;
+    float d = length(r - u.origin.zw); o.p.y -= pow(max(d - hill.form.z, 0.0) / 100, 2.0) * 9;
     o.clip = u.viewProj * float4(o.p, 1); o.kind = 1; return o;
 }
 static float peaks(float2 p, int oct = 7) {
@@ -444,6 +461,19 @@ fragment GB snowF(TO i [[stage_in]], constant U &u [[buffer(0)]], texture2d<floa
     if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
         float c = mogulC(cx, w.y), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (sp.w - 1.5 - abs(cx)) / 2);
         o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75 * rough);
+    }
+    if (u.hill.form.x > 0 && abs(cx) < sp.w + 1) {
+        float s = sp.s, L = u.hill.form.x, soft = 0.02 + dist * 0.003, ax = abs(cx);
+        if (s < L) {            // two iced tracks, with fir twigs along the edges of the table
+            float ice = smoothstep(0.075 + soft, 0.055, abs(ax - 0.19)); o.a = mix(o.a, float4(0.42, 0.58, 0.76, 0.28), ice * 0.8 * smoothstep(120.0, 40.0, dist));
+            o.a.rgb = mix(o.a.rgb, float3(0.02, 0.16, 0.06), smoothstep(0.14 + soft, 0.12, abs(ax - 1.7)));
+            o.a.rgb = mix(o.a.rgb, float3(0.80, 0.03, 0.03), smoothstep(0.16 + soft, 0.16, abs(s - L + 0.35)) * step(ax, 1.7));
+        } else {                // the K point in red, the hill size in blue, and a green tick every ten metres
+            float line = 0.18 + dist * 0.0022;
+            o.a.rgb = mix(o.a.rgb, float3(0.80, 0.03, 0.03), smoothstep(line + soft, line, abs(s - u.hill.marks.x)) * step(ax, sp.w - 1));
+            o.a.rgb = mix(o.a.rgb, float3(0.03, 0.16, 0.80), smoothstep(line + soft, line, abs(s - u.hill.marks.y)) * step(ax, sp.w - 1));
+            float t = (s - L) / 8.7; if (t > 2.5 && s < u.hill.marks.y + 20) o.a.rgb = mix(o.a.rgb, float3(0.02, 0.30, 0.10), smoothstep(line + soft, line, abs(t - round(t)) * 8.7) * step(sp.w - 3.2, ax) * step(ax, sp.w - 1));
+        }
     }
     o.b = float4(normalize(float3(-g.x, 1, -g.y)), 0);
     return o;

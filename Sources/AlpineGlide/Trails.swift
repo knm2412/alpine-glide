@@ -32,18 +32,18 @@ struct Mountain {
     /// A real run or slope area on each mountain.
     /// Times to beat: one run each by a decent but imperfect computer skier. Run the app with --targets to make them again after changing the trails or the skiing.
     private static let targets: [String: Double] = [
-        "Buttermilk": 150.8, "Alpe di Siusi": 130.9, "Levi": 115.0, "Geilo": 156.8,
-        "Okemo": 141.2, "Sunshine Village": 142.7, "Cardrona": 120.0, "Yongpyong": 151.4,
-        "La Plagne": 109.3, "Hakuba": 128.1, "Bansko": 141.4, "Perisher": 143.1,
-        "Zermatt": 166.5, "Niseko": 170.8, "Vail": 164.7, "Park City": 150.2,
-        "Lake Louise": 137.3, "Cortina d'Ampezzo": 153.6, "Åre": 161.4, "Valle Nevado": 136.0,
-        "Val Thorens": 141.9, "Gudauri": 135.9, "Garmisch": 169.8, "Banff Norquay": 136.9,
-        "Chamonix": 181.0, "Kitzbühel": 182.6, "Whistler Blackcomb": 169.0, "St. Anton": 176.5,
-        "Big Sky": 163.1, "Whiteface": 175.9, "Val d'Isère": 160.2, "Wengen": 179.8,
-        "Sun Valley": 167.1, "Kvitfjell": 182.3, "Bormio": 179.3, "Beaver Creek": 179.2,
-        "Jackson Hole": 196.8, "Verbier": 187.3, "Palisades Tahoe": 181.8, "Alyeska": 202.4,
-        "Portillo": 172.7, "Mayrhofen": 191.9, "Snowbird": 177.8, "Crested Butte": 194.3,
-        "Taos": 176.8, "Stowe": 207.4, "Mad River Glen": 189.0, "Courchevel": 175.3,
+        "Buttermilk": 148.7, "Alpe di Siusi": 130.6, "Levi": 113.4, "Geilo": 155.1,
+        "Okemo": 140.0, "Sunshine Village": 140.4, "Cardrona": 118.2, "Yongpyong": 152.2,
+        "La Plagne": 107.8, "Hakuba": 126.9, "Bansko": 138.5, "Perisher": 141.6,
+        "Zermatt": 167.2, "Niseko": 172.0, "Vail": 160.2, "Park City": 148.5,
+        "Lake Louise": 134.5, "Cortina d'Ampezzo": 152.7, "Åre": 159.8, "Valle Nevado": 134.6,
+        "Val Thorens": 140.7, "Gudauri": 132.9, "Garmisch": 167.6, "Banff Norquay": 137.4,
+        "Chamonix": 184.9, "Kitzbühel": 181.9, "Whistler Blackcomb": 169.0, "St. Anton": 172.5,
+        "Big Sky": 160.3, "Whiteface": 177.9, "Val d'Isère": 161.5, "Wengen": 178.8,
+        "Sun Valley": 168.4, "Kvitfjell": 181.1, "Bormio": 182.1, "Beaver Creek": 180.6,
+        "Jackson Hole": 200.9, "Verbier": 189.1, "Palisades Tahoe": 178.7, "Alyeska": 200.4,
+        "Portillo": 175.2, "Mayrhofen": 193.8, "Snowbird": 170.8, "Crested Butte": 195.3,
+        "Taos": 175.6, "Stowe": 206.5, "Mad River Glen": 191.8, "Courchevel": 175.1,
     ]
     var target: Double { Self.targets[name] ?? 0 }
     static let all: [Mountain] = [

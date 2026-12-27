@@ -28,6 +28,8 @@ public struct Rail {
     public var name: String { (small ? "Small " : "Big ") + kind.name }
     /// Half the width of the top.
     public static func width(_ k: Kind, small: Bool) -> Double { k == .box ? small ? 0.22 : 0.60 : small ? 0.075 : 0.30 }
+    /// How near the middle of the ramp the skis have to be at the top to get on.
+    public var reach: Double { small ? 0.50 : 0.80 }
     var topple: Double { small ? 10 : 4 }
     var jolt: Double { small ? 0.8 : 0.7 }       // how hard a bump knocks you sideways
     var sway: Double { small ? 1.4 : 0.8 }

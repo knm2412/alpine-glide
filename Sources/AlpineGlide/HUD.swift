@@ -9,10 +9,11 @@ final class GameState {
     var mode = Mode.free, running = false, showPanels = true
     var pauseSettings = false            // settings opened from the pause screen
     var paused = false                   // stopped partway down, with the world held still
-    enum Run { case free, hills, trail(Int) }
+    enum Run { case free, hills, trail(Int), jump(Int), wing(Int) }
     var run = Run.free, grade = Grade.medium
     var editing = false                  // the ski maker is open
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
+    var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
     var lastBest: Double?         // best time on this trail before the run just finished
     var title = true              // still on the title screen
     var page: Page?, lesson = 0               // the open menu page, and the last lesson taken
@@ -65,6 +66,7 @@ final class HUD {
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
         if w.offAt != nil { text("Space  skip", CGPoint(x: W - 24, y: H - 28 - inset), 11, .medium, dim, align: 1); return }
         wastedScreen(size, w); if w.wasted > 0.3 { return }        // nothing else on screen
+        if w.sport != nil { sportHUD(size, w, g, m); return }
         catchRing(size, w, Double(w.time))
         let T = H - inset
         let top = CGPoint(x: W / 2, y: T - 36), keys: String
@@ -76,7 +78,7 @@ final class HUD {
             popup(top, w, g); keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     R  poles     C  view     T  next sky     H  panels     Esc  pause"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
-            focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
+            focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil && !w.motion.onRamp { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
             stack(CGPoint(x: 24, y: w.tricks.score > 0 ? T - 158 : T - 94), w)
         case .lesson(let s):
             lesson(top, s); keys = s.phase == .demo ? "Space  my turn     N  next lesson     C  view     Esc  menu" : "Space  \(s.phase == .done ? "next lesson" : "watch again")     N  next lesson     C  view     Esc  menu"
@@ -131,7 +133,7 @@ final class HUD {
     }
 
     // MARK: play
-    private func title(_ p: CGPoint, _ a: String, _ b: String) {
+    func title(_ p: CGPoint, _ a: String, _ b: String) {
         text(a, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5)
         text(b, CGPoint(x: p.x, y: p.y - 88), 17, .semibold, NSColor(white: 1, alpha: 0.95), align: 0.5)
     }
@@ -228,7 +230,7 @@ final class HUD {
         }
         let x = s.width / 2, y = s.height / 2 + 185
         text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
-        var under = "Free Ski"; if case .hills = g.run { under = "Hills" } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
+        var under = "Free Ski"; if case .hills = g.run { under = "Hills" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
         text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
         let list: [(String, MenuHit, NSColor)] = [("Keep skiing", .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
         for (n, (name, hit, c)) in list.enumerated() {
@@ -247,12 +249,14 @@ final class HUD {
             if let i = w.trail { let q = Mountain.all[i].target; text("Beat \(HUD.clock(q))", CGPoint(x: r.minX - 16, y: p.y - 3), 15, .bold, w.trailTime < q ? HUD.gold : dim, align: 1) }
         } else { text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5) }
         if w.time - w.polesAt < 2.6 { title(p, w.motion.poles.out ? "Poles out" : "Poles away", w.motion.poles.out ? "Swipe back to push. Rest your fingers to stay slow" : "Double-tap with two fingers to take them out"); return }
+        if w.time - w.missedAt < 1.4 { title(p, "Missed the rail", "Line up with the middle of the ramp"); return }
         guard let t = w.lastTrick, w.time - t.time < 2.6 else {
             if let q = w.turn, w.time - q.time < 1.1 { title(p, q.streak == 1 ? "Linked turn" : "\(q.streak) turns in a row", "+\(q.points)") }
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: title(p, "Hills", "Weave left and right around the mounds")
+                case .jump, .wing: break
                 case .free: title(p, "Free Ski", "Throw your fingers on a ramp for bigger air")
                 }
             }
@@ -283,7 +287,7 @@ final class HUD {
         }
     }
 
-    private func pad(_ p: CGPoint, _ t: SkiTracker, _ school: School?, _ time: Double) {
+    func pad(_ p: CGPoint, _ t: SkiTracker, _ school: School?, _ time: Double) {
         let k: CGFloat = school == nil ? 2.3 : 3.2, r = CGRect(x: p.x, y: p.y, width: t.padSize.x * k, height: t.padSize.y * k)
         panel(r, 12, school == nil ? 0.62 : 0.80); NSColor(white: 1, alpha: 0.28).setStroke()
         NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: 12, yRadius: 12).stroke()

@@ -3,15 +3,15 @@ import simd
 import SkiInput
 
 enum Page: Int, CaseIterable {
-    case ski, trails, hills, school, skis, flags, stats, settings, quit
-    var title: String { ["Free Ski", "Trails", "Hills", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
-    static let open: [Page] = [.trails, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
+    case ski, trails, hills, jumping, flying, school, skis, flags, stats, settings, quit
+    var title: String { ["Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    static let open: [Page] = [.trails, .jumping, .flying, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -28,7 +28,7 @@ extension HUD {
             .draw(at: CGPoint(x: 60, y: H - 116))
 
         warm()
-        let oh: CGFloat = min(58, (H - 250) / 9 - 8)
+        let oh: CGFloat = min(58, (H - 240) / 11 - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
         option(x, "home", .home, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: false, radius: 21)
         let cross = NSBezierPath(); for k in [CGFloat(-1), 1] { cross.move(to: CGPoint(x: x.minX + 19, y: x.midY - 6 * k)); cross.line(to: CGPoint(x: x.minX + 31, y: x.midY + 6 * k)) }
@@ -40,7 +40,7 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: p.title, attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.learned.count)/\(Lesson.all.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -50,6 +50,7 @@ extension HUD {
         case .ski, .hills, .quit: break
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
+        case .jumping, .flying: sportPage(a, g, page)
         case .skis:
             if g.editing { makerPage(a, g); break }
             let list = Skin.shop + g.profile.made.indices.map { Skin.custom + $0 }, n = list.count, cols = max(7, (n + 5) / 5), rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
@@ -219,7 +220,7 @@ extension HUD {
     }
 
     // MARK: pages
-    private func heading(_ a: CGRect, _ y: CGFloat, _ s: String) {
+    func heading(_ a: CGRect, _ y: CGFloat, _ s: String) {
         text(s, CGPoint(x: a.minX, y: y), 26, .bold)
     }
     /// Cards along the bottom, leaving the live scene visible above.

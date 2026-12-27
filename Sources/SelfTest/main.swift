@@ -46,7 +46,53 @@ do {
     r.set([(1, 73, 37), (2, 103, 37)]); check(r.c.steer > 0.98 && r.c.wedge < 0.02, "both right: full right, no brake")
     r.set([(1, 32, 37), (2, 88, 37)]); check(r.c.wedge > 0.98 && abs(r.c.steer) < 0.02, "spread: snowplow, no steering")
     r.set([(1, 45, 51), (2, 75, 23)]); check(r.c.stagger > 0.98 && abs(r.c.steer) < 0.02, "left ahead: stagger only")
-    r.set([(1, 45.2, 37), (2, 75.2, 37)]); check(r.c.steer > 0.004, "a 0.2 mm move is not swallowed")
+    r.set([(1, 45, 37), (2, 75, 37)]); r.set([(1, 53, 37), (2, 83, 37)], frames: 240); check(r.c.steer > 0.22, "a held turn of 8 mm stays a turn")
+}
+
+print("No turning by itself")
+do {
+    // Fingers that roll 3 mm to one side as they settle, then rest there with a little tremble.
+    let r = Rig(); var most = 0.0
+    for i in 0..<240 { let q = 3 * min(Double(i) / 18, 1), n = 0.12 * sin(Double(i) * 1.7); r.set([(1, 45 - q + n, 37), (2, 75 - q - n, 37)], frames: 1); if i > 40 { most = max(most, abs(r.c.steer)) } }
+    check(most < 0.03 && abs(r.c.steer) < 0.003, String(format: "fingers that roll as they land do not turn the skis (most %.3f)", most))
+    for i in 0..<120 { let q = 3 + 2.5 * min(Double(i) / 10, 1); r.set([(1, 45 - q, 37), (2, 75 - q, 37)], frames: 1) }
+    r.set([(1, 39.5, 37), (2, 69.5, 37)], frames: 240); check(abs(r.c.steer) < 0.01, "a resting hand that slips a little becomes straight again")
+    let q = Rig(); q.set([(1, 45, 37), (2, 75, 37)]); for i in 0..<180 { let x = Double(i) * 0.05; q.set([(1, 45 + x, 37), (2, 75 + x, 37)], frames: 1) }
+    check(q.c.steer > 0.25, String(format: "a slow turn on purpose is not mistaken for a resting hand (%.2f)", q.c.steer))
+}
+do {
+    // Hands off, or held still: the skis follow a winding trail without leaving it, and favour neither side.
+    let old = Snow.shape; Snow.shape = TrailShape(amp1: 18, len1: 85, amp2: 5, len2: 42, width: 7.5, length: 1300, phase: 1.1); Snow.start = 0; Snow.bump = 0; let m = SkiMotion(); m.restart()
+    var far = 0.0, sum = 0.0, n = 0.0; for _ in 0..<3600 where -m.z < 1100 { m.step(SkiControl(), dt: 1 / 60); let o = m.x - Snow.pathCenter(m.z); far = max(far, abs(o)); sum += o; n += 1 }
+    check(far < 7.5 && abs(sum / n) < 1.5, String(format: "with still fingers the skis follow the trail: %.1f m at most from the middle, %.2f m on average", far, sum / n)); Snow.shape = old; Snow.bump = 1
+}
+
+print("Ski jumping")
+do {
+    let h = JumpHill(k: 125, size: 140), v = h.runIn(0.0010); Snow.jump = h; Snow.slope = 0; Snow.bump = 1; Snow.shape = TrailShape(amp1: 0, len1: 90, amp2: 0, len2: 40, width: 11, length: h.length, phase: 0)
+    check(h.pieces.count == 8, "the hill has the eight pieces the shader expects")
+    var gap = 0.0; for i in 1..<Int(h.length * 10) { gap = max(gap, abs(h.drop(Double(i) / 10) - h.drop(Double(i - 1) / 10))) }; check(gap < 0.6, "the hill has no holes in it")
+    check(abs(Snow.bumps(0, -h.kAt) + h.drop(h.kAt)) < 0.001 && abs(h.metres(h.kAt) - 125) < 0.01, "the K line is painted 125 m from the lip")
+    let ok = h.fly(speed: v, kick: 0.8, wobble: 0.28), best = h.fly(speed: v + 0.8, kick: 1, wobble: 0.05), poor = h.fly(speed: v - 0.5, kick: 0, wobble: 0.6)
+    check(abs(ok - 125) < 1 && best > 130 && best < 165 && poor < 112, String(format: "a poor jump goes %.0f m, a good one %.0f m, a superb one %.0f m", poor, ok, best))
+    check(JumpRun.timing(0.07, power: 1) > 0.99 && JumpRun.timing(0.5, power: 1) < 0.05 && JumpRun.timing(-0.2, power: 1) < 0.05, "timing: best at the lip, nothing for far too early or late")
+    let j = JumpRun(h), m = SkiMotion(); m.flier = j; m.restart(); j.go(); var t = 0.0; while j.phase != .done && t < 60 { m.step(SkiControl(), dt: 1 / 60); t += 1 / 60 }
+    check(j.result?.fell == true && m.x.isFinite && m.speed == 0, "with no hands the jumper falls, and still comes to rest")
+    Snow.jump = nil
+}
+
+print("Speed flying")
+do {
+    Snow.slope = 0.5; Snow.steps = 0; Snow.bump = 0; Snow.shape = TrailShape(amp1: 0, len1: 90, amp2: 0, len2: 40, width: 30, length: 5000, phase: 0)
+    func fly(_ pull: Double, _ secs: Double) -> (SkiMotion, WingRun) {
+        let m = SkiMotion(), w = WingRun(RingLine(length: 5000, width: 30, seed: 1)); m.flier = w; m.restart(); var c = SkiControl(); c.down = [true, true]; c.offset = [SIMD2(0, -pull * 16), SIMD2(0, -pull * 16)]
+        for _ in 0..<Int(secs * 60) { m.step(c, dt: 1 / 60) }; return (m, w)
+    }
+    let rest = fly(0, 12).0, dive = fly(-1, 12).0, slow = fly(1, 12).0
+    check(rest.airborne && rest.clearance > 5, String(format: "left alone it lifts off and glides: %.0f m up", rest.clearance))
+    check(dive.clearance < 1 && dive.speed > rest.speed, String(format: "pushing forward keeps the skis on the snow and is faster: %.0f against %.0f m/s", dive.speed, rest.speed))
+    check(slow.speed < rest.speed && slow.speed > 6, String(format: "pulling back slows it to %.0f m/s without stalling", slow.speed))
+    Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
 }
 
 print("Smoothing")
@@ -379,14 +425,24 @@ do {
     var jolts = 0, high = 0.0; _ = slideOn(r) { m, _ in if m.rail != nil { if m.thump != nil { jolts += 1 }; let t = r.local(m.x, m.z).t; if t > 0 { high = max(high, r.kind.height(t)) } } }
     check(jolts == r.kind.bumps.count && jolts == 2 && high > 0.72, String(format: "every bump is felt: %d, up to %.2f m high", jolts, high))
     check(slideOn(r, aside: 3).on == 0, "skiing past a rail does nothing")
-    // Coming in across the ramp, from either side and at any point along it.
-    var got = 0, tried = 0
-    for a in [-1.0, -0.7, -0.4, 0.4, 0.7, 1.0] { for t in [-4.5, -3.0, -1.5, -0.5] {
-        let m = SkiMotion(), e = TrickEngine(), p = r.world(t - 4 * cos(a), -4 * sin(a)); var c = SkiControl(), on = 0.0; c.down = [true, true]; c.session = 1; m.place(p, heading: r.bearing + a, speed: 11); tried += 1
-        for _ in 0..<60 { c.steer = m.rail != nil ? clamp(-(m.balance * 0.9 + m.tipping * 0.35), -1, 1) : 0; m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.rail != nil { on += 1 / 60.0 } }
-        if on > 0.6 { got += 1 }
-    } }
-    check(got == tried, "you can get on from an angle: \(got) of \(tried)")
+    // Only the middle of the ramp leads onto the rail, and there is time to steer there or away.
+    func enter(_ r: Rail, _ side: Double, _ a: Double, steer: ((SkiMotion) -> Double)? = nil) -> (on: Bool, climbed: Bool, missed: Bool, still: Bool) {
+        let m = SkiMotion(), e = TrickEngine(), p = r.world(-7 * cos(a), side - 7 * sin(a)); var c = SkiControl(), o = (on: false, climbed: false, missed: false, still: false); c.down = [true, true]; c.session = 1; m.place(p, heading: r.bearing + a, speed: 11)
+        for _ in 0..<150 { c.steer = steer?(m) ?? 0; m.step(c, dt: 1 / 60.0); e.step(c, m, dt: 1 / 60.0); if m.rail != nil { if m.onRamp { o.climbed = true } else { o.on = true } }; if m.missed { o.missed = true } }
+        o.still = !m.airborne && m.rail == nil && m.crash == 0; return o
+    }
+    for small in [true, false] {
+        let q = all.first { $0.small == small }!, mid = enter(q, 0, 0), wide = [-1.4, -1.1, 1.1, 1.4].map { enter(q, $0, 0) }
+        check(mid.on && !mid.missed && wide.allSatisfy { $0.climbed && $0.missed && !$0.on && $0.still }, "\(small ? "small" : "big") rail: the middle of the ramp gets on, its sides go past")
+        check([-0.3, -0.15, 0.15, 0.3].allSatisfy { enter(q, 0, $0).on }, "and it can be met at an angle, aimed at the middle")
+    }
+    check(enter(r, 0, 0) { $0.onRamp ? 1 : 0 }.climbed, "steering works on the ramp")
+    // Off the side, the skis roll on instead of snapping straight.
+    do {
+        let m = SkiMotion(); var c = SkiControl(), on = false, roll = 0.0, last = 0.0, back = false; c.down = [true, true]; let p = r.world(-7, 0); m.place(p, heading: r.bearing, speed: 11)
+        for _ in 0..<240 { c.steer = m.rail != nil && !m.onRamp ? 1 : 0; m.step(c, dt: 1 / 60.0); if m.rail != nil && !m.onRamp { on = true }; if m.rolling > 0 { if m.rolled < last { back = true }; last = m.rolled; roll += 1 / 60.0 } }
+        check(on && !back && last > 0.95 && abs(roll - SkiMotion.rollTime) < 0.05 && m.crash == 0 && m.speed > 3 && !m.airborne, String(format: "falling off the side rolls for %.2f s, then skis on at %.0f m/s", roll, m.speed))
+    }
     let gaps = (0..<6).map { k -> (Double, Double) in let q = Snow.rails(near: Snow.lip(Double(k)) - 60).first { $0.id == k }!; return (Snow.lip(Double(k)) - q.z, q.z - q.kind.length - (Snow.lip(Double(k + 1)) + Snow.rampLength)) }
     check(gaps.allSatisfy { $0.0 > 85 && $0.1 > 60 }, "room before every rail and after it: \(gaps.map { "\(Int($0.0))/\(Int($0.1))" })")
     let twist = slideOn(one[.kinked]!) { m, c in let t = m.rail == nil ? 0 : min((c.offset[0].y + 1.0), 16); c.offset = [.init(0, t), .init(0, -t)] }

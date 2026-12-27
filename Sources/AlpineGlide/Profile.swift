@@ -209,6 +209,8 @@ struct Profile: Codable {
         let n = i - Skin.custom, d = made.indices.contains(n) ? made[n] : mine
         return Skin(name: i == Skin.draft ? "Make your own" : "Custom \(n + 1)", left: Skin.paints[d[0]], right: Skin.paints[d[1]], pattern: Skin.patterns[d[2]].id)
     }
+    var jumps: [String: [Double]] = [:]        // on each jumping hill: longest standing jump, most points
+    var wings: [String: Int] = [:]             // best score on each speed flying course
     var times: [String: Double] = [:]          // best time on each mountain
 
     static let settings: [(key: WritableKeyPath<Profile, Int>, name: String, options: [String])] = [

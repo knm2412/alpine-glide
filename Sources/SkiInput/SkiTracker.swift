@@ -73,6 +73,7 @@ public final class SkiTracker {
     private var filters = [OneEuro(), OneEuro()]
     private var paired = false        // both fingers have been down together since the last full lift
     private var lastTime: Double?
+    private var lastOff = 0.0, pace = 0.0, rested = 0.0, still = 0.0      // how fast the fingers slide, and seconds since they landed and since they last moved
 
     public init() {}
 
@@ -132,11 +133,18 @@ public final class SkiTracker {
         let dl = c.down[0] || !c.down[1] ? c.offset[0].x : c.offset[1].x
         let dr = c.down[1] || !c.down[0] ? c.offset[1].x : c.offset[0].x
         let off = (dl + dr) / 2
-        // Hands creep while they rest. Still fingers this close to straight ahead become straight ahead.
-        if paired && c.down[0] && c.down[1] && abs(off) < 3.5 && abs(dr - dl) < 4 {
-            let k = 1 - exp(-0.3 * dt); for s in 0..<2 { neutral[s].x += (smooth[s].x - neutral[s].x) * k }
-        }
-        c.steer = clamp(off / range(off) * steerScale, -1, 1)
+        // Straight ahead is where the fingers come to rest, not where they first touch: they roll and slide a little as they settle.
+        // Later, hands creep. Fingers holding still this close to straight ahead become straight ahead.
+        if paired && c.down[0] && c.down[1] && dt > 0 {
+            let v = (off - lastOff) / dt; pace += (v - pace) * (1 - exp(-6 * dt)); rested += dt      // trembling averages out, a slow turn does not
+            still = abs(pace) < 1.2 ? still + dt : 0
+            let rate = rested < 0.40 && abs(pace) < 45 ? 7.0 : still > 0.35 && abs(off) < 4.5 && abs(dr - dl) < 6 ? 1.0 : 0
+            if rate > 0 { let k = (1 - exp(-rate * dt)) * off; for s in 0..<2 { neutral[s].x += k } }
+        } else { rested = 0; still = 0; pace = 0 }
+        lastOff = off
+        // Gentle around the middle, so a small shift of a resting finger hardly turns, and full strength from about 6 mm.
+        let soft = off * off / (off * off + 5)
+        c.steer = clamp(off / range(off) * soft * steerScale, -1, 1)
         c.wedge = clamp((dr - dl) / Self.wedgeRange, 0, 1)
         if c.down[0] && c.down[1] {
             c.stagger = clamp((c.offset[0].y - c.offset[1].y) / Self.staggerRange, -1, 1)
@@ -188,11 +196,11 @@ public final class SkiTracker {
     /// Makes the current finger positions "straight ahead". Used on landing, so a trick never turns into a sudden carve.
     public func recenter() {
         guard paired, ids[0] != nil, ids[1] != nil else { return }
-        neutral = raw; session += 1
+        neutral = raw; session += 1; rested = 0; lastOff = 0; pace = 0
     }
 
     /// Wherever the fingers land becomes "straight ahead", anywhere on the pad.
-    private func setNeutral() { neutral = raw }
+    private func setNeutral() { neutral = raw; rested = 0; lastOff = 0; pace = 0 }
     /// Fingers that land near an edge get a full turn from the room they have.
     private func range(_ off: Double) -> Double {
         let room = off < 0 ? min(neutral[0].x, neutral[1].x) - 3 : padSize.x - 3 - max(neutral[0].x, neutral[1].x)

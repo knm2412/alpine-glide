@@ -34,7 +34,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 190 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
-**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. There is one after most jumps, with room to land and line it up. Ski onto its snow ramp from the front or at an angle and your skis turn sideways. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
+**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. There is one after most jumps, with room to land and line it up. Steer up its snow ramp and be near the middle at the top, or you go past the rail. Once on, your skis turn sideways. Slip off the side and they roll on down the snow. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
 
 **Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have. It switches off by itself when you leave a rail.
 
@@ -72,6 +72,12 @@ Pick a mountain and a chairlift carries you to the top, or a gondola on trails o
 At the top you slide off the chair and down to the start. Other skiers get off and ski away too, and new ones board at the bottom.
 
 **Time to beat:** every trail has one, shown on its card, on the lift and next to the clock. Each came from a single run by a computer skier, not a person. `--targets` runs them all again and prints the times.
+
+## Ski Jumping
+Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica. Press Space or slide both fingers forward to go, and pull back to tuck. Throw both fingers off at the red line, put them back down, and keep the dot in the middle. For a telemark landing, put one finger ahead of the other. Five judges mark each jump, and the highest and lowest marks do not count. The distance to beat is the K point.
+
+## Speed Flying
+Skis and a small parachute, on eight steep courses with cliffs. Pull both fingers back to lift off and slow down, push forward to dive, and slide sideways to turn. Rings score more in a row, and so does skimming close to the snow. The scores to beat came from one flight each by a computer pilot. `--sports` runs every hill and course again.
 
 ## Start screen
 
