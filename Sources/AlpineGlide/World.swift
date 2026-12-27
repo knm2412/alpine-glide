@@ -126,7 +126,9 @@ final class World {
         let half = Double.pi * Self.wheelR, a = clamp((s - Self.wheel) / Self.wheelR, 0, .pi), low = clamp((foot - s) / Self.wheelR, 0, .pi), over = s - Self.wheel - half
         let z = over > 0 ? Self.wheel - over : s < foot ? foot - Self.wheelR * sin(low) : min(s, Self.wheel) + Self.wheelR * sin(a), x = Self.liftX + Self.wheelR * (1 - cos(a + low))
         // Turns with the wheel and swings out a little as it goes round.
-        let f = F3(Float(sin(a) - sin(low)), 0, Float(cos(a + low))), side = F3(f.z, 0, -f.x), turn = simd_quatf(angle: sway, axis: side) * simd_quatf(angle: -0.13 * Float(sin(a + low)), axis: f)
+        let f = F3(Float(sin(a) - sin(low)), 0, Float(cos(a + low))), side = F3(f.z, 0, -f.x), swing = -0.13 * Float(sin(a + low))
+        // Chairs rock along the cable. Cabins stay level that way, or they look as if they tip downhill, and only sway a little from side to side.
+        let turn = gondola ? simd_quatf(angle: sway * 0.3 + swing * 0.4, axis: f) : simd_quatf(angle: sway, axis: side) * simd_quatf(angle: swing, axis: f)
         return basis(turn.act(side), turn.act(F3(0, 1, 0)), turn.act(f), F3(Float(x - origin.x), cable(min(max(z, foot), Self.wheel)), Float(z - origin.y)))
     }
     /// For screenshots: looks at one end of the lift from the side.
@@ -263,7 +265,7 @@ final class World {
             for s in 0..<2 { let r = (mine * F4(0, 0, 1, 0)).xyz, u = (mine * F4(0, 1, 0, 0)).xyz; skiMat[s] = basis(r, cross(-u, r), -u, at(F3(-1.10, -2.10, s == 0 ? 0.12 : -0.08))) }
         }
         let X = Float(Self.liftX); eye = at(F3(0, -1.72, gondola ? -0.77 : -0.12)); focus = F3(X, height(X, Float(z)), Float(z))
-        let g = gaze.x + 0.05 * sin(time * 0.35), p = min(max(-0.13 + gaze.y, -1.2), 1.0), v = F3(-sin(g) * cos(p), sin(p), cos(g) * cos(p)), r = normalize(cross(v, F3(0, 1, 0)))
+        let g = gaze.x + 0.05 * sin(time * 0.35), p = min(max((gondola ? 0 : -0.13) + gaze.y, -1.2), 1.0), v = F3(-sin(g) * cos(p), sin(p), cos(g) * cos(p)), r = normalize(cross(v, F3(0, 1, 0)))
         fwd = v; right = r; up = cross(r, v); tanY = tan(70 * .pi / 360)
         if let b = buddy { sitBeside(b, mine, dt) }
     }
