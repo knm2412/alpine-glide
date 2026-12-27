@@ -184,6 +184,11 @@ do {
     let wide: [SIMD2<Double>] = [.init(32, 58), .init(90, 58)]
     let s = Sim(); s.jump(); s.move(9, A, wide, 6); s.rest(9, wide, 12); s.rotate(wide, [.init(32, 16), .init(90, 16)]); s.rest(21, tap)
     check(s.results.last?.tricks == [.spread, .backflip], "tricks combine: \(s.results.last?.title ?? "nothing"), \(s.results.last?.points ?? 0) points")
+    // Sloppy swipes: 20 degrees off straight is still the straight trick.
+    for (dx, dy, want) in [(24.0, 8.0, Trick.spin), (-8, -24, .backflip), (8, 24, .frontflip), (-20, 20, .kickflip), (20, 18, .heelflip), (-20, -18, .shoveIt)] {
+        let q = Sim(), o: [SIMD2<Double>] = [.init(46, 37), .init(76, 37)]; q.jump(); q.rotate(o, o.map { $0 + .init(dx, dy) }); q.rest(21, tap)
+        check(q.results.last?.tricks == [want], "swipe (\(Int(dx)), \(Int(dy))) is a \(want.name)")
+    }
     let p = Sim(); p.jump(); p.move(9, A, wide, 6); p.rest(9, wide, 140)
     check(p.results.last?.wipeout == true, "landing with the skis still spread is a wipeout")
 }

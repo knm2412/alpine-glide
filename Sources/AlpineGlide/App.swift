@@ -137,8 +137,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         state.profile = Profile.load(); applyProfile(); world.setHill(state.profile.hill, now: true); world.menuPage = false
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
-        let auto = CommandLine.arguments.contains("--autoplay"), windowed = auto || CommandLine.arguments.contains("--windowed"), slot = opt("--from") == nil ? 0.0 : 1.0
-        window = GameWindow(contentRect: auto ? NSRect(x: 20 + slot * 500, y: 60, width: 480, height: 300) : windowed ? NSScreen.main!.visibleFrame : NSScreen.main!.frame,
+        let auto = CommandLine.arguments.contains("--autoplay"), windowed = auto || CommandLine.arguments.contains("--windowed"), slot = opt("--from").flatMap { Double($0) }.map { $0 > 9 ? 2.0 : 1.0 } ?? 0.0
+        window = GameWindow(contentRect: auto ? NSRect(x: 20 + slot * 470, y: 60, width: 460, height: 300) : windowed ? NSScreen.main!.visibleFrame : NSScreen.main!.frame,
                             styleMask: windowed ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless], backing: .buffered, defer: false)
         window.title = "Alpine Glide"; window.delegate = self; window.isReleasedWhenClosed = false
         view = MTKView(frame: .zero, device: renderer.device); view.colorPixelFormat = .bgra8Unorm; view.preferredFramesPerSecond = NSScreen.main!.maximumFramesPerSecond

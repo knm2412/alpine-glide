@@ -43,6 +43,7 @@ public final class SkiMotion {
     public private(set) var landed: Double?        // impact speed, on the frame of landing
     public private(set) var lastAir: (time: Double, height: Double)?
     public var jumpScale = 1.0
+    var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
     public private(set) var crash = 0.0            // seconds left of a wipeout
     private var y = 0.0, vy = 0.0, buffered: (power: Double, left: Double)?
 
@@ -54,7 +55,7 @@ public final class SkiMotion {
     public func restart() {
         z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8
         airborne = false; clearance = 0; climb = 0; airTime = 0; peak = 0; crash = 0
-        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0
+        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0; slide = 0
     }
     func wipeout() { speed *= 0.18; crash = 1.4 }
     /// Follows the trail when the hill changes shape underneath.
@@ -106,7 +107,7 @@ public final class SkiMotion {
 
         let pull = 9.81 * Snow.slope * cos(heading) * 0.8
         let drag = 0.0045 * speed * speed + 0.25 + abs(edge) * speed * 0.05
-        let brake = c.wedge * (3.8 + speed * 0.4)
+        let brake = c.wedge * (3.8 + speed * 0.4) + slide * (1.2 + speed * 0.10)
         speed = clamp(speed + (pull - drag - brake) * dt, 0, 32)
     }
 }

@@ -18,6 +18,7 @@ public struct Lesson {
             l(.tailPress, .hold, (46, 48), (76, 48), (46, 24), (76, 24), "Pull both fingers back and hold", "Hold for a second, then slide forward again"),
             l(.nosePress, .hold, (46, 26), (76, 26), (46, 50), (76, 50), "Slide both fingers forward and hold", "Hold for a second, then slide back again"),
             l(.butter, .flick, (46, 37), (76, 37), (46, 57), (76, 17), "Twist quickly: left forward, right back", "One quick twist. Swap directions to spin left"),
+            l(.powerslide, .hold, (46, 37), (76, 37), (46, 54), (76, 20), "Twist slowly, left forward and right back, and hold", "Hold for a second. Swap directions to slide left"),
             l(.jump, .none, throwFrom2.0, throwFrom2.1, throwFrom2.0, throwFrom2.1, "Throw both fingers forward and off", "Faster throws go higher"),
             l(.spin, .flick, (40, 37), (70, 37), (62, 37), (92, 37), "In the air, swipe both fingers sideways", "Swipe harder and catch later for a 720"),
             l(.backflip, .flick, (46, 50), (76, 50), (46, 26), (76, 26), "In the air, pull both fingers back", "Pull harder and catch later for a double"),
@@ -25,6 +26,10 @@ public struct Lesson {
             l(.spread, .hold, (48, 37), (74, 37), (32, 37), (90, 37), "In the air, spread your fingers apart", "Hold it, then bring your fingers back before you land"),
             l(.cross, .hold, (40, 37), (82, 37), (50, 37), (72, 37), "In the air, pinch your fingers together", "Start wide, pinch, then open again before you land"),
             l(.daffy, .hold, (46, 37), (76, 37), (46, 54), (76, 20), "In the air, one finger forward, one back", "Hold it, then bring your fingers back before you land"),
+            l(.kickflip, .flick, (54, 26), (84, 26), (34, 48), (64, 48), "In the air, flick both fingers forward and left", "Each ski rolls over like a skateboard"),
+            l(.heelflip, .flick, (36, 26), (66, 26), (56, 48), (86, 48), "In the air, flick both fingers forward and right", "A kickflip that rolls the other way"),
+            l(.shoveIt, .flick, (36, 50), (66, 50), (56, 28), (86, 28), "In the air, flick both fingers back and to one side", "The skis whip around flat beneath you"),
+            l(.treFlip, .flick, (46, 37), (76, 37), (46, 57), (76, 17), "In the air, twist quickly and let go", "Let go right away. Holding the twist makes it a Daffy"),
         ]
     }()
     private static let throwFrom2 = ((46.0, 14.0), (76.0, 14.0))
@@ -89,7 +94,7 @@ public final class School {
             default: end()
             }
         } else {
-            let quick = l.move == .flick ? 0.12 : 0.3
+            let quick = l.move == .flick ? 0.12 : l.trick == .powerslide ? 0.6 : 0.3
             switch stage {
             case 0: demoFingers = at(l.from, l.to, 0); if t > 1 && !m.airborne { next() }
             case 1:

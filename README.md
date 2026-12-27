@@ -34,7 +34,11 @@ Throw your fingers off to jump, then put them back down in the air and move them
 | Push both forward | Front Flip |
 | Spread apart | Spread Eagle |
 | Pinch together | Iron Cross |
-| One forward, one back | Daffy |
+| One forward, one back, and hold | Daffy |
+| Flick forward and left | Kickflip |
+| Flick forward and right | Heelflip |
+| Flick back and to one side | Shove-It |
+| Quick twist, then let go | Tre Flip |
 
 | On the snow | Trick |
 | --- | --- |
@@ -42,6 +46,7 @@ Throw your fingers off to jump, then put them back down in the air and move them
 | Pull both back and hold | Tail Press |
 | Push both forward and hold | Nose Press |
 | Quick twist, one forward and one back | Butter 360 |
+| Slow twist and hold | Powerslide |
 
 **Ski School** teaches all of these. Each lesson plays a demo, with blue and red dotted lines showing where each finger goes, then gives you a turn. Time slows down in the air while you learn.
 

@@ -96,6 +96,7 @@ final class World {
         let spread = Float(tricks.spread), cross_ = Float(tricks.cross), daffy = Float(tricks.daffy), press = Float(tricks.press)
         let crash = Float(motion.crash / 1.4), wreck = crash * crash        // skis thrown apart in a wipeout
         let pivot = focus + F3(0, clear + 0.45, 0), flip = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: SR)
+        let roll = Float(tricks.roll) * 2 * .pi, shove = Float(tricks.shove) * 2 * .pi, slide = Float(tricks.slide)
         for s in 0..<2 {
             let side: Float = s == 0 ? -1 : 1, off = c.offset[s] + blend[s]
             shown[s] = off; blend[s] *= Double(exp(-9 * dt))
@@ -103,7 +104,7 @@ final class World {
             let raised: Float = !air && !c.down[s] && c.down[1 - s] ? 1 : 0
             lift[s] += (raised - lift[s]) * easing(16, dt)
             let lat = side * 0.15 + Float(clamp(off.x, -50, 50)) * 0.011, fore = Float(clamp(off.y, -40, 40)) * 0.012
-            let y = yawS + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 - side * wedge * 0.38 + side * wreck * 0.5
+            let y = yawS + slide * 1.30 + edge * 0.16 - side * wedge * 0.30 + side * spread * 0.50 - side * cross_ * 0.62 + side * wreck * (1.5 + Float(s) * 0.5), e = edge * 0.72 - side * wedge * 0.38 + side * wreck * 0.5 + slide * 0.40
             let f0 = F3(sin(y), 0, -cos(y)), r0 = F3(cos(y), 0, sin(y))
             var p = F3(x, 0, z) + SR * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
@@ -114,15 +115,18 @@ final class World {
             let n = normalize(cross(g, f)), g2 = cross(f, n)
             let rr = g2 * cos(e) - n * sin(e), uu = n * cos(e) + g2 * sin(e)
             p += uu * 0.004 + n * abs(sin(e)) * 0.02
+            // Skateboard tricks turn each ski about itself. One rides higher so they never pass through each other.
+            let own = simd_quatf(angle: -shove, axis: uu) * simd_quatf(angle: roll, axis: f)
+            p += n * (abs(sin(shove / 2)) * (s == 1 ? 0.26 : 0.02) + abs(sin(roll / 2)) * 0.05) + rr * side * abs(sin(roll / 2)) * 0.05
             p = pivot + flip.act(p - pivot)
-            skiMat[s] = basis(flip.act(rr), flip.act(uu), flip.act(-f), p)
+            skiMat[s] = basis(flip.act(own.act(rr)), flip.act(own.act(uu)), flip.act(own.act(-f)), p)
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
-        updateSpray(edge: edge, wedge: wedge, R: R, F: F, dt: dt)
+        updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
     }
 

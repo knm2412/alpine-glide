@@ -171,14 +171,15 @@ extension HUD {
         NSGraphicsContext.restoreGraphicsState()
     }
     private func schoolPage(_ a: CGRect, _ g: GameState, _ w: World) {
-        let cw: CGFloat = 146, ch: CGFloat = 122, gap: CGFloat = 10, cols = max(Int((a.width + gap) / (cw + gap)), 1)
+        let cols = 7, gap: CGFloat = 10, cw = min((a.width + gap) / CGFloat(cols) - gap, 140), k = (cw - 16) / 121, ch = 74 * k + 42
         var y = a.maxY
-        for (title, list) in [("On the snow", Lesson.all.indices.filter { !Lesson.all[$0].trick.inAir }), ("In the air", Lesson.all.indices.filter { Lesson.all[$0].trick.inAir })] {
+        for group in Trick.Group.allCases {
+            let title = group.rawValue, list = Lesson.all.indices.filter { Lesson.all[$0].trick.group == group }
             text(title, CGPoint(x: a.minX, y: y - 22), 20, .bold); y -= 32
-            for (k, i) in list.enumerated() {
-                let r = CGRect(x: a.minX + CGFloat(k % cols) * (cw + gap), y: y - ch - CGFloat(k / cols) * (ch + gap), width: cw, height: ch), l = Lesson.all[i], id = "lesson\(i)"
+            for (n, i) in list.enumerated() {
+                let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: y - ch - CGFloat(n / cols) * (ch + gap), width: cw, height: ch), l = Lesson.all[i], id = "lesson\(i)"
                 option(r, id, .lesson(i), Page.school.color, selected: false, radius: 12)
-                let k: CGFloat = 0.94, p = CGRect(x: r.midX - 121 * k / 2, y: r.maxY - 12 - 74 * k, width: 121 * k, height: 74 * k)
+                let p = CGRect(x: r.midX - 121 * k / 2, y: r.maxY - 9 - 74 * k, width: 121 * k, height: 74 * k)
                 NSColor(white: 0, alpha: 0.35).setFill(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).fill()
                 let jump = l.trick == .jump
                 guide(p, k, jump ? Lesson.throwFrom : l.from, jump ? Lesson.throwTo : l.to, l.move, focus == id ? Double(w.time) : nil, small: true)
