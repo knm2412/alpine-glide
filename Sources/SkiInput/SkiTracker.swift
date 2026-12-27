@@ -131,7 +131,12 @@ public final class SkiTracker {
         // With one finger lifted, the finger still down steers on its own.
         let dl = c.down[0] || !c.down[1] ? c.offset[0].x : c.offset[1].x
         let dr = c.down[1] || !c.down[0] ? c.offset[1].x : c.offset[0].x
-        c.steer = clamp((dl + dr) / 2 / Self.steerRange * steerScale, -1, 1)
+        let off = (dl + dr) / 2
+        // Hands creep while they rest. Still fingers this close to straight ahead become straight ahead.
+        if paired && c.down[0] && c.down[1] && abs(off) < 3.5 && abs(dr - dl) < 4 {
+            let k = 1 - exp(-0.3 * dt); for s in 0..<2 { neutral[s].x += (smooth[s].x - neutral[s].x) * k }
+        }
+        c.steer = clamp(off / range(off) * steerScale, -1, 1)
         c.wedge = clamp((dr - dl) / Self.wedgeRange, 0, 1)
         if c.down[0] && c.down[1] {
             c.stagger = clamp((c.offset[0].y - c.offset[1].y) / Self.staggerRange, -1, 1)
@@ -174,6 +179,8 @@ public final class SkiTracker {
     private func claim(_ s: Int, _ f: Finger) {
         // Re-landing during play eases to the new spot; a fresh start snaps to it.
         ids[s] = f.id
+        // One finger coming back somewhere else carries on from the other's turn, and does not start one.
+        if paired, ids[1 - s] != nil { neutral[s] = f.pos - SIMD2(raw[1 - s].x - neutral[1 - s].x, 0); filters[s].reset(f.pos); smooth[s] = f.pos; session += 1 }
         raw[s] = f.pos; history[s] = []
         if !paired { filters[s].reset(f.pos); smooth[s] = f.pos }
     }
@@ -184,11 +191,12 @@ public final class SkiTracker {
         neutral = raw; session += 1
     }
 
-    /// Wherever the fingers land becomes "straight ahead", kept near the middle so there is room to turn.
-    private func setNeutral() {
-        let mid = (raw[0] + raw[1]) / 2, c = padSize / 2
-        let m = SIMD2(clamp(mid.x, c.x - 18, c.x + 18), clamp(mid.y, c.y - 14, c.y + 14))
-        neutral = [raw[0] + (m - mid), raw[1] + (m - mid)]
+    /// Wherever the fingers land becomes "straight ahead", anywhere on the pad.
+    private func setNeutral() { neutral = raw }
+    /// Fingers that land near an edge get a full turn from the room they have.
+    private func range(_ off: Double) -> Double {
+        let room = off < 0 ? min(neutral[0].x, neutral[1].x) - 3 : padSize.x - 3 - max(neutral[0].x, neutral[1].x)
+        return clamp(room, 12, Self.steerRange)
     }
     private func dist(_ a: SIMD2<Double>, _ b: SIMD2<Double>) -> Double {
         let d = a - b; return (d.x * d.x + d.y * d.y).squareRoot()

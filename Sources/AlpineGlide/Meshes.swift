@@ -166,42 +166,84 @@ struct MeshBuilder {
     }
     /// The snow ramp onto a rail. Its top is level here; each one is tilted to run from the snow up to its rail, and carries on a little way under the snow.
     static func railRamp() -> [Vert] {
-        var m = MeshBuilder(); let v = Float(Rail.mouth), e = Float(Rail.wedge) + 0.5, deep: Float = -1.8
+        var m = MeshBuilder(); let v = Float(Rail.mouth), e = Float(Rail.wedge), deep: Float = -5, o: Float = 2.4
+        // Rounded shoulders run far down on every side, so no slope or hollow can leave a gap underneath.
         m.quad([F3(-v, 0, e), F3(v, 0, e), F3(v, 0, 0.02), F3(-v, 0, 0.02)], F3(0, 1, 0), 12)
-        for s: Float in [-1, 1] { m.quad([F3(s * v, 0, e), F3(s * v, 0, 0.02), F3(s * (v + 0.9), deep, 0.02), F3(s * (v + 0.9), deep, e)], normalize(F3(s, 0.6, 0)), 12) }
-        m.quad([F3(-v, 0, 0.02), F3(v, 0, 0.02), F3(v + 0.9, deep, -0.4), F3(-v - 0.9, deep, -0.4)], normalize(F3(0, 0.4, -1)), 12)
+        let lip: Float = 1.6
+        m.quad([F3(-v, 0, e), F3(v, 0, e), F3(v, -0.45, e + lip), F3(-v, -0.45, e + lip)], normalize(F3(0, 1, 0.28)), 12)
+        m.quad([F3(-v, -0.45, e + lip), F3(v, -0.45, e + lip), F3(v, deep, e + lip + o), F3(-v, deep, e + lip + o)], normalize(F3(0, 0.6, 1)), 12)
+        for s: Float in [-1, 1] {
+            let a = F3(s * v, 0, e), b = F3(s * v, 0, 0.02), a1 = F3(s * (v + 0.35), -0.14, e), b1 = F3(s * (v + 0.35), -0.14, 0.02), a2 = F3(s * (v + o), deep, e), b2 = F3(s * (v + o), deep, 0.02)
+            m.quad([a, b, b1, a1], normalize(F3(s * 0.4, 1, 0)), 12); m.quad([a1, b1, b2, a2], normalize(F3(s, 0.55, 0)), 12)
+            m.quad([a, F3(s * v, -0.45, e + lip), F3(s * (v + 0.35), -0.55, e + lip), a1], normalize(F3(s * 0.4, 1, 0.2)), 12); m.quad([a1, F3(s * (v + 0.35), -0.55, e + lip), F3(s * (v + o), deep, e + lip + o), a2], normalize(F3(s, 0.55, 0.2)), 12)
+        }
+        m.quad([F3(-v, 0, 0.02), F3(v, 0, 0.02), F3(v + o, deep, -0.5), F3(-v - o, deep, -0.5)], normalize(F3(0, 0.4, -1)), 12)
         return m.v
     }
     mutating func bend(_ p: [F3], _ r: Float, _ mat: Float, sides: Int = 12) { for i in 1..<p.count { tube(p[i - 1], p[i], r, mat, sides: sides) } }
     /// A chairlift chair hanging from its grip at the origin, facing +z. The seat is 2.5 m down.
-    static func chair() -> [Vert] {
-        var m = MeshBuilder(); let w: Float = 1.0
-        // Grip: jaws round the cable, a spring barrel and two guide wheels.
-        m.box(F3(0, 0.0, 0), F3(0.055, 0.075, 0.20), 5); m.box(F3(0.075, -0.02, 0), F3(0.03, 0.05, 0.12), 3); m.tube(F3(-0.10, -0.07, -0.16), F3(-0.10, -0.07, 0.16), 0.045, 3, sides: 16)
-        for z: Float in [-0.24, 0.24] { m.tube(F3(-0.03, 0.05, z), F3(0.03, 0.05, z), 0.055, 5, sides: 16) }
-        // The arm curves back behind the seat, then meets the frame at a bracket with bolts.
-        m.bend([F3(0, -0.05, 0), F3(0, -0.25, -0.03), F3(0, -0.50, -0.14), F3(0, -0.75, -0.30), F3(0, -0.95, -0.40), F3(0, -1.20, -0.43), F3(0, -1.45, -0.43)], 0.038, 3, sides: 14)
-        m.box(F3(0, -1.45, -0.42), F3(0.16, 0.055, 0.05), 5); for x: Float in [-0.11, 0.11] { m.tube(F3(x, -1.45, -0.48), F3(x, -1.45, -0.36), 0.016, 3, sides: 6) }
-        // One bent tube each side runs from the top bar down the back and along under the seat.
-        m.tube(F3(-w + 0.12, -1.45, -0.42), F3(w - 0.12, -1.45, -0.42), 0.032, 3, sides: 14)
+    /// A soft block: a rounded box, puffed up in the middle. `e` runs from 0.2, nearly square, to 1, an egg.
+    mutating func pillow(_ c: F3, _ h: F3, _ mat: Float, e: Float = 0.42, rows: Int, sides: Int, param: Float = 0) {
+        func q(_ v: Float) -> Float { (v < 0 ? -1 : 1) * pow(abs(v), e) }
+        func at(_ i: Int, _ j: Int) -> Vert {
+            let a = Float(i) / Float(rows) * .pi, b = Float(j % sides) / Float(sides) * 2 * .pi, p = F3(q(sin(a)) * q(cos(b)), q(cos(a)), q(sin(a)) * q(sin(b)))
+            func g(_ v: Float) -> Float { (v < 0 ? -1 : 1) * pow(abs(v), 2 / e - 1) }
+            return Vert(pos: F4(c + p * h, mat), nrm: F4(normalize(F3(g(p.x), g(p.y), g(p.z)) / h + F3(0, 1e-5, 0)), param))
+        }
+        for i in 0..<rows { for j in 0..<sides { tri(at(i, j), at(i, j + 1), at(i + 1, j + 1)); tri(at(i, j), at(i + 1, j + 1), at(i + 1, j)) } }
+    }
+    /// A chair without its safety bar. `fine` is for chairs close by.
+    static func chair(fine: Bool) -> [Vert] {
+        var m = MeshBuilder(); let w: Float = 1.0, k = fine ? 6 : 2, n = fine ? 18 : 8, R = fine ? 16 : 6, S = fine ? 28 : 12
+        func r(_ a: Float, _ b: Float? = nil) -> SIMD2<Float> { SIMD2(a, b ?? a) }
+        // Grip: a rounded clamp on the cable, its spring barrel and two rubber wheels.
+        m.pillow(F3(0, 0, 0), F3(0.065, 0.085, 0.22), 5, e: 0.5, rows: R, sides: S); m.pillow(F3(0.085, -0.02, 0), F3(0.035, 0.055, 0.13), 3, e: 0.5, rows: R / 2, sides: S / 2)
+        m.sweep([F3(-0.10, -0.07, -0.17), F3(-0.10, -0.07, 0.17)], [r(0.045), r(0.045)], 3, steps: 2, sides: n)
+        for z: Float in [-0.25, 0.25] { m.pillow(F3(0, 0.055, z), F3(0.035, 0.062, 0.062), 5, e: 0.7, rows: R / 2, sides: S / 2) }
+        // One smooth arm curves back behind the seat to a rubber joint.
+        m.sweep([F3(0, -0.05, 0), F3(0, -0.30, -0.02), F3(0, -0.62, -0.20), F3(0, -0.95, -0.42), F3(0, -1.25, -0.50), F3(0, -1.50, -0.49)], [r(0.042), r(0.042), r(0.044), r(0.046), r(0.050), r(0.054)], 3, steps: k + 1, sides: n)
+        m.pillow(F3(0, -1.50, -0.48), F3(0.17, 0.075, 0.075), 5, e: 0.6, rows: R, sides: S)
+        // The frame is a single loop of tube with wide, soft corners.
         for s: Float in [-1, 1] {
-            m.bend([F3(s * (w - 0.12), -1.45, -0.42), F3(s * (w - 0.03), -1.48, -0.42), F3(s * w, -1.57, -0.42), F3(s * w, -2.38, -0.36), F3(s * w, -2.50, -0.31), F3(s * w, -2.56, -0.20), F3(s * w, -2.56, 0.26)], 0.028, 3)
-            m.bend([F3(s * (w - 0.02), -2.05, -0.36), F3(s * (w - 0.02), -2.10, 0.0), F3(s * (w - 0.02), -2.16, 0.40), F3(s * (w - 0.08), -2.17, 0.46)], 0.019, 3)      // safety bar arm
-            m.tube(F3(s * (w + 0.03), -2.05, -0.36), F3(s * (w - 0.07), -2.05, -0.36), 0.036, 5, sides: 14)
-            m.box(F3(s * (w - 0.02), -2.25, 0.02), F3(0.035, 0.018, 0.20), 5)                              // armrest
-            // Footrest hanging from the bar.
-            m.bend([F3(s * 0.30, -2.17, 0.46), F3(s * 0.30, -2.60, 0.58), F3(s * 0.30, -2.86, 0.62)], 0.014, 3, sides: 8); m.tube(F3(s * 0.12, -2.86, 0.62), F3(s * 0.52, -2.86, 0.62), 0.022, 5)
+            m.sweep([F3(0, -1.50, -0.47), F3(s * 0.45, -1.50, -0.47), F3(s * 0.84, -1.52, -0.47), F3(s * 1.00, -1.68, -0.47), F3(s * 1.02, -2.05, -0.45), F3(s * 1.02, -2.38, -0.40), F3(s * 1.00, -2.57, -0.26), F3(s * 0.98, -2.60, 0.02), F3(s * 0.90, -2.60, 0.24), F3(s * 0.70, -2.60, 0.28), F3(0, -2.60, 0.28)],
+                    .init(repeating: r(0.034), count: 11), 3, steps: k, sides: n, across: normalize(F3(0.35, 0.55, 0.75)))
+            // Armrest: a padded roll on a curved bracket.
+            m.sweep([F3(s * 1.01, -2.40, -0.34), F3(s * 1.03, -2.27, -0.20), F3(s * 1.03, -2.24, 0.04), F3(s * 1.01, -2.36, 0.16), F3(s * 0.99, -2.58, 0.14)], .init(repeating: r(0.018), count: 5), 3, steps: k, sides: n / 2)
+            m.pillow(F3(s * 1.03, -2.205, -0.07), F3(0.050, 0.034, 0.21), 20, e: 0.6, rows: R, sides: S, param: 2)
+            m.pillow(F3(s * 1.02, -2.05, -0.40), F3(0.055, 0.065, 0.065), 5, e: 0.7, rows: R / 2, sides: S / 2)        // the bar's hinge
         }
-        m.tube(F3(-w + 0.08, -2.17, 0.46), F3(w - 0.08, -2.17, 0.46), 0.021, 3, sides: 14)
-        for x: Float in [-0.52, 0.52] { m.tube(F3(x - 0.27, -2.17, 0.46), F3(x + 0.27, -2.17, 0.46), 0.036, 5, sides: 16) }
-        for x: Float in [-0.6, 0, 0.6] { m.tube(F3(x, -2.56, -0.26), F3(x, -2.56, 0.24), 0.018, 3, sides: 8) }
-        // Padded seat and back in three places each, with a stitched gap between them.
+        for x: Float in [-0.6, 0, 0.6] { m.sweep([F3(x, -2.60, 0.27), F3(x, -2.60, -0.10), F3(x, -2.55, -0.36), F3(x, -2.30, -0.44)], .init(repeating: r(0.020), count: 4), 3, steps: k, sides: n / 2) }
+        // A moulded shell behind, then three deep seats: a thick cushion with a rolled front edge, a back of soft rolls and a headrest.
+        m.pillow(F3(0, -2.10, -0.435), F3(0.965, 0.34, 0.045), 5, e: 0.30, rows: R, sides: S * 2)
+        m.pillow(F3(0, -2.545, -0.03), F3(0.955, 0.035, 0.29), 5, e: 0.30, rows: R, sides: S * 2)
         for i in -1...1 {
-            let x = Float(i) * 0.64
-            m.box(F3(x, -2.50, -0.01), F3(0.305, 0.030, 0.27), 5); m.box(F3(x, -2.455, 0.0), F3(0.295, 0.022, 0.255), 10, taper: 0.93)
-            m.box(F3(x, -2.09, -0.375), F3(0.305, 0.29, 0.018), 5); m.box(F3(x, -2.09, -0.340), F3(0.290, 0.27, 0.022), 10, taper: 0.95)
+            let x = Float(i) * 0.635
+            m.pillow(F3(x, -2.470, -0.045), F3(0.312, 0.058, 0.275), 20, e: 0.46, rows: R + 4, sides: S + 8, param: 1)
+            m.pillow(F3(x, -2.478, 0.235), F3(0.306, 0.056, 0.060), 20, e: 0.55, rows: R, sides: S)
+            for q in 0..<4 { let y = -2.350 + 0.135 * Float(q), back = -0.352 - 0.012 * Float(q) + (q == 0 ? 0.012 : 0); m.pillow(F3(x, y, back), F3(0.306, 0.076, 0.066), 20, e: 0.58, rows: R, sides: S, param: 3) }
+            m.pillow(F3(x, -1.755, -0.405), F3(0.215, 0.080, 0.062), 20, e: 0.62, rows: R, sides: S)
+            for s: Float in [-0.10, 0.10] { m.tube(F3(x + s, -1.90, -0.43), F3(x + s, -1.76, -0.43), 0.012, 3, sides: 8) }
+            // Piping round the cushion.
+            if fine {
+                let h = SIMD2<Float>(0.314, 0.277), ring: [F3] = (0..<24).map { let a = Float($0) / 24 * 2 * .pi, c = cos(a), d = sin(a); return F3(x + (c < 0 ? -1 : 1) * pow(abs(c), 0.46) * h.x, -2.470, -0.045 + (d < 0 ? -1 : 1) * pow(abs(d), 0.46) * h.y) }
+                m.sweep(ring, .init(repeating: r(0.0075), count: 24), 5, steps: 2, sides: 8, across: F3(0, 1, 0), closed: true)
+            }
         }
-        m.quad([F3(-0.16, -1.86, -0.396), F3(0.16, -1.86, -0.396), F3(0.16, -2.12, -0.396), F3(-0.16, -2.12, -0.396)], F3(0, 0, -1), 8)      // number plate on the back
+        // Number plate, with rounded corners, and two reflectors.
+        m.pillow(F3(0, -1.99, -0.482), F3(0.17, 0.13, 0.008), 8, e: 0.25, rows: R, sides: S)
+        for s: Float in [-1, 1] { m.pillow(F3(s * 0.72, -2.02, -0.480), F3(0.055, 0.055, 0.012), 10, e: 0.8, rows: R / 2, sides: S / 2) }
+        return m.v
+    }
+    /// The safety bar with its foam grips and footrests. Its hinge is at the origin, so it can swing up over the seats.
+    static func chairBar() -> [Vert] {
+        var m = MeshBuilder(); let o = F3(0, 2.05, 0.40)
+        func r(_ a: Float) -> SIMD2<Float> { SIMD2(a, a) }
+        m.sweep([F3(-1.02, -2.05, -0.40), F3(-1.01, -2.08, -0.05), F3(-0.99, -2.14, 0.30), F3(-0.90, -2.17, 0.47), F3(-0.70, -2.17, 0.50), F3(0, -2.17, 0.50), F3(0.70, -2.17, 0.50), F3(0.90, -2.17, 0.47), F3(0.99, -2.14, 0.30), F3(1.01, -2.08, -0.05), F3(1.02, -2.05, -0.40)].map { $0 + o }, .init(repeating: r(0.021), count: 11), 3, steps: 6, sides: 14, across: F3(0, 1, 0))
+        for x: Float in [-0.55, 0, 0.55] { m.pillow(F3(x, -2.17, 0.50) + o, F3(0.235, 0.040, 0.040), 5, e: 0.55, rows: 12, sides: 18); for s: Float in [-1, 1] { m.pillow(F3(x + s * 0.215, -2.17, 0.50) + o, F3(0.012, 0.044, 0.044), 20, e: 0.7, rows: 8, sides: 16) } }
+        for s: Float in [-1, 1] {
+            m.sweep([F3(s * 0.30, -2.17, 0.50), F3(s * 0.30, -2.42, 0.56), F3(s * 0.30, -2.70, 0.63), F3(s * 0.30, -2.87, 0.64)].map { $0 + o }, .init(repeating: r(0.016), count: 4), 3, steps: 5, sides: 12)
+            m.pillow(F3(s * 0.32, -2.88, 0.64) + o, F3(0.235, 0.028, 0.034), 5, e: 0.55, rows: 12, sides: 18)
+        }
         return m.v
     }
     /// A rounded lump for bodies and helmets.
@@ -232,10 +274,11 @@ struct MeshBuilder {
     // Clothes and skin: 13 quilted jacket (10 is added to the parameter for the dark panels), 14 skin, 15 hair, 16 goggle lens, 17 trousers.
     /// Someone sitting on a chair, facing +z, with skis on. The origin is the seat under them. The head is separate, so it can turn.
     /// `greeter` is the person next to you: finer, and without the -x arm, which is drawn apart so it can wave.
-    static func rider(greeter: Bool = false) -> [Vert] {
+    static func rider(greeter: Bool = false, standing: Bool = false) -> [Vert] {
         var m = MeshBuilder(); let k = greeter ? 8 : 3, n = greeter ? 40 : 14
         func w(_ a: Float, _ b: Float? = nil) -> SIMD2<Float> { SIMD2(a, b ?? a) }
         // Jacket: hem, waist, chest, shoulders and a stand-up collar.
+        if standing { m.sweep([F3(0, -0.10, -0.085), F3(0, 0.02, -0.09), F3(0, 0.12, -0.096)], [w(0.204, 0.188), w(0.196, 0.174), w(0.178, 0.150)], 13, steps: k, sides: n, from: 0.3) }       // the jacket hangs lower on your feet
         m.sweep([F3(0, 0.03, -0.09), F3(0, 0.10, -0.095), F3(0, 0.22, -0.11), F3(0, 0.36, -0.125), F3(0, 0.47, -0.13), F3(0, 0.545, -0.128), F3(0, 0.590, -0.12), F3(0, 0.640, -0.114)],
                 [w(0.180, 0.150), w(0.176, 0.148), w(0.164, 0.134), w(0.180, 0.138), w(0.182, 0.122), w(0.145, 0.102), w(0.086, 0.084), w(0.078, 0.082)], 13, steps: k, sides: n, tone: { $0 > 0.46 ? $0 + 10 : $0 })
         m.blob(F3(0, 0.08, -0.10), F3(0.178, 0.12, 0.165), 17, rows: k * 2, sides: n)
@@ -257,20 +300,24 @@ struct MeshBuilder {
                 for f in 0..<4 { let o = F3((Float(f) - 1.5) * 0.021, 0.006, 0.0), a = hand + d * 0.085 + o; m.limb(a, a + F3(0, -0.026, 0.026), 0.0145, greeter ? 8 : 5) }       // fingers curled over the bar
             }
             // Trousers over the knee and down to the boot.
+            if standing {      // knees bent, over the skis
+                m.sweep([F3(s * 0.085, 0.09, -0.10), F3(s * 0.105, -0.10, 0.00), F3(s * 0.120, -0.32, 0.10), F3(s * 0.126, -0.40, 0.10), F3(s * 0.130, -0.56, 0.04), F3(s * 0.130, -0.70, 0.00)], [w(0.080, 0.080), w(0.090), w(0.084), w(0.082), w(0.076), w(0.082)], 17, steps: k, sides: n * 2 / 3)
+            } else {
             m.sweep([F3(s * 0.085, 0.10, -0.10), F3(s * 0.105, 0.105, 0.12), F3(s * 0.118, 0.105, 0.33), F3(s * 0.124, 0.045, 0.435), F3(s * 0.128, -0.10, 0.455), F3(s * 0.130, -0.235, 0.462)], [w(0.100, 0.092), w(0.094, 0.086), w(0.082), w(0.080), w(0.074), w(0.082)], 17, steps: k, sides: n * 2 / 3)
-            let foot = F3(s * 0.13, -0.34, 0.47)
+            }
+            let foot = standing ? F3(s * 0.13, -0.80, 0.0) : F3(s * 0.13, -0.34, 0.47)
             // Boots: cuff, shell, sole and buckles.
             m.sweep([foot + F3(0, 0.115, -0.012), foot + F3(0, 0.02, 0), foot + F3(0, -0.06, 0.012)], [w(0.076, 0.080), w(0.070, 0.076), w(0.060, 0.082)], 8, steps: k, sides: n / 2)
             m.blob(foot + F3(0, -0.075, 0.075), F3(0.056, 0.048, 0.135), 8, rows: k * 2, sides: n / 2); m.box(foot + F3(0, -0.128, 0.060), F3(0.046, 0.014, 0.155), 5)
             m.tube(foot + F3(0, 0.095, -0.01), foot + F3(0, 0.070, -0.006), 0.081, 5, sides: 18)
             for (y, z) in [(Float(0.045), Float(0.080)), (-0.005, 0.082), (-0.040, 0.120), (-0.048, 0.165)] { m.box(foot + F3(s * 0.012, y, z), F3(0.044, 0.007, 0.006), 5); m.box(foot + F3(s * 0.045, y, z - 0.008), F3(0.014, 0.010, 0.012), 3) }
-            let ski = foot + F3(0, -0.165, 0.10); m.box(ski, F3(0.044, 0.010, 0.72), 10); m.box(ski + F3(0, -0.011, 0), F3(0.046, 0.003, 0.72), 3)
+            let ski = foot + F3(0, -0.165, 0.10); m.box(ski + F3(0, -0.009, 0), F3(0.045, 0.003, 0.70), 3)
+            m.sweep([F3(0, 0.004, -0.76), F3(0, 0, -0.70), F3(0, 0, -0.2), F3(0, 0, 0.3), F3(0, 0, 0.68), F3(0, 0.022, 0.80), F3(0, 0.070, 0.90), F3(0, 0.095, 0.93)].map { $0 + ski }, [w(0.030, 0.006), w(0.044, 0.010), w(0.040, 0.011), w(0.040, 0.011), w(0.046, 0.010), w(0.046, 0.009), w(0.032, 0.008), w(0.006, 0.005)], 10, steps: greeter ? 5 : 2, sides: 10)
             m.box(ski + F3(0, 0.020, 0.115), F3(0.034, 0.018, 0.045), 5); m.box(ski + F3(0, 0.024, -0.165), F3(0.034, 0.022, 0.055), 5); m.box(ski + F3(0, 0.046, -0.170), F3(0.018, 0.008, 0.036), 3)
-            m.box(ski + F3(0, 0.022, 0.77), F3(0.040, 0.009, 0.07), 10); m.box(ski + F3(0, 0.055, 0.86), F3(0.028, 0.008, 0.035), 10)
         }
         // Lift pass clipped to the jacket, and poles across the lap.
         m.box(F3(0.105, 0.045, 0.085), F3(0.028, 0.040, 0.002), 8); m.box(F3(0.105, 0.058, 0.088), F3(0.022, 0.014, 0.001), 10); m.tube(F3(0.105, 0.085, 0.082), F3(0.110, 0.125, 0.035), 0.003, 5, sides: 6)
-        for s: Float in [-1, 1] { let a = F3(s * 0.03 + 0.10, 0.225, 0.42), b = F3(s * 0.05 + 0.16, 0.05, -0.55); m.tube(a, b, 0.009, 3, sides: 8); m.tube(a, a + (b - a) * 0.12, 0.016, 5, sides: 10); m.tube(b + (a - b) * 0.06, b + (a - b) * 0.07, 0.042, 5, sides: 12) }
+        for s: Float in [-1, 1] { let a = standing ? F3(s * 0.175, 0.33, 0.385) : F3(s * 0.03 + 0.10, 0.225, 0.42), b = standing ? F3(s * 0.34, -0.72, -0.30) : F3(s * 0.05 + 0.16, 0.05, -0.55); m.tube(a, b, 0.009, 3, sides: 8); m.tube(a, a + (b - a) * 0.12, 0.016, 5, sides: 10); m.tube(b + (a - b) * 0.06, b + (a - b) * 0.07, 0.042, 5, sides: 12) }
         return m.v
     }
     /// Upper arm, 1 long up the y axis. Scaled to fit between shoulder and elbow.
@@ -353,11 +400,16 @@ struct MeshBuilder {
     static func cable() -> [Vert] { var m = MeshBuilder(); m.tube(F3(0, 0, 0), F3(0, 0, 1), 0.024, 5, sides: 8); return m.v }
     /// The top station: a spoked wheel the cable turns around, a motor house, a hut with windows, and lights.
     /// A closed cabin hanging from its grip at the origin, facing +z, with a bench along the back where a chair's seat would be. The windows are open to look through.
-    static func gondola() -> [Vert] {
+    /// With `door`, just one half of one pair of doors, to be mirrored for the rest and slid open.
+    static func gondola(door: Bool = false) -> [Vert] {
         var m = MeshBuilder(); let n = 56
+        func leaf(_ k: Int) -> Bool { k == 0 || k == n - 1 || k == n / 2 || k == n / 2 - 1 }
+        func part(_ k: Int) -> Bool { door ? k == 0 : !leaf(k) }
+        if !door {
         // Grip and hanger.
         m.box(F3(0, 0, 0), F3(0.07, 0.09, 0.34), 5); for z: Float in [-0.36, 0.36] { m.tube(F3(-0.05, 0.05, z), F3(0.05, 0.05, z), 0.075, 5, sides: 16) }
         for z: Float in [-0.10, 0.10] { m.tube(F3(0, -0.05, z), F3(0, -0.90, z * 2.4), 0.032, 3, sides: 12) }; m.box(F3(0, -0.92, 0), F3(0.14, 0.05, 0.42), 5)
+        }
         // The shell: rounded corners, bulging at the waist, built up in rings.
         func ring(_ y: Float, _ hx: Float, _ hz: Float) -> [F3] { (0...n).map { let a = Float($0) / Float(n) * 2 * .pi, c = cos(a), s = sin(a), q: Float = 0.42; return F3((c < 0 ? -1 : 1) * pow(abs(c), q) * hx, y, (s < 0 ? -1 : 1) * pow(abs(s), q) * hz) } }
         func skin(_ r: [[F3]], _ mat: Float, inward: Bool = false, only: ((Int) -> Bool)? = nil) {
@@ -372,25 +424,41 @@ struct MeshBuilder {
         }
         let low = [ring(-3.24, 0.74, 1.00), ring(-3.19, 0.88, 1.15), ring(-3.05, 0.95, 1.23), ring(-2.80, 0.985, 1.27), ring(-2.56, 1.0, 1.285)]
         let belt = [low[4], ring(-2.48, 1.0, 1.285)], sill = [belt[1], ring(-2.40, 0.998, 1.283)], glass = [sill[1], ring(-1.90, 0.98, 1.26), ring(-1.24, 0.94, 1.215)], roof = [glass[2], ring(-1.13, 0.91, 1.18), ring(-1.03, 0.83, 1.09), ring(-0.96, 0.66, 0.90), ring(-0.92, 0.30, 0.45), ring(-0.91, 0.001, 0.001)]
-        skin(low, 10); skin(belt, 8); skin(sill, 10); skin(roof, 10)
+        skin(low, 10, only: part); skin(belt, 8, only: part); skin(sill, 10, only: part)
+        func inset(_ r: [F3]) -> [F3] { r.map { F3($0.x * 0.965, $0.y, $0.z * 0.972) } }
+        skin((low + [sill[1]]).map(inset), 8, inward: true, only: part)
+        if door {
+            m.tube(sill[1][0], sill[1][1], 0.022, 5, sides: 8); m.tube(F3(0.985, -2.40, 0.02), F3(0.925, -1.24, 0.02), 0.018, 5, sides: 10); m.tube(F3(0.985, -2.40, 0.49), F3(0.925, -1.24, 0.49), 0.022, 5, sides: 10); m.tube(F3(0.925, -1.25, 0.02), F3(0.925, -1.25, 0.49), 0.018, 5, sides: 8)
+            for y: Float in [-2.62, -1.86] { m.tube(F3(1.10, y, 0.05), F3(1.10, y, 0.36), 0.016, 3, sides: 8); for z: Float in [0.07, 0.34] { m.tube(F3(0.96, y, z), F3(1.10, y, z), 0.014, 3, sides: 6) } }       // ski rack
+            m.pillow(F3(1.09, -3.02, 0.20), F3(0.07, 0.03, 0.16), 5, e: 0.5, rows: 8, sides: 12); return m.v
+        }
+        skin(roof, 10)
         skin([ring(-3.24, 0.74, 1.00), ring(-3.25, 0.001, 0.001)], 5)
         // Pillars at the corners and posts either side of the doors.
         func pillar(_ k: Int) -> Bool { let p = (glass[1][k] + glass[1][k + 1]) / 2; return abs(p.x) > 0.84 && abs(p.z) > 1.10 }
         skin(glass, 10, only: pillar)
-        func inset(_ r: [F3]) -> [F3] { r.map { F3($0.x * 0.965, $0.y, $0.z * 0.972) } }
-        skin((low + [sill[1]]).map(inset), 8, inward: true); skin(glass.map(inset), 5, inward: true, only: pillar); skin(roof.map { inset($0).map { F3($0.x, $0.y - 0.02, $0.z) } }, 8, inward: true)
-        for (r, w) in [(sill[1], Float(0.022)), (glass[2], 0.022)] { for k in 0..<n { m.tube(r[k], r[k + 1], w, 5, sides: 6) } }       // rubber round the windows
+        skin(glass.map(inset), 5, inward: true, only: pillar); skin(roof.map { inset($0).map { F3($0.x, $0.y - 0.02, $0.z) } }, 8, inward: true)
+        for (r, w) in [(sill[1], Float(0.022)), (glass[2], 0.022)] { for k in 0..<n where r[0].y > -2 || !leaf(k) { m.tube(r[k], r[k + 1], w, 5, sides: 6) } }       // rubber round the windows
         for s: Float in [-1, 1] {
-            m.box(F3(s * 1.0, -2.78, 0), F3(0.012, 0.36, 0.006), 5)                         // where the doors meet
-            for z: Float in [-0.62, 0, 0.62] { m.tube(F3(s * 0.985, -2.40, z), F3(s * 0.925, -1.24, z), z == 0 ? 0.016 : 0.028, 5, sides: 10) }
+            for z: Float in [-0.55, 0.55] { m.tube(F3(s * 0.985, -2.40, z), F3(s * 0.925, -1.24, z), 0.028, 5, sides: 10) }
             m.bend([F3(s * 0.90, -1.36, -1.0), F3(s * 0.84, -1.34, -0.9), F3(s * 0.84, -1.34, 0.9), F3(s * 0.90, -1.36, 1.0)], 0.014, 3, sides: 8)      // hand rails
-            for y: Float in [-2.62, -1.86] { m.tube(F3(s * 1.10, y, -0.36), F3(s * 1.10, y, 0.36), 0.016, 3, sides: 8); for z: Float in [-0.34, 0.34] { m.tube(F3(s * 0.96, y, z), F3(s * 1.10, y, z), 0.014, 3, sides: 6) } }       // ski racks
-            m.box(F3(s * 1.09, -3.02, 0), F3(0.07, 0.03, 0.34), 5)
         }
         m.box(F3(0, -3.14, 0), F3(0.86, 0.02, 1.12), 5)
         // The bench.
-        m.box(F3(0, -2.52, -0.78), F3(0.90, 0.045, 0.30), 5)
-        for i in -1...1 { let x = Float(i) * 0.60; m.box(F3(x, -2.455, -0.78), F3(0.285, 0.028, 0.285), 10, taper: 0.93); m.box(F3(x, -2.10, -1.12), F3(0.285, 0.29, 0.035), 10, taper: 0.94) }
+        m.pillow(F3(0, -2.53, -0.78), F3(0.90, 0.05, 0.31), 5, e: 0.3, rows: 10, sides: 32)
+        for i in -1...1 {
+            let x = Float(i) * 0.595; m.pillow(F3(x, -2.462, -0.77), F3(0.292, 0.056, 0.29), 20, e: 0.46, rows: 14, sides: 28, param: 1)
+            for q in 0..<4 { m.pillow(F3(x, -2.345 + 0.135 * Float(q), -1.115), F3(0.288, 0.076, 0.062), 20, e: 0.58, rows: 12, sides: 20, param: 3) }
+        }
+        return m.v
+    }
+    /// The operator's hut, on a stone base deep enough for a slope. The snow is at the origin.
+    static func liftHut() -> [Vert] {
+        var m = MeshBuilder()
+        let c = F3(0, 1.2, 0); m.box(c, F3(1.3, 1.35, 1.3), 7); m.box(c - F3(0, 2.4, 0), F3(1.2, 1.1, 1.2), 8); m.box(c + F3(0, 1.50, 0), F3(1.65, 0.13, 1.65), 5); m.box(c + F3(0, 1.72, 0), F3(1.6, 0.13, 1.6), 12, taper: 0.86)
+        m.box(c + F3(0, 0.30, -1.31), F3(0.80, 0.45, 0.02), 8); m.box(c + F3(0, 0.30, -1.335), F3(0.72, 0.38, 0.01), 2); m.box(c + F3(0, 0.30, -1.345), F3(0.02, 0.40, 0.01), 8)
+        m.box(c + F3(-1.31, -0.25, 0.3), F3(0.02, 0.95, 0.42), 10)
+        for i in 0..<6 { m.box(c + F3(0, -1.2 + 0.42 * Float(i), 0), F3(1.33, 0.02, 1.33), 5) }
         return m.v
     }
     static func liftStation() -> [Vert] {
@@ -402,11 +470,6 @@ struct MeshBuilder {
         m.box(F3(0, 1.10, 0.5), F3(2.9, 0.28, 3.3), 10, taper: 0.97); m.box(F3(0, 1.45, 0.5), F3(2.8, 0.09, 3.2), 8); m.box(F3(0, 1.72, 0.5), F3(2.7, 0.20, 3.1), 10, taper: 0.86); m.box(F3(0, 1.99, 0.5), F3(2.35, 0.09, 2.7), 12, taper: 0.88)
         for i in 0..<7 { m.box(F3(-1.8 + 0.6 * Float(i), 1.10, -2.80), F3(0.20, 0.035, 0.03), 5) }
         for s: Float in [-1, 1] { m.box(F3(s * 2.6, 0.75, -2.6), F3(0.12, 0.08, 0.10), 8); m.tube(F3(s * 2.55, -9, 3.2), F3(s * 2.55, 0.9, 3.2), 0.15, 5, sides: 14); m.tube(F3(s * 2.55, -1.6, 3.2), F3(s * 1.2, 0.8, 3.2), 0.07, 5) }
-        // The operator's hut stands off to the side, on the snow.
-        let c = F3(6.2, -4.4, 1.0); m.box(c, F3(1.3, 1.35, 1.3), 7); m.box(c + F3(0, 1.50, 0), F3(1.65, 0.13, 1.65), 5); m.box(c + F3(0, 1.72, 0), F3(1.6, 0.13, 1.6), 12, taper: 0.86)
-        m.box(c + F3(0, 0.30, -1.31), F3(0.80, 0.45, 0.02), 8); m.box(c + F3(0, 0.30, -1.335), F3(0.72, 0.38, 0.01), 2); m.box(c + F3(0, 0.30, -1.345), F3(0.02, 0.40, 0.01), 8)
-        m.box(c + F3(-1.31, -0.25, 0.3), F3(0.02, 0.95, 0.42), 10)
-        for i in 0..<6 { m.box(c + F3(0, -1.2 + 0.42 * Float(i), 0), F3(1.33, 0.02, 1.33), 5) }
         return m.v
     }
     static func pole() -> [Vert] {

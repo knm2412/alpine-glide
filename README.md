@@ -69,6 +69,10 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 Pick a mountain and a chairlift carries you to the top, or a gondola on trails of 2,400 m and longer. The lift is one loop: chairs go round the wheel at each end and keep running after you get off. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
+At the top you slide off the chair and down to the start. Other skiers get off and ski away too, and new ones board at the bottom.
+
+**Time to beat:** every trail has one, shown on its card, on the lift and next to the clock. Each came from a single run by a computer skier, not a person. `--targets` runs them all again and prints the times.
+
 ## Start screen
 
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
@@ -98,7 +102,7 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | T | Change the sky now |
 | H | Hide or show the panels |
 | P | Ski the trail again from the top |
-| Esc | Pause while skiing, with choices to keep skiing, start again or go to the menu. Goes back a screen everywhere else |
+| Esc | Pause while skiing, with choices to keep skiing, start again, change settings or go to the menu. Goes back a screen everywhere else |
 | Command-Q | Quit |
 
 While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.

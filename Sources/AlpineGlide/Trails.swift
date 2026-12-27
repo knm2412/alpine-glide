@@ -30,6 +30,22 @@ struct Mountain {
         return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope * 1.12, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 0.45 : g == .hard ? 0.6 : 0.75, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
     }
     /// A real run or slope area on each mountain.
+    /// Times to beat: one run each by a decent but imperfect computer skier. Run the app with --targets to make them again after changing the trails or the skiing.
+    private static let targets: [String: Double] = [
+        "Buttermilk": 150.8, "Alpe di Siusi": 130.9, "Levi": 115.0, "Geilo": 156.8,
+        "Okemo": 141.2, "Sunshine Village": 142.7, "Cardrona": 120.0, "Yongpyong": 151.4,
+        "La Plagne": 109.3, "Hakuba": 128.1, "Bansko": 141.4, "Perisher": 143.1,
+        "Zermatt": 166.5, "Niseko": 170.8, "Vail": 164.7, "Park City": 150.2,
+        "Lake Louise": 137.3, "Cortina d'Ampezzo": 153.6, "Åre": 161.4, "Valle Nevado": 136.0,
+        "Val Thorens": 141.9, "Gudauri": 135.9, "Garmisch": 169.8, "Banff Norquay": 136.9,
+        "Chamonix": 181.0, "Kitzbühel": 182.6, "Whistler Blackcomb": 169.0, "St. Anton": 176.5,
+        "Big Sky": 163.1, "Whiteface": 175.9, "Val d'Isère": 160.2, "Wengen": 179.8,
+        "Sun Valley": 167.1, "Kvitfjell": 182.3, "Bormio": 179.3, "Beaver Creek": 179.2,
+        "Jackson Hole": 196.8, "Verbier": 187.3, "Palisades Tahoe": 181.8, "Alyeska": 202.4,
+        "Portillo": 172.7, "Mayrhofen": 191.9, "Snowbird": 177.8, "Crested Butte": 194.3,
+        "Taos": 176.8, "Stowe": 207.4, "Mad River Glen": 189.0, "Courchevel": 175.3,
+    ]
+    var target: Double { Self.targets[name] ?? 0 }
     static let all: [Mountain] = [
         m("Buttermilk", "Colorado, USA", .easy, 1, 0.19, 0.6, 0.6, 0.75, 0.95),
         m("Alpe di Siusi", "Dolomites, Italy", .easy, 4, 0.17, 0.4, 0.9, 0.25, 1.10),

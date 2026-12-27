@@ -7,6 +7,7 @@ struct Metrics { var fps = 0.0, gpu = 0.0, hz = 0.0, latency: Double?, p95: Doub
 final class GameState {
     enum Mode { case free, test, lesson(School) }
     var mode = Mode.free, running = false, showPanels = true
+    var pauseSettings = false            // settings opened from the pause screen
     var paused = false                   // stopped partway down, with the world held still
     enum Run { case free, hills, trail(Int) }
     var run = Run.free, grade = Grade.medium
@@ -58,10 +59,11 @@ final class HUD {
         }
         defer { if HUD.showFPS { text(String(format: "%.0f fps", m.fps), CGPoint(x: W - 24, y: H - 52 - (g.running ? inset : 0)), 15, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) } }
         guard g.running else { if g.paused { pauseCard(size, w, g) } else if g.title { title(size, g) } else { menu(size, w, g) }; return }
-        if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime)); return }
+        if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime), w.gondola); return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
         if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
+        if w.offAt != nil { text("Space  skip", CGPoint(x: W - 24, y: H - 28 - inset), 11, .medium, dim, align: 1); return }
         wastedScreen(size, w); if w.wasted > 0.3 { return }        // nothing else on screen
         catchRing(size, w, Double(w.time))
         let T = H - inset
@@ -162,29 +164,31 @@ final class HUD {
     /// The bottom of a trail: your time, and what to do next.
     private func finishCard(_ p: CGPoint, _ w: World, _ g: GameState) {
         guard let i = w.trail else { return }
-        let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 330, width: 460, height: 290), x = p.x
+        let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 356, width: 460, height: 316), x = p.x
         panel(r, 18, 0.80)
         text(m.name, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
         text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
         let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
         text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
+        let d = w.trailTime - m.target
+        text(d < 0 ? String(format: "You beat the target by %.1f s", -d) : String(format: "%.1f s off the target of %@", d, HUD.clock(m.target)), CGPoint(x: x, y: r.maxY - 172), 16, .bold, d < 0 ? HUD.green : HUD.gold, align: 0.5)
         for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", "Ski it again"), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
         }
     }
-    private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat) {
+    private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat, _ gondola: Bool) {
         let x = s.width / 2, y = s.height - 96 - inset, r = CGRect(x: x - 150, y: y - 84, width: 300, height: 6)
         text(m.name, CGPoint(x: x, y: y), 46, .black, align: 0.5); text(m.country, CGPoint(x: x, y: y - 26), 18, .semibold, HUD.grey, align: 0.5)
-        let wide = text("\(m.length.formatted()) m   \(m.grade.rawValue)", CGPoint(x: x, y: y - 60), 16, .semibold, align: 0.5)
+        let wide = text("\(m.length.formatted()) m     Time to beat \(HUD.clock(m.target))     \(m.grade.rawValue)", CGPoint(x: x, y: y - 60), 16, .semibold, align: 0.5)
         sign(m.grade, CGPoint(x: x + wide / 2 + (m.grade == .extreme ? 28 : 20), y: y - 50))
         NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(6, r.width * k), height: 6), xRadius: 3, yRadius: 3).fill()
         text("Loading" + String(repeating: ".", count: Int(k * 18) % 4), CGPoint(x: x - 38, y: r.minY - 32), 20, .bold)
         text("Slide your fingers to look around", CGPoint(x: x, y: 30), 15, .semibold, dim, align: 0.5)
         text("Space  skip the lift     Esc  pause", CGPoint(x: s.width - 24, y: s.height - 28 - inset), 11, .medium, dim, align: 1)
-        // Fades in from white, and back out at the top.
-        let f = max(1 - k * 14, (k - 0.95) * 20, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }
+        // Fades in from white. Stepping out of a gondola is a quick cut to outside it.
+        let f = max(1 - k * 14, gondola ? (k - 0.95) * 20 : 0, 0); if f > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: min(f, 1)).setFill(); CGRect(origin: .zero, size: s).fill() }
     }
     private func focusBar(_ p: CGPoint, _ w: World) {
         let r = CGRect(x: p.x - 110, y: p.y, width: 220, height: 10), k = CGFloat(w.charge), c = w.focusing ? NSColor(srgbRed: 0.45, green: 0.85, blue: 1, alpha: 1) : k > 0.99 ? NSColor.white : NSColor(white: 1, alpha: 0.6)
@@ -216,16 +220,22 @@ final class HUD {
     }
     private func pauseCard(_ s: CGSize, _ w: World, _ g: GameState) {
         NSColor(srgbRed: 0.02, green: 0.04, blue: 0.09, alpha: 0.55).setFill(); CGRect(origin: .zero, size: s).fill(); warm()
-        let x = s.width / 2, y = s.height / 2 + 150
+        if g.pauseSettings {
+            let a = CGRect(x: s.width / 2 - 320, y: s.height / 2 - 300, width: 640, height: 600); panel(a.insetBy(dx: -34, dy: -24), 22, 0.72)
+            settingsPage(a, g, test: false)
+            let r = CGRect(x: a.minX, y: a.minY + 20, width: 200, height: 46); option(r, "pauseBack", .pauseSettings(false), Page.settings.color, selected: false, radius: 11); text("Back", CGPoint(x: r.midX, y: r.midY - 11), 18, .bold, align: 0.5)
+            return
+        }
+        let x = s.width / 2, y = s.height / 2 + 185
         text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
         var under = "Free Ski"; if case .hills = g.run { under = "Hills" } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
         text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
-        let list: [(String, MenuHit, NSColor)] = [("Keep skiing", .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
+        let list: [(String, MenuHit, NSColor)] = [("Keep skiing", .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
         for (n, (name, hit, c)) in list.enumerated() {
             let r = CGRect(x: x - 160, y: y - 120 - CGFloat(n) * 70, width: 320, height: 58)
             option(r, "pause\(n)", hit, c, selected: false, radius: 13); text(name, CGPoint(x: r.midX, y: r.midY - 14), 23, .bold, align: 0.5)
         }
-        text("Esc  keep skiing     Arrow keys and Space  choose", CGPoint(x: x, y: y - 306), 13, .medium, dim, align: 0.5)
+        text("Esc  keep skiing     Arrow keys and Space  choose", CGPoint(x: x, y: y - 376), 13, .medium, dim, align: 0.5)
     }
     private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
         if w.finished { finishCard(p, w, g); return }
@@ -234,6 +244,7 @@ final class HUD {
             let r = CGRect(x: p.x - 130, y: p.y - 12, width: 260, height: 5), k = min(max(w.along / Snow.shape.length, 0), 1)
             NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5).fill()
             NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(5, r.width * k), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
+            if let i = w.trail { let q = Mountain.all[i].target; text("Beat \(HUD.clock(q))", CGPoint(x: r.minX - 16, y: p.y - 3), 15, .bold, w.trailTime < q ? HUD.gold : dim, align: 1) }
         } else { text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5) }
         if w.time - w.polesAt < 2.6 { title(p, w.motion.poles.out ? "Poles out" : "Poles away", w.motion.poles.out ? "Swipe back to push. Rest your fingers to stay slow" : "Double-tap with two fingers to take them out"); return }
         guard let t = w.lastTrick, w.time - t.time < 2.6 else {

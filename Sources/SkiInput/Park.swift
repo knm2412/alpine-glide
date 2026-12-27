@@ -28,9 +28,9 @@ public struct Rail {
     public var name: String { (small ? "Small " : "Big ") + kind.name }
     /// Half the width of the top.
     public static func width(_ k: Kind, small: Bool) -> Double { k == .box ? small ? 0.22 : 0.60 : small ? 0.075 : 0.30 }
-    var topple: Double { small ? 15 : 4 }
-    var jolt: Double { small ? 1.0 : 0.7 }       // how hard a bump knocks you sideways
-    var sway: Double { small ? 2.0 : 0.8 }
+    var topple: Double { small ? 10 : 4 }
+    var jolt: Double { small ? 0.8 : 0.7 }       // how hard a bump knocks you sideways
+    var sway: Double { small ? 1.4 : 0.8 }
     var points: Int { small ? kind.points * 2 : kind.points }
     public var id: Int, kind: Kind, x: Double, z: Double, bearing: Double, from: Double, to: Double, foot: Double     // heights: the bar's base at each end, and the snow where the ramp begins
 

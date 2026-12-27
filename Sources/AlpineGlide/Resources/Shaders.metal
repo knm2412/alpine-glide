@@ -336,6 +336,15 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         float near = smoothstep(9.0, 3.0, length(u.cam.xyz - i.p)), a0 = atan2(i.local.x, i.local.z), fold = sin(i.param * 210 + 2.2 * sin(a0 * 2.5) + 3 * vn(i.local.xy * 22)), knit = sin(i.local.y * 2600) * sin(a0 * 190);
         n = bumped(n, i.p, near * (0.0016 * fold + 0.0002 * knit)); float band = smoothstep(0.004, 0.003, abs(abs(i.local.y - 0.022) - 0.010));
         a = mix(i.color.rgb * 0.22 + 0.015, float3(0.75), band * 0.8) * (0.86 + 0.14 * fold); rough = 0.85;
+    } else if (m == 20) {                                                            // padded seat covers: soft, grained and stitched
+        float near = smoothstep(8.0, 2.0, length(u.cam.xyz - i.p)), grain = vn(i.local.xy * 420 + i.local.z * 300) + vn(i.local.yz * 420), give = vn(i.local.xz * 9) + vn(i.local.xy * 11);
+        float2 q = float2(i.local.x - 0.635 * round(i.local.x / 0.635), i.local.z + 0.045); float tuft = 0, seam = 0;
+        if (i.param > 0.5 && i.param < 1.5) {      // buttons pulled into the cushion, with creases running between them
+            float2 g = float2(q.x / 0.155, q.y / 0.150), c = round(g); float2 d = (g - c) * 0.15; float in = step(abs(c.x), 1.0) * step(abs(c.y), 1.0);
+            tuft = -exp(-dot(d, d) * 1500) * in; float2 v = abs(fract(float2(g.x + g.y, g.x - g.y) * 0.5) - 0.5); seam = -0.35 * (exp(-pow(0.5 - v.x, 2.0) * 260) + exp(-pow(0.5 - v.y, 2.0) * 260)) * smoothstep(0.30, 0.22, abs(q.x)) * smoothstep(0.26, 0.19, abs(q.y));
+        } else if (i.param > 2.5) seam = 0.10 * sin(q.x * 150) * smoothstep(0.05, 0.02, abs(fract((i.local.y + 2.4175) / 0.135) - 0.5));
+        n = bumped(n, i.p, near * (0.020 * tuft + 0.012 * seam + 0.004 * give + 0.0003 * grain));
+        a = i.color.rgb * (0.80 + 0.12 * give) * (1 + 0.55 * tuft + 0.35 * seam); rough = 0.44 + 0.06 * grain;
     } else if (m == 18) {                                                            // helmet: glossy, with a darker stripe over the top
         a = mix(i.color.rgb, i.color.rgb * 0.12 + 0.01, smoothstep(0.0135, 0.0125, abs(i.local.x)) * step(0.16, i.local.y)); rough = 0.20;
     }
@@ -453,8 +462,10 @@ static float linZ(float d, constant U &u) { return u.fwd.w / max(d, 1e-7); }
 constexpr sampler ptS(filter::nearest, address::clamp_to_edge);
 
 fragment float aoF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float> dt [[texture(0)]], texture2d<float> nt [[texture(1)]]) {
-    float d = dt.sample(ptS, i.uv); if (d < 5e-6) return 1;
-    float z = linZ(d, u); float3 p = u.cam.xyz + rayAt(i.uv, u) * z, n = nt.sample(ptS, i.uv).xyz;
+    // This pass is half size, so its pixels fall between depth pixels: snap to a centre, or rounding draws bands.
+    float2 size = float2(dt.get_width(), dt.get_height()), at = (floor(i.uv * size + 0.25) + 0.5) / size;
+    float d = dt.sample(ptS, at); if (d < 5e-6) return 1;
+    float z = linZ(d, u); float3 p = u.cam.xyz + rayAt(at, u) * z, n = nt.sample(ptS, at).xyz;
     // Contact-scale occlusion near the skis, growing to tree-scale in the distance.
     float R = clamp(z * 0.09, 0.30, 5.0), px = R / (z * u.up.w * 2) ;
     float rot = ign(i.clip.xy), occ = 0; const int D = 4, S = 5;
@@ -464,8 +475,9 @@ fragment float aoF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<float
             float best = 0;
             for (int s = 1; s <= S; s++) {
                 float f = (s - 0.5 * fract(rot * 7.3 + a * 0.37)) / S; f *= f;
-                float2 uv = i.uv + dir * side * max(f * px, 1.5 * u.res.w * s);
+                float2 uv = at + dir * side * max(f * px, 1.5 * u.res.w * s);
                 if (any(uv < 0) || any(uv > 1)) break;
+                uv = (floor(uv * size) + 0.5) / size;
                 float3 v = u.cam.xyz + rayAt(uv, u) * linZ(dt.sample(ptS, uv), u) - p;
                 float l = length(v) + 1e-5;
                 best = max(best, (dot(v / l, n) - 0.06) * saturate(1 - l * l / (R * R)));

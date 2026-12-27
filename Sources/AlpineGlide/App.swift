@@ -134,6 +134,10 @@ final class Autoplay {
         if let t = w.ride {      // one finger, sliding right, turns the view
             rode = true; clock = 0; app.touched([Finger(id: 650, pos: .init(40 + min(t * 6, 40), 37))], at: now); turned = max(turned, Double(w.gaze.x)); return
         }
+        if w.offAt != nil { offSeen = true; clock = 0; return }
+        if turned >= 0 && rode {
+            say(offSeen && abs(m.x - Snow.pathCenter(m.z)) < 1 && m.z > -3 && m.speed > 7, String(format: "Getting off: slid to the start, %.1f m from the middle", abs(m.x - Snow.pathCenter(m.z)))); offSeen = false
+        }
         if turned >= 0 && rode { say(turned > 1, String(format: "Lift: one finger turns the view by %.1f radians", turned)); turned = -1 }
         // Pauses once partway down: nothing may move until it carries on.
         if app.state.paused {
@@ -156,6 +160,7 @@ final class Autoplay {
             say(rode && w.trail == World.after(first) && !w.finished && w.along > 60 && slowest > 50, String(format: "Took the lift up %@: %.0f m down after 12 s", Mountain.all[w.trail ?? 0].name, w.along)); finish()
         }
     }
+    private var offSeen = false
     private var pausedAt = 0.0, pausedZ = (0.0, 0.0), pauseDone = false, focusStep = 0, railEnd = 0.0
     private var rode = false, before = 0, flattest = 0.0
     /// Skis over the flag beside a ski jump. It must go flat, then stand up again.
@@ -320,12 +325,12 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         guard case .free = state.mode, !world.finished else { leave(); return }
         state.running = false; state.paused = true; hud.leaveScreen(); hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveProfile()
     }
-    private func resume() { guard state.paused else { return }; state.paused = false; state.running = true; hud.leaveScreen(); world.tracker.releaseAll(); setLock(true) }
+    private func resume() { guard state.paused else { return }; state.paused = false; state.pauseSettings = false; state.running = true; hud.leaveScreen(); world.tracker.releaseAll(); setLock(true) }
     /// Back to the menu, for good.
     private func leave() {
-        state.paused = false; hud.leaveScreen()
+        state.paused = false; state.pauseSettings = false; hud.leaveScreen()
         if world.motion.crash == 0 { world.tricks.bank(); tally() }       // leaving on your feet keeps what you earned
-        if world.ride != nil { restart() }
+        if world.ride != nil || world.offAt != nil { restart() }
         state.running = false; world.menuPage = state.page != nil; hud.mouse = nil; setLock(false); world.tracker.releaseAll(); saveThrows(); saveProfile()
     }
     private func saveProfile() { if autoplay == nil { state.profile.save() } }
@@ -352,6 +357,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .resume: resume(); return
         case .again: resume(); restart(); return
         case .leave: leave(); return
+        case .pauseSettings(let on): state.pauseSettings = on; hud.leaveScreen(); return
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.hills): state.page = nil; ski(.hills); return
@@ -368,6 +374,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .mine(let part, let v): state.profile.mine[part] = v; state.short = 0
         case .flag(let i): state.profile.flag = i
         case .setting(let i, let k): state.profile[keyPath: Profile.settings[i].key] = k
+            if state.paused { world.firstPerson = state.profile.view == 1; applyProfile(); saveProfile(); return }
         }
         if !state.running { world.menuPage = state.page != nil }
         applyProfile(); saveProfile()
@@ -385,7 +392,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func key(_ e: NSEvent) {
         if isAutoplaying { return }
-        if e.keyCode == 53 { if state.paused { resume() } else if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
+        if e.keyCode == 53 { if state.pauseSettings { choose(.pauseSettings(false)) } else if state.paused { resume() } else if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
         if k == "t" { world.nextSky(); return }
         guard state.running else {
@@ -406,7 +413,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
-            if world.ride != nil { if go || k == "p" { restart() } } else if world.trail != nil && k == "p" { restart() } else if world.finished && go { keepGoing() }
+            if world.ride != nil || world.offAt != nil { if go || k == "p" { restart() } } else if world.trail != nil && k == "p" { restart() } else if world.finished && go { keepGoing() }
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }
@@ -436,7 +443,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         autoplay?.step(now: now, dt: dt)
         if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash > 0 ? 0.55 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail ? 1 : state.school != nil ? 0.5 : state.profile.airTime
+        let slow = world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
         let wanted = world.focusing ? min(slow, 0.4) : slow
         pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))

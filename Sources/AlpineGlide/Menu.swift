@@ -11,7 +11,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, leave, enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, trail(Int), grade(Grade), skin(Int), make(Bool), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -264,6 +264,8 @@ extension HUD {
         NSGraphicsContext.restoreGraphicsState()
         text(h.name, CGPoint(x: r.minX + 12, y: r.minY + 24), h.name.count > 16 ? 13 : 15, .bold)
         text(h.country, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 0.78, alpha: 1))
+        let won = best.map { $0 < h.target } ?? false, beat = text(won ? "Beaten" : "Beat \(HUD.clock(h.target))", CGPoint(x: r.maxX - 12, y: r.minY + 8), 12, .semibold, won ? HUD.green : HUD.gold, align: 1)
+        if won { check(CGPoint(x: r.maxX - 12 - beat - 17, y: r.minY + 9)) }
         text(best.map(HUD.clock) ?? "\(h.length.formatted()) m", CGPoint(x: r.maxX - 12, y: r.minY + 26), 12, .semibold, best == nil ? NSColor(white: 1, alpha: 0.85) : HUD.green, align: 1)
     }
     func sign(_ g: Grade, _ c: CGPoint) {
@@ -356,7 +358,7 @@ extension HUD {
             panel(r, 12, 0.72); text(t.1, CGPoint(x: r.minX + 18, y: r.minY + 44), 34, .bold); text(t.0, CGPoint(x: r.minX + 18, y: r.minY + 20), 14, .medium, dim)
         }
     }
-    private func settingsPage(_ a: CGRect, _ g: GameState) {
+    func settingsPage(_ a: CGRect, _ g: GameState, test: Bool = true) {
         heading(a, a.maxY - 28, "Settings")
         for (i, s) in Profile.settings.enumerated() {
             let y = a.maxY - 88 - CGFloat(i) * 52
@@ -368,6 +370,7 @@ extension HUD {
                 text(o, CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
             }
         }
+        guard test else { return }
         let r = CGRect(x: a.minX, y: a.maxY - 88 - CGFloat(Profile.settings.count) * 52 - 6, width: 200, height: 42)
         option(r, "test", .test, Page.settings.color, selected: false, radius: 9); text("Run trackpad test", CGPoint(x: r.midX, y: r.midY - 8), 14, .semibold, align: 0.5)
     }

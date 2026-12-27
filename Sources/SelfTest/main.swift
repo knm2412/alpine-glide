@@ -402,6 +402,19 @@ do {
     let off = slideOn(r) { m, c in c.steer = m.rail != nil ? 1 : 0 }; check(off.on < 1.2 && off.still, "leaning hard drops off the side")
     Snow.ramp = 0; Snow.curve = 1; Snow.slope = 0.27
 }
+print("Straight ahead")
+do {
+    // Resting anywhere on the pad must never steer.
+    var worst = 0.0
+    for x in stride(from: 6.0, through: 92, by: 6) {
+        let t = SkiTracker(); var now = 0.0; func hold(_ f: [Finger], _ s: Double) { for _ in 0..<Int(s * 60) { now += 1 / 60.0; t.update(f, at: now); worst = max(worst, abs(t.advance(to: now).steer)) } }
+        let a = Finger(id: 1, pos: .init(x, 30)), b = Finger(id: 2, pos: .init(x + 24, 34)); hold([a, b], 1); hold([a], 0.4); hold([a, Finger(id: 3, pos: .init(x + 15, 50))], 1)
+    }
+    check(worst < 0.01, String(format: "resting anywhere, or putting one finger back somewhere else, goes straight (%.3f)", worst))
+    let t = SkiTracker(); var now = 0.0; func at(_ x: Double) -> Double { now += 1 / 60.0; t.update([Finger(id: 1, pos: .init(x, 37)), Finger(id: 2, pos: .init(x + 26, 37))], at: now); return t.advance(to: now).steer }
+    for i in 0..<300 { _ = at(40 - Double(i) * 0.01) }; check(abs(at(37)) < 0.08, String(format: "a hand that creeps 3 mm still goes straight (%.3f)", at(37)))
+    var held = 0.0; for _ in 0..<180 { held = at(27) }; check(held < -0.3, String(format: "but a held turn stays a turn (%.2f)", held))
+}
 print("Poles")
 do {
     let t = SkiTracker(); var now = 0.0, fired = 0

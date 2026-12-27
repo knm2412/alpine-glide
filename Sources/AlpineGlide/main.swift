@@ -20,7 +20,7 @@ func snapshot(_ path: String) throws {
     hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
-    if args.contains("--paused") { g.running = false; g.paused = true }
+    if args.contains("--paused") { g.running = false; g.paused = true; g.pauseSettings = args.contains("--settings") }
     r.renderScale = Double(opt("--scale") ?? "0.75")!
     let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: .bgra8Unorm, width: W, height: H, mipmapped: false); x.usage = [.renderTarget, .shaderRead]; x.storageMode = .shared
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
@@ -90,6 +90,27 @@ func snapshot(_ path: String) throws {
     let rep = NSBitmapImageRep(cgImage: ctx.makeImage()!); try rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: path))
 }
 
+/// --targets: a decent but imperfect computer skier takes one run down every mountain, on the real physics. These become the times to beat.
+/// It sees the trail a fifth of a second late, wanders a little, and pushes with its poles only to get going.
+func targets() {
+    for (n, q) in Mountain.all.enumerated() {
+        let w = World(); w.setTrail(n); w.skyCycle = true; w.restart(); let m = w.motion
+        var t = 0.0, seen = [Double](repeating: 0, count: 12), falls = 0, down = false; w.tracker.doubleClicked(); let dt = 1 / 60.0
+        while !w.finished && t < 600 {
+            t += dt; seen.append(trailSteer(m)); let v = min(max(seen.removeFirst() * 0.9 + 2.2 * sin(t * 1.9 + Double(n)) + 1.4 * sin(t * 4.3), -28), 28)
+            var f = [Finger(id: 1, pos: .init(46 + v, 37)), Finger(id: 2, pos: .init(76 + v, 37))]
+            if t < 7 {
+                let i = Int(t * 60), p = Double(i % 50) / 50
+                f = p > 0.7 ? [] : f.map { Finger(id: $0.id + i / 50 * 10, pos: $0.pos + .init(-v * 0.4, p < 0.6 ? 20 - p * 70 : -22)) }
+            } else if m.poles.out { w.tracker.doubleClicked() }
+            w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: Float(dt)); w.runFocus(dt)
+            if m.crash > 0 && !down { falls += 1 }; down = m.crash > 0
+        }
+        print(String(format: "\"%@\": %.1f,   // %@, %d m, %.0f m/s, %d falls%@", q.name, w.trailTime, q.grade.rawValue, q.length, Double(q.length) / w.trailTime, falls, w.finished ? "" : " NOT FINISHED")); fflush(stdout)
+    }
+}
+
+if args.contains("--targets") { targets(); exit(0) }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }
 } else {
