@@ -49,7 +49,10 @@ public final class School {
     public init(_ l: Lesson) { lesson = l; showThrow = l.trick.inAir }
 
     public func replay() { phase = .demo; t = 0; stage = 0; id += 2; landedAt = nil; message = ""; demoFingers = [] }
-    public func skipDemo() { if phase == .demo { phase = .practice; demoFingers = [] } }
+    public func skipDemo() {
+        guard phase == .demo else { return }
+        phase = .practice; demoFingers = []; showThrow = lesson.trick.inAir; showCatch = false; message = ""
+    }
 
     /// Call once per frame before the tracker is read. During the demo, feed `demoFingers` to it.
     public func step(_ m: SkiMotion, _ cue: CatchCue?, dt: Double) {

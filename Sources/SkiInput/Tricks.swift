@@ -68,6 +68,12 @@ public final class TrickEngine {
 
     public init() {}
     public func resetScore() { score = 0 }
+    /// Drops whatever trick is under way and straightens the skis.
+    public func restart() {
+        rot = nil; pose = nil; hold = nil; air = []; twist = []; twistReady = true; base = nil; session = -1
+        spin = 0; flip = 0; settle = 0; flipSettle = 0; spread = 0; cross = 0; daffy = 0; press = 0; swipeSpeed = 0
+        result = nil; mark = nil; cue = nil
+    }
 
     /// `fingerDt` is real time, which differs from game time while the game is slowed down.
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double, fingerDt: Double? = nil) {

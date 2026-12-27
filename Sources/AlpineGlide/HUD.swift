@@ -43,6 +43,9 @@ final class HUD {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
         guard g.running else { menu(size, w, g); return }
+        // A quick white-out hides the jump back to the start.
+        let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
+        if fade > 0 { NSColor(srgbRed: 0.93, green: 0.96, blue: 1, alpha: fade * fade).setFill(); CGRect(origin: .zero, size: size).fill() }
         catchRing(size, w, Double(w.time))
         let top = CGPoint(x: W / 2, y: H - 36), keys: String
         switch g.mode {

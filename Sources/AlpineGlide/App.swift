@@ -76,7 +76,13 @@ final class Autoplay {
         }
         if free >= 0 { if free < combos.count { freeSki(now, dt) }; return }
         guard let s = app.state.school, i >= 0 else { return next() }
-        if s.phase == .demo { return }
+        if s.phase == .demo {       // on every other lesson, cut in halfway through the move
+            if i % 2 == 1 && clock > 1 && (app.world.tricks.cue != nil || !s.lesson.trick.inAir && clock > 1.6 || s.lesson.trick == .jump && app.world.motion.airborne) {
+                app.myTurn(s); let w = app.world
+                if w.motion.airborne || w.motion.heading != 0 || w.motion.z != 0 || w.tricks.cue != nil || w.tricks.flip != 0 || !s.showThrow && s.lesson.trick.inAir { say(false, "\(s.lesson.trick.name): Space did not reset cleanly") }
+            }
+            return
+        }
         if player == nil { player = School(s.lesson) }
         player!.step(app.world.motion, app.world.tricks.cue, dt: dt)
         app.touched(player!.phase == .demo ? player!.demoFingers : [], at: now)
@@ -186,7 +192,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         w.setSkin(p.skin); w.flag = Flag.all[p.flag]; w.tracker.steerScale = p.steerScale; w.motion.jumpScale = p.jumpScale; w.tricks.window = p.window
         renderer.renderScale = p.maxScale
     }
-    func openLesson(_ i: Int) { state.lesson = i; state.page = .school; start(.lesson(School(Lesson.all[i]))) }
+    private func restart() { world.restart(); demoClock = CACurrentMediaTime(); lastDistance = world.motion.distance }
+    /// Ends the demo and hands over with a fresh start.
+    func myTurn(_ s: School) { s.skipDemo(); restart() }
+    func openLesson(_ i: Int) { state.lesson = i; state.page = .school; start(.lesson(School(Lesson.all[i]))); if state.running { restart() } }
     private func nextLesson() { openLesson((state.lesson + 1) % Lesson.all.count) }
     func click(_ p: CGPoint) {
         guard !isAutoplaying, !state.running, let h = hud.hits.last(where: { $0.rect.contains(p) }) else { return }
@@ -240,7 +249,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }
-            else if go { world.tracker.releaseAll(); demoClock = CACurrentMediaTime(); if s.phase == .demo { s.skipDemo() } else { s.replay() } }
+            else if go { if s.phase == .demo { myTurn(s) } else { s.replay(); restart() } }
         }
     }
 
@@ -272,7 +281,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if state.running, let s = state.school {
             let demo = s.phase == .demo; s.step(world.motion, world.tricks.cue, dt: gdt)
             if s.phase == .demo { demoClock += gdt; world.tracker.update(s.demoFingers, at: demoClock); c = world.tracker.advance(to: demoClock) }
-            else { if demo { world.tracker.releaseAll() }; c = world.tracker.advance(to: now) }
+            else { if demo { restart() }; c = world.tracker.advance(to: now) }
         } else { c = world.tracker.advance(to: now) }
         world.step(c, dt: Float(gdt), fingerDt: demoing ? gdt : dt)
         if state.running { tally() }

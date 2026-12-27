@@ -197,6 +197,17 @@ do {
     check(d.results.isEmpty && abs(d.e.press) < 0.2, "slow finger drift never becomes a press")
 }
 
+print("Restart")
+do {
+    let s = Sim(); s.jump(); s.move(9, A, B, 6); for _ in 0..<15 { s.frame([]) }
+    let mid = s.m.airborne && s.e.flip != 0
+    s.t.releaseAll(); s.m.restart(); s.e.restart(); let before = s.results.count
+    check(mid && !s.m.airborne && s.m.heading == 0 && s.m.z == 0 && s.e.flip == 0 && s.e.cue == nil, "restarting mid-flip puts the skis straight on the snow at the start")
+    for _ in 0..<60 { s.frame([]) }
+    check(s.results.count == before && s.m.crash == 0, "the abandoned flip does not count as a wipeout")
+    s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "a trick works normally afterwards")
+}
+
 print("Guided test")
 do {
     let r = Rig(), g = GuidedTest()

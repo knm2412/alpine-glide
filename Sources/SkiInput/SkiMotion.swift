@@ -50,6 +50,12 @@ public final class SkiMotion {
 
     /// Seconds until touchdown if the slope below stays as it is.
     public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(clearance, 0)).squareRoot()) / Self.gravity : 0 }
+    /// Back to the top of the run: on the snow, pointing straight down, at an easy speed.
+    public func restart() {
+        z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8
+        airborne = false; clearance = 0; climb = 0; airTime = 0; peak = 0; crash = 0
+        tookOff = nil; landed = nil; buffered = nil; y = 0; vy = 0
+    }
     func wipeout() { speed *= 0.18; crash = 1.4 }
     /// Follows the trail when the hill changes shape underneath.
     public func hillChanged(centerShift: Double) { x += centerShift; if airborne { y = ground + clearance } }

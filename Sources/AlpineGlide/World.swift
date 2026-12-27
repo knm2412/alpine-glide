@@ -49,6 +49,13 @@ final class World {
         Snow.slope += (hill.slope - Snow.slope) * k; Snow.curve += (hill.curve - Snow.curve) * k; Snow.bump += (hill.bump - Snow.bump) * k
         motion.hillChanged(centerShift: Snow.pathCenter(motion.z) - before)
     }
+    private(set) var restartedAt: Float = -10
+    /// Starts the run again from the top, with nothing left over from before.
+    func restart() {
+        tracker.releaseAll(); motion.restart(); tricks.restart(); morphHill(10)
+        spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
+        lastTrick = nil; lastMark = nil; restartedAt = time
+    }
     func setSkin(_ i: Int) { let k = Skin.all[i]; skiColors = [F4(k.left, k.pattern), F4(k.right, k.pattern)] }
 
     /// Where the skis are on screen, for the catch ring.
