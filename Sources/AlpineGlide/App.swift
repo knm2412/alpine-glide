@@ -45,8 +45,54 @@ final class GameWindow: NSWindow {
     override func constrainFrameRect(_ r: NSRect, to s: NSScreen?) -> NSRect { r }
 }
 
+/// Plays the live game by itself (--autoplay): every lesson, then combos in Free Ski. Fingers enter exactly where real ones do.
+final class Autoplay {
+    private unowned let app: App
+    private var i = -1, player: School?, clock = 0.0, slowest = 999.0, passed = 0, failed = 0, free = -1, seenTrick: Float = -1
+    // A long swipe, a long pull, and a spread straight into a flip.
+    private let combos: [(want: String, path: [(Double, Double, Double, Double)])] = [
+        ("720 Spin", [(20, 37, 50, 37), (80, 37, 110, 37)]), ("Double Backflip", [(46, 66, 76, 66), (46, 10, 76, 10)]),
+        ("Spread Eagle + Backflip", [(52, 60, 70, 60), (36, 60, 86, 60), (36, 60, 86, 60), (36, 30, 86, 30)]),
+    ]
+    init(_ a: App) { app = a }
+    private func say(_ ok: Bool, _ s: String) { if ok { passed += 1 } else { failed += 1 }; print((ok ? "ok    " : "FAIL  ") + s + String(format: "  (lowest %.0f fps)", slowest)); fflush(stdout) }
+
+    func step(now: Double, dt: Double) {
+        clock += dt; if clock > 1 { slowest = min(slowest, app.metrics.fps) }
+        if free >= 0 { return freeSki(now) }
+        guard let s = app.state.school, i >= 0 else { return next() }
+        if s.phase == .demo { return }
+        if player == nil { player = School(s.lesson) }
+        player!.step(app.world.motion, dt: dt)
+        app.touched(player!.phase == .demo ? player!.demoFingers : [], at: now)
+        if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed in the lesson"); next() }
+        else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
+    }
+    private func next() {
+        i += 1; player = nil; clock = 0; slowest = 999
+        guard i < Lesson.all.count else { free = 0; app.world.firstPerson = false; app.start(.free); return }
+        app.world.nextMood(); app.world.firstPerson = i % 4 == 3; app.openLesson(i)
+    }
+    private func freeSki(_ now: Double) {
+        let c = combos[free], w = app.world
+        func f(_ q: (Double, Double, Double, Double), _ id: Int) { app.touched([Finger(id: id, pos: .init(q.0, q.1)), Finger(id: id + 1, pos: .init(q.2, q.3))], at: now) }
+        if clock < 1.5 { f((46, 14, 76, 14), 900 + free * 10); seenTrick = w.time } else if clock < 1.6 { let y = 14 + (clock - 1.5) * 600; f((46, y, 76, y), 900 + free * 10) }
+        else if clock < 1.85 { app.touched([], at: now) }
+        else {
+            let k = min((clock - 1.85) / 0.16, Double(c.path.count - 1) - 1e-6), n = Int(k), e = k - Double(n), a = c.path[n], b = c.path[n + 1]
+            f((a.0 + (b.0 - a.0) * e, a.1 + (b.1 - a.1) * e, a.2 + (b.2 - a.2) * e, a.3 + (b.3 - a.3) * e), 905 + free * 10)
+        }
+        guard clock > 1.7, let t = w.lastTrick, t.time > seenTrick || clock > 6 else { return }
+        if clock < 6 && w.motion.airborne { return }
+        say(t.result.title == c.want && !t.result.sketchy, "Free Ski: wanted \(c.want), got \(t.result.title) +\(t.result.points)")
+        free += 1; clock = 0; slowest = 999
+        if free == combos.count { print("\(passed) passed, \(failed) failed, score \(w.tricks.score)"); fflush(stdout); NSApp.terminate(nil) }
+    }
+}
+
 final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDelegate {
     let world = World(), hud = HUD(), state = GameState(); var metrics = Metrics()
+    private var autoplay: Autoplay?
     private var demoClock = 0.0, timeScale = 1.0
     private var renderer: Renderer!, window: NSWindow!, view: MTKView!, pad: TrackpadView!
     private var scaleCheck = CACurrentMediaTime() + 2, last = CACurrentMediaTime(), locked = false, saved = false
@@ -72,6 +118,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         for v in [view!, pad!] as [NSView] { v.frame = window.contentView!.bounds; v.autoresizingMask = [.width, .height]; window.contentView!.addSubview(v) }
         view.delegate = self
         window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true)
+        if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay = Autoplay(self) } }
         if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.start(.lesson(School(Lesson.of(t)))) } else { self.start(.free) } } }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
@@ -96,14 +143,14 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         window.level = on ? .screenSaver : .normal
         if on { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad) }
     }
-    private func start(_ m: GameState.Mode) {
+    func start(_ m: GameState.Mode) {
         guard NSApp.isActive else { return }
         state.mode = m; state.running = true; world.tracker.releaseAll(); demoClock = CACurrentMediaTime()
         if case .test = m { state.guided = GuidedTest(); saved = false; allLatencies = []; rates = []; log = "time,finger,x_mm,y_mm\n"; logRows = 0; world.tricks.enabled = false } else { world.tricks.enabled = true }
         setLock(true)
     }
     private func pause() { state.running = false; setLock(false); world.tracker.releaseAll(); saveThrows() }
-    private func openLesson(_ i: Int) { state.selected = i; state.tab = 1; start(.lesson(School(Lesson.all[i]))) }
+    func openLesson(_ i: Int) { state.selected = i; state.tab = 1; start(.lesson(School(Lesson.all[i]))) }
     private func nextLesson() { openLesson((state.selected + 1) % Lesson.all.count) }
     func click(_ p: CGPoint) {
         guard !state.running, let h = hud.hits.first(where: { $0.0.contains(p) }) else { return }
@@ -172,6 +219,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         eventTimes.removeAll { $0 < now - 1 }
         // Rate while fingers are moving; the trackpad goes quiet when they are still.
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
+        autoplay?.step(now: now, dt: dt)
         // Ski school slows time in the air, so there is room to learn the move.
         let slow = state.running && state.school != nil && world.motion.airborne ? 0.5 : 1
         timeScale += (slow - timeScale) * (1 - exp(-dt * 10))
@@ -186,7 +234,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if state.running {
             if let s = state.school {
                 s.saw(world.tricks.result)
-                if s.phase == .done && state.learned.insert(s.lesson.trick.rawValue).inserted { UserDefaults.standard.set(Array(state.learned), forKey: "learned") }
+                if s.phase == .done && autoplay == nil && state.learned.insert(s.lesson.trick.rawValue).inserted { UserDefaults.standard.set(Array(state.learned), forKey: "learned") }
             }
             if case .test = state.mode { state.guided.step(world.tracker, dt: dt); if state.guided.done && !saved { saved = true; save() } }
         }
@@ -212,6 +260,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     static let results = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("TestResults")
     /// Keeps the speed of real throws, for tuning jumps.
     private func saveThrows() {
+        guard autoplay == nil else { return }
         let r = world.tracker.releases.filter { $0.forward > 0 }; guard !r.isEmpty, let d = try? JSONEncoder().encode(r) else { return }
         try? FileManager.default.createDirectory(at: App.results, withIntermediateDirectories: true)
         try? d.write(to: App.results.appendingPathComponent("throws.json"))
