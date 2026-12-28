@@ -194,10 +194,13 @@ struct Profile: Codable {
     var steering = 1, jump = 1, catching = 0, slowmo = 1, view = 0, quality = 1, numbers = 0, sound = 1
     var learned: Set<String> = []
     var best = 0, topSpeed = 0.0, longestAir = 0.0, distance = 0.0, caught = 0, wipeouts = 0, bestHills = 0
-    // Coins are earned with points and buy skis.
+    // Coins are earned with points, or taken free from the coin shop, and buy skis.
     var coins = 0, spare = 0, owned: Set<Int> = [0]
-    static let pointsPerCoin = 25
-    mutating func earn(_ points: Int) { spare += points; coins += spare / Self.pointsPerCoin; spare %= Self.pointsPerCoin }
+    static let pointsPerCoin = 25, mostCoins = 999_999_999
+    static let packs: [(name: String, coins: Int)] = [("Pocketful", 1_000), ("Handful", 5_000), ("Bag", 25_000), ("Chest", 100_000), ("Vault", 500_000), ("Mountain", 1_000_000)]
+    /// Adds a free pack. Returns how many coins went in.
+    mutating func take(pack i: Int) -> Int { let was = coins; coins = min(coins + Self.packs[i].coins, Self.mostCoins); return coins - was }
+    mutating func earn(_ points: Int) { spare += points; coins = min(coins + spare / Self.pointsPerCoin, Self.mostCoins); spare %= Self.pointsPerCoin }
     /// Wears the skis, buying them first if they can be afforded. Returns how many coins are missing.
     mutating func choose(skin i: Int) -> Int {
         if i < Skin.custom && !owned.contains(i) {

@@ -28,6 +28,7 @@ final class HUD {
     static let green = NSColor(srgbRed: 0.45, green: 0.95, blue: 0.65, alpha: 1)
     var hits: [(rect: CGRect, id: String, hit: MenuHit)] = []
     var mouse: CGPoint?, focus: String?, heat: [String: CGFloat] = [:], lastMenu = 0.0
+    var paid: (coins: Int, at: Double)?       // coins just taken from the coin shop
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
     var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
     var skiPictures: [String: NSImage] = [:]
@@ -171,10 +172,11 @@ final class HUD {
             if i < s.wins { HUD.green.setFill(); b.fill() } else { NSColor.white.setStroke(); b.lineWidth = 1.5; b.stroke() }
         }
     }
+    func coinWidth(_ n: Int, _ size: CGFloat) -> CGFloat { NSAttributedString(string: n.formatted(), attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold)]).size().width + size * 1.35 }
     /// A gold coin and an amount. Returns the width drawn.
     @discardableResult
     func coins(_ n: Int, _ p: CGPoint, _ size: CGFloat, align: CGFloat = 0) -> CGFloat {
-        let s = n.formatted(), w = NSAttributedString(string: s, attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: .bold)]).size().width + size * 1.35, x = p.x - w * align
+        let s = n.formatted(), w = coinWidth(n, size), x = p.x - w * align
         let c = CGRect(x: x, y: p.y + size * 0.12, width: size, height: size), gold = NSColor(srgbRed: 1, green: 0.78, blue: 0.20, alpha: 1), dark = NSColor(srgbRed: 0.72, green: 0.46, blue: 0.05, alpha: 1)
         dark.setFill(); NSBezierPath(ovalIn: c).fill(); gold.setFill(); NSBezierPath(ovalIn: c.insetBy(dx: size * 0.08, dy: size * 0.08)).fill()
         dark.setStroke(); let r = NSBezierPath(ovalIn: c.insetBy(dx: size * 0.25, dy: size * 0.25)); r.lineWidth = size * 0.08; r.stroke()
@@ -275,7 +277,7 @@ final class HUD {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: break
                 case .jump, .wing: break
-                case .training: title(p, "Training", "Green flags are small jumps, orange medium, red big. Watch out for the penguins!")
+                case .training: title(p, "Training", "Green flags are small jumps, orange medium, red big. Watch out, the penguins run at you!")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
                 }
             }

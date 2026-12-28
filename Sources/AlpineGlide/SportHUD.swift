@@ -133,12 +133,17 @@ extension HUD {
 
     // MARK: menu
     func sportPage(_ a: CGRect, _ g: GameState, _ page: Page) {
-        let jump = page == .jumping, n = jump ? JumpSite.all.count : WingSite.all.count, gap: CGFloat = 14, cw = min((a.width - gap * 3) / 4, 280), ch = min((a.height - 90) / 2 - gap, 210)
+        let jump = page == .jumping, n = jump ? JumpSite.all.count : WingSite.all.count, gap: CGFloat = 14, cw = min((a.width - gap * 3) / 4, 280)
+        // Two or three rows, and a little of the next one so you can tell that there is more.
+        let view = CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - 76), ch = min(view.height / (view.height > 560 ? 3.25 : 2.25) - gap, 210)
         heading(a, a.maxY - 28, jump ? "Ski jumping" : "Speed flying")
-        text(jump ? "Race down the ramp, take off at the lip, and hold your balance all the way down. Start with the Practice Hill. The last two are ski flying hills." : gear("Skis", "A snowboard") + " and a small parachute. Fly through the rings, skim the snow, and throw your fingers off to jump and do tricks.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        text(jump ? "Race down the ramp, take off at the lip, and hold your balance to the ground. The last three are ski flying hills." : gear("Skis", "A snowboard") + " and a small parachute. Fly through the rings, skim the snow, and throw your fingers off to jump and do tricks.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+        scrolls(view, rows: (n + 3) / 4, ch, gap) { id in id.hasPrefix("sport") ? Int(id.dropFirst(5)).map { $0 / 4 } : nil }
         for i in 0..<n {
-            let r = CGRect(x: a.minX + CGFloat(i % 4) * (cw + gap), y: a.maxY - 76 - CGFloat(i / 4 + 1) * (ch + gap) + gap, width: cw, height: ch), t = jump ? JumpSite.all[i].terrain : WingSite.all[i].terrain
-            option(r, "sport\(i)", jump ? .jump(i) : .wing(i), page.color, selected: false, radius: 12); art(CGRect(x: r.minX + 9, y: r.minY + 50, width: r.width - 18, height: r.height - 59), t, jump ? JumpSite.all[i].hill : nil, i)
+            let r = CGRect(x: a.minX + CGFloat(i % 4) * (cw + gap), y: view.maxY + scroll - CGFloat(i / 4) * (ch + gap) - ch, width: cw, height: ch); if !r.intersects(view) { continue }
+            let t = jump ? JumpSite.all[i].terrain : WingSite.all[i].terrain
+            option(r, "sport\(i)", jump ? .jump(i) : .wing(i), page.color, selected: false, radius: 12); hits[hits.count - 1].rect = r.intersection(view); art(CGRect(x: r.minX + 9, y: r.minY + 50, width: r.width - 18, height: r.height - 59), t, jump ? JumpSite.all[i].hill : nil, i)
             let name = jump ? JumpSite.all[i].name : WingSite.all[i].name, country = jump ? JumpSite.all[i].country : WingSite.all[i].country
             text(name, CGPoint(x: r.minX + 12, y: r.minY + 26), 17, .bold); text(country, CGPoint(x: r.minX + 12, y: r.minY + 9), 12, .medium, HUD.grey)
             if jump {

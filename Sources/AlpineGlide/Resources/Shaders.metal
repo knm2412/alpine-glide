@@ -6,7 +6,7 @@ struct Hill {
     float4 h;        // curve, bumpiness, mound height (negative: only in stretches), ski jump height
     float4 a[2];     // this trail and the next: sway, its length, second sway, its length
     float4 b[2];     // width, length, phase, start
-    float4 form;     // ski jumping: metres to the lip (0 for none); cliff height; where the hill rolls off
+    float4 form;     // ski jumping: metres to the lip (0 for none); cliff height; where the hill rolls off; how wooded it is
     float4 marks;    // ski jumping: metres to the K point and the hill size. Then 1 for three jumps side by side, and metres from one jump to the next
     float4 piece[8]; // ski jumping: start, drop, slope, bend. Must match JumpHill.Piece
 };
@@ -807,40 +807,87 @@ static float peaks(float2 p, int oct = 7) {
     }
     return s;
 }
-static float mountH(float2 p, float4 k) {
-    float r = length(p), h = 560 + 1150 * k.x * peaks(p * 0.62 + k.y * 400);
+// The mountains stand in a ring around the camera. Their heights and slopes are worked out once for each place and kept in two textures.
+constant float RING = 8200.0, LOW = -900.0, TALL = 3600.0;       // half the width of the textures; the lowest ground and the height range, in metres
+constexpr sampler ringS(filter::linear, address::clamp_to_edge);
+static float2 ringUV(float2 p) { return p / (2 * RING) + 0.5; }
+static float massif(float2 p, float4 k) {       // the mountains before water and ice have carved them
+    float2 w = p + 420 * (float2(vn(p / 1300 + k.y), vn(p / 1300 + 31 + k.y)) - 0.5);
+    float h = 560 + 1150 * k.x * peaks(w * 0.40 + k.y * 400, 4) * mix(0.78, 1.24, vn(p / 2900 + 9 + k.y));
     if (k.z > 0.01) {       // one famous peak standing over the rest
         float2 q = (p - float2(500, -5200)) / 1000; q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y);
         float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4, 4));
         float cone = exp(-length(q) * 1.45) * 1.12 - 0.10 * smoothstep(0.16, 0.0, length(q));
         h = max(h, 560 + 1420 * k.z * mix(sharp, cone, k.w));
     }
-    return -900 + smoothstep(900.0, 4200.0, r) * h;
+    return smoothstep(900.0, 4200.0, length(p)) * h;
 }
-// The same again with looked-up noise, for each pixel.
-static float peaks(float2 p, int oct, texture2d<float> t) {
-    float s = 0, a = 0.5; float2 q = p / 900 + 7.3; float w = 1;
-    for (int i = 0; i < oct; i++) {
-        float n = 1 - abs(vn(q, t) * 2 - 1); n *= n; s += a * n * w; w = saturate(n * 1.6);
-        q = float2(1.6 * q.x + 1.2 * q.y, -1.2 * q.x + 1.6 * q.y) + 5.1; a *= 0.48;
+// Gullies: stripes that run straight down the slope. Returns their height, -1 to 1, and which way they lean.
+static float3 gully(float2 p, float2 across) {
+    float2 i = floor(p), f = p - i; float3 s = 0; float w = 0;
+    for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) {
+        float2 d = f - float2(x, y) - (h3(int2(i) + int2(x, y)).xy - 0.5) * 0.9; float k = exp(-dot(d, d) * 2.2), t = dot(d, across) * 2 * PI;
+        s += k * float3(cos(t), -sin(t) * across); w += k;
     }
-    return s;
+    return s / w;
 }
-static float mountH(float2 p, float4 k, texture2d<float> t) {
-    float r = length(p), h = 560 + 1150 * k.x * peaks(p * 0.62 + k.y * 400, 7, t);
-    if (k.z > 0.01) {       // one famous peak standing over the rest
-        float2 q = (p - float2(500, -5200)) / 1000; q = float2(0.8 * q.x + 0.6 * q.y, -0.6 * q.x + 0.8 * q.y);
-        float sharp = pow(saturate(1 - max(abs(q.x + 0.12 * q.y), abs(q.y)) / 1.25), 1.15) * (0.92 + 0.16 * peaks(p * 1.4, 4, t));
-        float cone = exp(-length(q) * 1.45) * 1.12 - 0.10 * smoothstep(0.16, 0.0, length(q));
-        h = max(h, 560 + 1420 * k.z * mix(sharp, cone, k.w));
+kernel void ringHeight(uint2 id [[thread_position_in_grid]], texture2d<float, access::write> out [[texture(0)]], constant float4 &k [[buffer(0)]]) {
+    float2 p = ((float2(id) + 0.5) / out.get_width() - 0.5) * 2 * RING; const float e = 14;
+    float h = massif(p, k); float2 g = float2(massif(p + float2(e, 0), k) - h, massif(p + float2(0, e), k) - h) / e;
+    float steep = smoothstep(0.10, 0.75, length(g)), cell = 420, a = 80; float2 lean = 0;
+    for (int o = 0; o < 5; o++) {       // big gullies first, then smaller ones that branch off their sides
+        float2 v = g + lean * 0.9; float l = length(v); v *= min(1.5, l * 1.5) / max(l, 1e-4);
+        float3 q = gully(p / cell + o * 17.3, float2(-v.y, v.x)); float n = 1 - abs(q.x); n = mix(q.x, 1 - 2 * n * n, 0.5);       // sharper crests than hollows
+        h += a * steep * n; lean += a * steep * q.yz * 2 * PI / cell; cell *= 0.47; a *= 0.42;
     }
-    return -900 + smoothstep(900.0, 4200.0, r) * h;
+    out.write(saturate(h / TALL), id);
 }
-vertex TO mountV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
-    float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1);
-    float r = mix(600.0, 8000.0, g.y * g.y * 0.6 + g.y * 0.4), a = g.x * 2 * PI;
+// The slope, how open the sky is, and whether the ground is a hollow (above a half) or a crest.
+#define at(o) (ht.sample(ringS, uv + (o) / N, level(0)).r * TALL)
+kernel void ringRelief(uint2 id [[thread_position_in_grid]], texture2d<float> ht [[texture(0)]], texture2d<float, access::write> out [[texture(1)]]) {
+    float N = ht.get_width(), m = 2 * RING / N; float2 uv = (float2(id) + 0.5) / N;
+    float h = at(float2(0)), l = at(float2(-1, 0)), r = at(float2(1, 0)), d = at(float2(0, -1)), u = at(float2(0, 1));
+    float3 n = normalize(float3(l - r, 2 * m, d - u)); float open = 0;
+    for (int a = 0; a < 8; a++) {
+        float t = (a + 0.5) * PI / 4, top = 0; float2 v = float2(cos(t), sin(t));
+        for (float s = 1.5; s < 60; s *= 1.8) top = max(top, (at(v * s) - h) / (s * m));
+        open += 1 - top / sqrt(1 + top * top);
+    }
+    float wide = (at(float2(-4, 0)) + at(float2(4, 0)) + at(float2(0, -4)) + at(float2(0, 4))) / 4 - h, close = (l + r + d + u) / 4 - h;
+    out.write(float4(n.xz * 0.5 + 0.5, open / 8, saturate(0.5 + wide / 60 + close / 14)), id);
+}
+#undef at
+// Only the half in front of the camera is drawn. It turns in whole steps, so the outline never swims.
+vertex TO mountV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]], texture2d<float> ht [[texture(1)]]) {
+    float2 g = float2(vid % n.x, vid / n.x); float turn = PI / (n.x - 1), way = atan2(u.fwd.x, u.fwd.z), t = g.y / (n.y - 1);
+    float r = mix(600.0, 8000.0, t * t * 0.45 + t * 0.55), a = (round(way / turn) + g.x) * turn - PI / 2;
     float2 p = float2(sin(a), cos(a)) * r;
-    TO o; o.p = float3(p.x, mountH(p, u.peak), p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
+    TO o; o.p = float3(p.x, LOW + ht.sample(ringS, ringUV(p), level(0)).r * TALL, p.y) + u.cam.xyz; o.clip = u.viewProj * float4(o.p, 1); o.kind = 2; return o;
+}
+static float faceNoise(float3 p, float3 n, float s, int oct, texture2d<float> nz) {      // noise that doesn't smear on steep faces
+    float a = abs(n.x), b = abs(n.z), k = smoothstep(0.35, 0.65, a / (a + b + 1e-4)); return mix(fbm(float2(p.x, p.y * 0.8) / s, oct, nz), fbm(float2(p.z + 71, p.y * 0.8) / s, oct, nz), k);
+}
+static GB mountain(float3 p, constant U &u, texture2d<float> nz, texture2d<float> ht, texture2d<float> rt) {
+    float far = length(p.xz), h = ht.sample(ringS, ringUV(p.xz), level(0)).r * TALL; float4 t = rt.sample(ringS, ringUV(p.xz), level(0));
+    float3 n = float3(t.x * 2 - 1, 0, t.y * 2 - 1); n.y = sqrt(saturate(1 - dot(n, n))); p.y = h; float fine = smoothstep(7000.0, 2500.0, far);
+    float a = faceNoise(p, n, 46, 4, nz), b = faceNoise(p + 300, n, 17, 3, nz), c = fbm(p.xz / 210, 3, nz);
+    // Snow lies on ledges and in the gullies, and blows off the crests and the steepest faces.
+    float hold = n.y + 0.42 * (t.w - 0.5) + 0.26 * (a - 0.47) + 0.20 * (b - 0.44) * fine + 0.16 * (c - 0.44) + 0.05 * smoothstep(900.0, 2300.0, h);
+    float snow = smoothstep(0.445, 0.495, hold), dust = smoothstep(0.26, 0.45, hold) * 0.40;
+    // Rock: tilted layers, a warm and a cool stone, dark wet streaks.
+    float layer = fbm(float2((h + 0.16 * p.x + 0.09 * p.z + 26 * a) / 19, c * 3), 3, nz), streak = faceNoise(float3(p.x, p.y * 0.14, p.z), n, 11, 2, nz);
+    float3 rock = mix(float3(0.150, 0.142, 0.142), float3(0.235, 0.200, 0.165), smoothstep(0.30, 0.62, c)) * (0.50 + 1.10 * layer) * mix(1.0, 0.55 + 0.95 * streak, 0.6 * fine + 0.2);
+    // Forest climbs the lower slopes in ragged tongues, where there is any.
+    float line = 700 + 260 * (c - 0.44) * 2 + 150 * (t.w - 0.5), wood = smoothstep(60.0, -60.0, h - line + 160 * (a - 0.47)) * smoothstep(0.45, 0.62, n.y) * smoothstep(0.02, 0.4, u.hill.form.w);
+    float crowns = vn(p.xz / 9, nz) * 0.6 + vn(p.xz / 23, nz) * 0.4; wood *= smoothstep(0.52, 0.47, c + 0.25 * (crowns - 0.5) - 0.10 * (u.hill.form.w - 0.5));
+    // Small bumps: craggy on rock, soft on snow.
+    float3 bump = float3(faceNoise(p + 40, n, 21, 3, nz), 0.44, faceNoise(p + 90, n, 21, 3, nz)) - 0.44;
+    n = normalize(n + bump * mix(0.9, 0.22, snow) * mix(0.45, 1.0, fine));
+    float3 col = mix(mix(rock, float3(0.62, 0.66, 0.72), dust), float3(0.88, 0.91, 0.96), snow); col = mix(col, float3(0.018, 0.034, 0.028) + float3(0.10, 0.12, 0.13) * smoothstep(0.50, 0.78, crowns), wood * 0.96); n = normalize(mix(n, float3(n.x, 0.8, n.z), wood * 0.5));
+    // The sun, seen past the other mountains.
+    float3 L = u.sunDir.xyz; float lit = 1, s = 26; h += 5;
+    for (int i = 0; i < 18 && lit > 0; i++) { float3 q = float3(p.x, h, p.z) + L * s; if (q.y > TALL) break; lit = min(lit, 0.5 + (q.y - ht.sample(ringS, ringUV(q.xz), level(0)).r * TALL) / (s * 0.035 + 6)); s *= 1.30; }
+    GB o; o.a = float4(col * mix(0.58, 1.0, smoothstep(0.25, 0.90, t.z)), 0.95); o.b = float4(n, 0.45 * (1 - saturate(lit))); return o;
 }
 // The snow is coloured in two steps. Its meshes are made of tiny triangles, and colouring those directly repeats the work several times
 // for each pixel. So the meshes only leave a mark, and snowF then colours each visible pixel once.
@@ -851,19 +898,13 @@ fragment GB markF(TO i [[stage_in]], constant U &u [[buffer(0)]]) {
 static float3 rayAt(float2 uv, constant U &u);
 static float linZ(float d, constant U &u);
 struct Spotted { float3 p; float kind; };
-fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]], depth2d<float> dt [[texture(1)]], texture2d<float> nz [[texture(2)]]) {
+fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], texture2d<float> tr [[texture(0)]], depth2d<float> dt [[texture(1)]], texture2d<float> nz [[texture(2)]],
+                  texture2d<float> ht [[texture(3)]], texture2d<float> rt [[texture(4)]]) {
     if (was.b.w > -0.5) return was;
     Spotted i; i.kind = -1 - was.b.w; i.p = u.cam.xyz + rayAt(f.uv, u) * linZ(dt.read(uint2(f.clip.xy)), u);
     GB o;
     if (i.kind > 1.5) {
-        float2 p = i.p.xz - u.cam.xz; float e = 6 + length(p) * 0.0025;
-        float h = mountH(p, u.peak, nz);
-        float3 n = normalize(float3(h - mountH(p + float2(e, 0), u.peak, nz), e, h - mountH(p + float2(0, e), u.peak, nz)));
-        float2 rq = float2(p.x + p.y * 0.4, h * 1.3 + p.y * 0.6);
-        n = normalize(n + (float3(fbm(rq / 34, 3, nz), 0.5, fbm(rq / 34 + 40, 3, nz)) - 0.5) * 1.1 * (1.15 - n.y));
-        float rock = smoothstep(0.80, 0.66, n.y + 0.22 * (fbm(p / 70, 3, nz) - 0.45));
-        o.a = float4(mix(float3(0.86, 0.90, 0.96), float3(0.10, 0.10, 0.115) * (0.6 + vn(p / 16, nz)), rock), 0.95);
-        o.b = float4(n, 0); return o;
+        return mountain(i.p - u.cam.xyz, u, nz, ht, rt);
     }
     float2 r = i.p.xz, w = r + u.origin.xy;
     float dist = length(i.p - u.cam.xyz), e = 0.03 + dist * 0.004;
@@ -990,6 +1031,7 @@ fragment float4 lightF(FS i [[stage_in]], constant U &u [[buffer(0)]], depth2d<f
     float3 n = normalize(B.xyz), alb = A.rgb; float rough = A.a, ao = aot.sample(linS, i.uv).r;
     bool snow = B.w < 0.5, metal = B.w > 2.5;
     float sh = shadow(p, n, u, sa, sb, ign(i.clip.xy));
+    if (snow) sh *= saturate(1 - B.w / 0.45);       // mountains in the shade of others
     float nl = dot(n, L), diff = snow ? saturate((nl + 0.12) / 1.12) : saturate(nl);
     float3 col = metal ? 0 : alb * (u.sunCol.rgb * diff * sh + ambient(n, u) * ao * (snow ? mix(float3(0.80, 0.92, 1.1), float3(1), ao) : float3(1)));
     // Sun highlight (GGX).

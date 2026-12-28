@@ -4,7 +4,7 @@ import SkiInput
 
 enum Sport { case jump(Int), wing(Int) }
 
-/// Jumping hills that exist, by their real K point and hill size. The slopes around them are the game's own.
+/// Jumping hills that exist, by their K point and hill size, from small to large. The slopes around them are the game's own.
 struct JumpSite {
     var name: String, country: String, hill: JumpHill, terrain: Terrain
     private static func j(_ n: String, _ c: String, _ k: Double, _ hs: Double, _ mood: Int, _ trees: Float, _ height: Float, _ seed: Float) -> JumpSite {
@@ -12,13 +12,21 @@ struct JumpSite {
         return JumpSite(name: n, country: c, hill: h, terrain: Terrain(mood: mood, slope: 0, curve: 0, bump: 1.2, shape: TrailShape(amp1: 0, len1: 90, amp2: 0, len2: 40, width: k > 170 ? 14 : 11, length: h.length, phase: 0), trees: trees, peak: F4(height, seed, 0, 0)))
     }
     static let all: [JumpSite] = [
-        j("Practice Hill", "Start here", 50, 56, 7, 0.75, 0.6, 3), j("Seefeld", "Austria", 99, 109, 1, 0.80, 1.2, 14),
-        j("Sapporo", "Japan", 123, 137, 5, 0.70, 0.5, 22), j("Lillehammer", "Norway", 123, 140, 8, 0.90, 0.45, 31),
-        j("Zakopane", "Poland", 125, 140, 0, 0.90, 0.9, 47), j("Willingen", "Germany", 130, 147, 4, 0.95, 0.4, 53),
-        j("Vikersund", "Norway", 200, 240, 6, 0.90, 0.5, 66), j("Planica", "Slovenia", 200, 240, 1, 0.80, 1.25, 71),
+        j("Practice Hill", "Start here", 50, 56, 7, 0.75, 0.60, 3), j("Ljubno", "Slovenia", 85, 94, 5, 0.95, 0.70, 9),
+        j("Râșnov", "Romania", 90, 97, 0, 0.90, 0.80, 17), j("Hinterzarten", "Germany", 95, 108, 7, 0.95, 0.40, 26),
+        j("Seefeld", "Austria", 99, 109, 1, 0.80, 1.20, 14), j("Lake Placid", "New York, USA", 115, 128, 4, 0.90, 0.50, 34),
+        j("Lahti", "Finland", 116, 130, 8, 0.85, 0.30, 39), j("Innsbruck", "Austria", 120, 128, 1, 0.60, 1.40, 43),
+        j("Oslo", "Norway", 120, 134, 6, 0.85, 0.35, 50), j("Oberstdorf", "Germany", 120, 137, 5, 0.85, 1.15, 57),
+        j("Ruka", "Finland", 120, 142, 2, 0.80, 0.35, 62), j("Sapporo", "Japan", 123, 137, 5, 0.70, 0.50, 22),
+        j("Lillehammer", "Norway", 123, 140, 8, 0.90, 0.45, 31), j("Trondheim", "Norway", 124, 138, 2, 0.90, 0.40, 69),
+        j("Zakopane", "Poland", 125, 140, 0, 0.90, 0.90, 47), j("Engelberg", "Switzerland", 125, 140, 7, 0.70, 1.35, 74),
+        j("Garmisch", "Germany", 125, 142, 0, 0.80, 1.30, 78), j("Bischofshofen", "Austria", 125, 142, 2, 0.85, 1.05, 83),
+        j("Pyeongchang", "South Korea", 125, 142, 6, 0.60, 0.55, 87), j("Whistler", "Canada", 125, 142, 3, 0.95, 1.10, 92),
+        j("Willingen", "Germany", 130, 147, 4, 0.95, 0.40, 53), j("Kulm", "Austria", 200, 235, 0, 0.85, 1.10, 96),
+        j("Vikersund", "Norway", 200, 240, 6, 0.90, 0.50, 66), j("Planica", "Slovenia", 200, 240, 1, 0.80, 1.25, 71),
     ]
 }
-/// Places people really go speed flying. The courses are the game's own.
+/// Real mountains, from gentle to steep. The courses on them are the game's own.
 struct WingSite {
     var name: String, country: String, terrain: Terrain, steps: Double, line: RingLine
     var length: Int { Int(terrain.shape.length) }
@@ -29,12 +37,25 @@ struct WingSite {
         return WingSite(name: n, country: c, terrain: Terrain(mood: mood, slope: slope, curve: 1, bump: 2.0, shape: shape, trees: trees, peak: F4(height, seed, 0, 0)), steps: steps, line: RingLine(length: length, width: 30, seed: k))
     }
     static let all: [WingSite] = [
-        w("Valfréjus", "France", 1, 0.42, 8, 1500, 0.50, 1.1, 8), w("Gudauri", "Georgia", 7, 0.44, 11, 1700, 0.05, 1.2, 19),
-        w("Las Leñas", "Argentina", 0, 0.46, 13, 1900, 0.00, 1.3, 27), w("Verbier", "Switzerland", 5, 0.48, 16, 2000, 0.25, 1.4, 35),
-        w("Queenstown", "New Zealand", 4, 0.50, 18, 2200, 0.10, 1.1, 44), w("Riksgränsen", "Sweden", 8, 0.50, 20, 2300, 0.00, 0.8, 58),
-        w("Girdwood", "Alaska, USA", 2, 0.52, 22, 2400, 0.45, 1.2, 63), w("Chamonix", "France", 1, 0.55, 25, 2600, 0.15, 1.5, 79),
+        w("Valfréjus", "France", 1, 0.42, 8, 1500, 0.50, 1.1, 8), w("Livigno", "Italy", 5, 0.42, 9, 1600, 0.10, 0.9, 12),
+        w("La Clusaz", "France", 0, 0.43, 10, 1600, 0.60, 0.9, 23), w("Gudauri", "Georgia", 7, 0.44, 11, 1700, 0.05, 1.2, 19),
+        w("Bansko", "Bulgaria", 4, 0.44, 12, 1800, 0.70, 0.8, 5), w("Les Arcs", "France", 1, 0.45, 12, 1800, 0.35, 1.2, 31),
+        w("Las Leñas", "Argentina", 0, 0.46, 13, 1900, 0.00, 1.3, 27), w("Åre", "Sweden", 8, 0.46, 14, 1900, 0.45, 0.5, 41),
+        w("Bariloche", "Argentina", 7, 0.47, 14, 2000, 0.55, 1.0, 50), w("Mürren", "Switzerland", 1, 0.48, 15, 2000, 0.30, 1.6, 16),
+        w("Verbier", "Switzerland", 5, 0.48, 16, 2000, 0.25, 1.4, 35), w("Voss", "Norway", 3, 0.48, 17, 2100, 0.65, 0.7, 29),
+        w("Tignes", "France", 0, 0.49, 17, 2100, 0.00, 1.2, 38), w("Queenstown", "New Zealand", 4, 0.50, 18, 2200, 0.10, 1.1, 44),
+        w("Revelstoke", "Canada", 3, 0.50, 19, 2200, 0.80, 1.1, 55), w("Riksgränsen", "Sweden", 8, 0.50, 20, 2300, 0.00, 0.8, 58),
+        w("Val d'Isère", "France", 6, 0.51, 20, 2300, 0.20, 1.3, 61), w("Stubai", "Austria", 1, 0.51, 21, 2400, 0.00, 1.3, 67),
+        w("Girdwood", "Alaska, USA", 2, 0.52, 22, 2400, 0.45, 1.2, 63), w("Wanaka", "New Zealand", 4, 0.53, 22, 2500, 0.05, 1.0, 72),
+        w("Courmayeur", "Italy", 7, 0.54, 23, 2500, 0.30, 1.5, 84), w("Portillo", "Chile", 1, 0.54, 24, 2600, 0.00, 1.4, 88),
+        w("Chamonix", "France", 1, 0.55, 25, 2600, 0.15, 1.5, 79), w("Valdez", "Alaska, USA", 2, 0.56, 26, 3000, 0.00, 1.5, 93),
     ]
-    static let targets = ["Valfréjus": 1403, "Gudauri": 1789, "Las Leñas": 2028, "Verbier": 1517, "Queenstown": 1375, "Riksgränsen": 1300, "Girdwood": 1084, "Chamonix": 871]
+    static let targets = [
+        "Valfréjus": 1403, "Livigno": 1618, "La Clusaz": 1594, "Gudauri": 1789, "Bansko": 1911, "Les Arcs": 1778,
+        "Las Leñas": 2028, "Åre": 1787, "Bariloche": 2025, "Mürren": 1549, "Verbier": 1517, "Voss": 1733,
+        "Tignes": 1476, "Queenstown": 1375, "Revelstoke": 1583, "Riksgränsen": 1300, "Val d'Isère": 1386, "Stubai": 1261,
+        "Girdwood": 1084, "Wanaka": 962, "Courmayeur": 801, "Portillo": 917, "Chamonix": 871, "Valdez": 928,
+    ]
 }
 
 extension World {

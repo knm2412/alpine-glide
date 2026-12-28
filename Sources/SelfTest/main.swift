@@ -493,6 +493,19 @@ do {
             for i in 0..<600 { let q = z + 110 - Double(i) * 17 / 60; m.place((Snow.pathCenter(q) + lane, q), heading: 0, speed: 17); h.step(m, from: q + 17 / 60, dt: 1 / 60.0, safe: true); if q - z < 1 { break } }
             let p = h.strip(0)!, at = Snow.pathCenter(z) + lane; check(p.from < at && p.to > at, String(format: "%.0f m from the middle, your line runs through where they waddle", lane))
         }
+        // They run at you: hold a line, or drift, and they get you. Turn late and they don't. They never go faster than they waddle.
+        func chase(_ path: (Double) -> Double) -> (hit: Bool, fastest: Double, up: Double) {
+            let h = Penguins(), m = SkiMotion(), z = Penguins.line(0); var out = (hit: false, fastest: 0.0, up: 0.0), last = h.trio(0)[1]
+            for i in 0..<900 {
+                let q = z + 110 - Double(i) * 13 / 60, from = q + 13 / 60; if q < z - 2 { break }; m.place((Snow.pathCenter(q) + path(q - z), q), heading: 0, speed: 13); h.step(m, from: from, dt: 1 / 60.0, safe: false)
+                if h.news == .hit { out.hit = true; break }; let p = h.trio(0)[1]; if i > 0 { out.fastest = max(out.fastest, hypot(p.x - last.x, p.z - last.z) * 60) }; out.up = max(out.up, p.z - z); last = p
+            }
+            return out
+        }
+        let held = [-6.0, -3, 0, 3, 6].map { x in chase { _ in x } }, drift = [-1.0, 1].map { s in chase { s * (4 - $0 / 25) } }, late = [-1.0, 1].map { s in chase { s * min(max(24 - $0, 0) * 0.35, 6) } }
+        check((held + drift).allSatisfy { $0.hit }, "the penguins run into you if you hold your line or only drift")
+        check(late.allSatisfy { !$0.hit }, "a late turn gets around them")
+        check((held + drift + late).allSatisfy { $0.fastest < Penguins.pace + 0.01 && $0.up <= Penguins.upTo + 0.01 } && held[2].up > 3, String(format: "they come up the hill to meet you, no faster than they waddle: %.2f m/s", held[2].fastest))
         // Off a jump, even the longest flight lands before it.
         check(flown.allSatisfy { $0 + Snow.rampLength < Penguins.at - 15 }, "there is room to dodge after every landing")
     }

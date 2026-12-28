@@ -18,12 +18,12 @@ final class Renderer {
 
     private let lib: MTLLibrary
     private var pipes: [String: MTLRenderPipelineState] = [:]
-    private let trackPipe: MTLComputePipelineState, noisePipe: MTLComputePipelineState
+    private let trackPipe: MTLComputePipelineState, noisePipe: MTLComputePipelineState, heightPipe: MTLComputePipelineState, reliefPipe: MTLComputePipelineState
     private let depthWrite: MTLDepthStencilState, shadowDepth: MTLDepthStencilState
     private let lightTrees: [(buf: MTLBuffer, n: Int)]
     private let meshes: [(buf: MTLBuffer, n: Int)]            // tree, tree, pole, ski
     private let patch: Grid, far: Grid, mount: Grid
-    private var tracks: MTLTexture!, noise: MTLTexture!, carved = false, prevTrack: SIMD2<Double>?, prevSki: [F4]?, prevOrigin = SIMD2<Double>(0, 0)
+    private var tracks: MTLTexture!, noise: MTLTexture!, heights: MTLTexture!, relief: MTLTexture!, ring: F4?, carved = false, prevTrack: SIMD2<Double>?, prevSki: [F4]?, prevOrigin = SIMD2<Double>(0, 0)
     private let shNear: MTLTexture, shFar: MTLTexture
     private var t: [String: MTLTexture] = [:], size = SIMD2(0, 0)
     private let blurA: MPSImageGaussianBlur, blurB: MPSImageGaussianBlur
@@ -49,6 +49,7 @@ final class Renderer {
         let library = try d.makeLibrary(source: String(contentsOf: url, encoding: .utf8), options: nil)
         lib = library
         noisePipe = try d.makeComputePipelineState(function: library.makeFunction(name: "noiseFill")!)
+        heightPipe = try d.makeComputePipelineState(function: library.makeFunction(name: "ringHeight")!); reliefPipe = try d.makeComputePipelineState(function: library.makeFunction(name: "ringRelief")!)
         trackPipe = try d.makeComputePipelineState(function: library.makeFunction(name: "trackUpdate")!)
         func ds(_ f: MTLCompareFunction) -> MTLDepthStencilState {
             let s = MTLDepthStencilDescriptor(); s.depthCompareFunction = f; s.isDepthWriteEnabled = true; return d.makeDepthStencilState(descriptor: s)!
@@ -59,13 +60,14 @@ final class Renderer {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
         meshes = load(models); lightTrees = load([5, 23].map { MeshBuilder.tree(seed: $0, light: true) })
-        patch = Grid(d, 340, 340); far = Grid(d, 340, 340); mount = Grid(d, 560, 90)
+        patch = Grid(d, 340, 340); far = Grid(d, 340, 340); mount = Grid(d, 901, 190)
         func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ u: MTLTextureUsage) -> MTLTexture {
             let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
             x.usage = u; x.storageMode = .private; return d.makeTexture(descriptor: x)!
         }
         tracks = tex(.r16Float, 2048, 2048, [.shaderRead, .shaderWrite])
         noise = tex(.rg16Unorm, 1024, 1024, [.shaderRead, .shaderWrite])
+        heights = tex(.r16Unorm, 2048, 2048, [.shaderRead, .shaderWrite]); relief = tex(.rgba8Unorm, 2048, 2048, [.shaderRead, .shaderWrite])
         shNear = tex(.depth32Float, 2048, 2048, [.renderTarget, .shaderRead]); shFar = tex(.depth32Float, 3072, 3072, [.renderTarget, .shaderRead])
         blurA = MPSImageGaussianBlur(device: d, sigma: 3.5); blurB = MPSImageGaussianBlur(device: d, sigma: 18)
         blurA.edgeMode = .clamp; blurB.edgeMode = .clamp
@@ -142,6 +144,11 @@ final class Renderer {
         let dst = tracks
         let ce = cb.makeComputeCommandEncoder()!
         if !carved { ce.setComputePipelineState(noisePipe); ce.setTexture(noise, index: 0); ce.dispatchThreads(MTLSize(width: 1024, height: 1024, depth: 1), threadsPerThreadgroup: MTLSize(width: 32, height: 16, depth: 1)) }
+        if ring != u.peak {      // new mountains, once for each place
+            let all = MTLSize(width: 2048, height: 2048, depth: 1), group = MTLSize(width: 32, height: 16, depth: 1); ring = u.peak
+            ce.setComputePipelineState(heightPipe); ce.setTexture(heights, index: 0); ce.setBytes(&u.peak, length: 16, index: 0); ce.dispatchThreads(all, threadsPerThreadgroup: group)
+            ce.setComputePipelineState(reliefPipe); ce.setTexture(relief, index: 1); ce.dispatchThreads(all, threadsPerThreadgroup: group)
+        }
         ce.setComputePipelineState(trackPipe); ce.setTexture(dst, index: 0); ce.setBytes(&u, length: UL, index: 0)
         func carve(_ a: SIMD2<Float>, _ b: SIMD2<Float>) {      // a rectangle of ground, in metres. It may run off the edge of the texture, which repeats.
             let k = 2048 / 24 as Float; var from = SIMD2<Int32>(Int32((a.x * k).rounded(.down)) - 1, Int32((a.y * k).rounded(.down)) - 1)
@@ -197,14 +204,14 @@ final class Renderer {
         gp.depthAttachment.texture = t["depth"]; gp.depthAttachment.loadAction = .clear; gp.depthAttachment.clearDepth = 0; gp.depthAttachment.storeAction = .store
         let e = cb.makeRenderCommandEncoder(descriptor: gp)!
         e.setDepthStencilState(depthWrite); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
-        e.setVertexTexture(dst, index: 0); e.setFragmentTexture(dst, index: 0)
+        e.setVertexTexture(dst, index: 0); e.setVertexTexture(heights, index: 1); e.setFragmentTexture(dst, index: 0)
         e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); if !skip.contains("trees") { e.setRenderPipelineState(pipes["trees"]!); forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees); e.setRenderPipelineState(pipes["mesh"]!) }; for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
         for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] where !skip.contains(n) { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
         e.endEncoding()
         // Colours the snow, once for each pixel that shows it.
         let sp = MTLRenderPassDescriptor(); for (i, n) in ["ga", "gb"].enumerated() { sp.colorAttachments[i].texture = t[n]; sp.colorAttachments[i].loadAction = .load; sp.colorAttachments[i].storeAction = .store }
         let se = cb.makeRenderCommandEncoder(descriptor: sp)!
-        se.setRenderPipelineState(pipes["snow"]!); se.setVertexBytes(&u, length: UL, index: 2); se.setFragmentBytes(&u, length: UL, index: 0); se.setFragmentTexture(dst, index: 0); se.setFragmentTexture(t["depth"], index: 1); se.setFragmentTexture(noise, index: 2)
+        se.setRenderPipelineState(pipes["snow"]!); se.setVertexBytes(&u, length: UL, index: 2); se.setFragmentBytes(&u, length: UL, index: 0); se.setFragmentTexture(dst, index: 0); se.setFragmentTexture(t["depth"], index: 1); se.setFragmentTexture(noise, index: 2); se.setFragmentTexture(heights, index: 3); se.setFragmentTexture(relief, index: 4)
         if !skip.contains("snow") { se.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3) }; se.endEncoding()
 
         func pass(_ name: String, _ out: MTLTexture, _ inputs: [MTLTexture?]) {
@@ -261,7 +268,7 @@ final class Renderer {
         func sway(_ t: TrailShape) -> F4 { F4(Float(t.amp1), Float(t.len1), Float(t.amp2), Float(t.len2)) }
         u.ta0 = sway(now0); u.ta1 = sway(then)
         u.tb0 = F4(Float(now0.width), Float(now0.length), Float(now0.phase), Float(Snow.start)); u.tb1 = F4(Float(then.width), Snow.next == nil && !now0.isOpen ? 0 : Float(then.length), Float(then.phase), 0)
-        u.form = F4(Float(Snow.jump?.lip ?? 0), Float(Snow.steps), w.sport == nil ? 260 : 560, 0)
+        u.form = F4(Float(Snow.jump?.lip ?? 0), Float(Snow.steps), w.sport == nil ? 260 : 560, w.trees)
         u.marks = F4(0, 0, Snow.lanes ? 1 : 0, Float(Snow.rampEvery))
         if let j = Snow.jump {
             u.marks.x = Float(j.kAt); u.marks.y = Float(j.sizeAt); let p = j.pieces.map { F4(Float($0.s), Float($0.drop), Float($0.slope), Float($0.bend)) }

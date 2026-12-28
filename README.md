@@ -41,7 +41,7 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 The speedometer climbs faster than the skis really move, so it feels quick but stays steerable.
 
-**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 25 points banked earns a coin, and coins buy skis.
+**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 25 points banked earns a coin, and coins buy skis. The Coin Shop gives them away free too.
 
 **You have to catch every air trick before you land, or you wipe out.** The colour drains away, time slows down, and you are WASTED.
 
@@ -120,7 +120,7 @@ Board School teaches 19 snowboard tricks:
 | Flick back and to one side | Rodeo Flip |
 
 ## Ski Jumping
-Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersund and Planica.
+24 hills, from a 50 m practice hill to the 200 m ski flying hills at Kulm, Vikersund and Planica. Apart from the practice hill they all exist, and use their real K point and hill size.
 
 1. Press Space to go. Pulling back on the ramp makes you faster.
 2. Throw both fingers forward when the bar is in the green. The golden spot near the end sends you furthest. Time slows down for it, and you still fly past the K point if you miss it.
@@ -128,7 +128,7 @@ Eight hills, from a 50 m practice hill to the 200 m ski flying hills at Vikersun
 4. Push one finger forward just before you land for more style points.
 
 ## Speed Flying
-A small parachute, eight courses, and rings to fly through. Skimming close to the snow scores too.
+A small parachute, 24 courses from Valfréjus to Valdez, and rings to fly through. Skimming close to the snow scores too.
 
 - **Climb or dive:** pull both fingers back or push them forward
 - **Turn:** slide both fingers sideways
@@ -140,11 +140,12 @@ A small parachute, eight courses, and rings to fly through. Skimming close to th
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
 
 - **Ski School:** lessons for every trick
-- **Training:** an endless park just for fun. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side across your path without stopping. Go around, or throw your fingers to jump over them for bonus points
+- **Training:** an endless park just for fun. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Skis:** 300 designs to buy with coins, all together in one tab you scroll with two fingers, or sorted into Classic, Animals, Nature, Fun and Wild, and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
+- **Coin Shop:** free coins. Click a pack, from 1,000 to 1,000,000, and they are yours. Nothing costs money
 - **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound

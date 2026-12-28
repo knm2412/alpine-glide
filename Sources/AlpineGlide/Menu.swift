@@ -4,15 +4,15 @@ import SkiInput
 
 enum Page: Int, CaseIterable {
     // Learn, play, your own things, then the rest.
-    case school, training, ski, trails, hills, jumping, flying, skis, flags, stats, settings, quit
-    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
-    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .flags, .stats, .settings]     // the others start a run straight away
+    case school, training, ski, trails, hills, jumping, flying, skis, coins, flags, stats, settings, quit
+    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -29,7 +29,7 @@ extension HUD {
             .draw(at: CGPoint(x: 60, y: H - 116))
 
         warm()
-        if g.page != .skis || g.editing { scrollEnd = 0 }
+        if g.page != .jumping && g.page != .flying && (g.page != .skis || g.editing) { scrollEnd = 0 }
         gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
         let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.allCases.count) - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
@@ -37,13 +37,20 @@ extension HUD {
         let cross = NSBezierPath(); for k in [CGFloat(-1), 1] { cross.move(to: CGPoint(x: x.minX + 19, y: x.midY - 6 * k)); cross.line(to: CGPoint(x: x.minX + 31, y: x.midY + 6 * k)) }
         cross.lineWidth = 3; cross.lineCapStyle = .round; NSColor.white.setStroke(); cross.stroke()
         text("Close", CGPoint(x: x.minX + 43, y: x.midY - 11), 17, .bold)
-        coins(g.profile.coins, CGPoint(x: x.minX - 24, y: H - 86), 24, align: 1)
+        // Your coins. Clicking them opens the coin shop.
+        let full = coinWidth(g.profile.coins, 24), size = 24 * min(1, (x.minX - 12 - 954 - 28) / full), purse = CGRect(x: x.minX - 12 - full * size / 24 - 28, y: x.minY, width: full * size / 24 + 28, height: x.height)
+        option(purse, "purse", .page(.coins), Page.coins.color, selected: false, radius: 21)
+        coins(g.profile.coins, CGPoint(x: purse.maxX - 14, y: purse.midY - size * 0.62), size, align: 1)
+        if let q = paid {        // the coins just added float down from the total
+            let t = CACurrentMediaTime() - q.at
+            if t < 1.6 { text("+\(q.coins.formatted())", CGPoint(x: purse.maxX - 14, y: purse.minY - 26 - 10 * CGFloat(1 - exp(-t * 6))), 20, .heavy, HUD.gold.withAlphaComponent(CGFloat(min(1, (1.6 - t) / 0.5))), align: 1) } else { paid = nil }
+        }
         for p in Page.allCases {
             let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .coins ? "Free" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -56,6 +63,7 @@ extension HUD {
         case .jumping, .flying: sportPage(a, g, page)
         case .skis:
             if g.editing { makerPage(a, g) } else { shopPage(a, g) }
+        case .coins: coinPage(a, g)
         case .flags:
             grid(a, count: Flag.all.count, cols: 6, h: min((a.height - 44) / 4 - 12, 124), title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
                 let f = Flag.all[i], k = min((r.width - 20) / 133, (r.height - 40) / 74)
@@ -297,10 +305,46 @@ extension HUD {
         }
         heading(a, a.minY + CGFloat(rows) * (h + gap) + 8, title)
     }
+    /// Lets rows of cards scroll inside `view` when they don't all fit, with a bar beside them. `row` says which row a card is in. Clips to the view, so the caller saves and restores the graphics state.
+    func scrolls(_ view: CGRect, rows: Int, _ ch: CGFloat, _ gap: CGFloat, row: (String) -> Int?) {
+        let step = ch + gap; scrollEnd = max(CGFloat(rows) * step - gap - view.height, 0)
+        if focus != scrolledTo {       // the arrow keys bring their row into view
+            scrolledTo = focus; if mouse == nil, let n = focus.flatMap(row) { let top = CGFloat(n) * step; scroll = min(max(scroll, top + ch + 26 - view.height), max(top - 26, 0)) }
+        }
+        scroll = min(max(scroll, 0), scrollEnd); guard scrollEnd > 0 else { return }
+        let bar = CGRect(x: view.maxX + 14, y: view.minY, width: 6, height: view.height), h = bar.height * view.height / (view.height + scrollEnd)
+        NSColor(white: 1, alpha: 0.16).setFill(); NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
+        NSColor(white: 1, alpha: 0.80).setFill(); NSBezierPath(roundedRect: CGRect(x: bar.minX, y: bar.maxY - h - (bar.height - h) * scroll / scrollEnd, width: 6, height: h), xRadius: 3, yRadius: 3).fill()
+        NSBezierPath(rect: view).addClip()
+    }
+    /// Free coins. There is nothing to pay: a click adds them.
+    private func coinPage(_ a: CGRect, _ g: GameState) {
+        heading(a, a.maxY - 28, "Coin Shop")
+        text("Every pack is free. Click one and the coins are yours, as often as you like.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        let gap: CGFloat = 14, cw = min((a.width - gap * 2) / 3, 340), ch = min((a.height - 76) / 2 - gap, 250)
+        for (i, q) in Profile.packs.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + gap), y: a.maxY - 76 - CGFloat(i / 3 + 1) * (ch + gap) + gap, width: cw, height: ch)
+            option(r, "pack\(i)", .pack(i), Page.coins.color, selected: false, radius: 12)
+            pile(CGRect(x: r.minX + 20, y: r.minY + 74, width: r.width - 40, height: r.height - 92), rows: i + 1)
+            text(q.name, CGPoint(x: r.minX + 16, y: r.minY + 40), 14, .semibold, NSColor(white: 1, alpha: 0.85)); text(q.coins.formatted(), CGPoint(x: r.minX + 16, y: r.minY + 12), 22, .heavy)
+            let tag = CGRect(x: r.maxX - 82, y: r.minY + 16, width: 66, height: 28); HUD.green.setFill(); NSBezierPath(roundedRect: tag, xRadius: 14, yRadius: 14).fill()
+            text("FREE", CGPoint(x: tag.midX, y: tag.midY - 8), 14, .heavy, NSColor(srgbRed: 0.02, green: 0.16, blue: 0.08, alpha: 1), align: 0.5)
+        }
+    }
+    /// Coins lying in a heap, with one more row for each bigger pack.
+    private func pile(_ p: CGRect, rows: Int) {
+        let d = min(p.height / 3.6, p.width / 6.4), up = d * 0.50, dark = NSColor(srgbRed: 0.62, green: 0.38, blue: 0.03, alpha: 1), gold = NSColor(srgbRed: 1, green: 0.78, blue: 0.20, alpha: 1), light = NSColor(srgbRed: 1, green: 0.92, blue: 0.55, alpha: 1)
+        for y in (0..<rows).reversed() { for i in 0..<(rows - y) {        // the back of the heap first
+            let c = CGRect(x: p.midX + (CGFloat(i) - CGFloat(rows - y - 1) / 2) * d * 1.04 - d / 2, y: p.minY + CGFloat(y) * up, width: d, height: d)
+            dark.setFill(); NSBezierPath(ovalIn: c).fill(); gold.setFill(); NSBezierPath(ovalIn: c.insetBy(dx: d * 0.06, dy: d * 0.06)).fill()
+            dark.setStroke(); let ring = NSBezierPath(ovalIn: c.insetBy(dx: d * 0.20, dy: d * 0.20)); ring.lineWidth = d * 0.05; ring.stroke()
+            light.setStroke(); let shine = NSBezierPath(); shine.appendArc(withCenter: CGPoint(x: c.midX, y: c.midY), radius: d * 0.38, startAngle: 100, endAngle: 170); shine.lineWidth = d * 0.05; shine.lineCapStyle = .round; shine.stroke()
+        } }
+    }
     /// The shop: a tab for each shelf of designs, and one for your own. Skis and snowboard share them all.
     private func shopPage(_ a: CGRect, _ g: GameState) {
         let p = g.profile, yours = g.shelf >= Skin.yours, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin", tabs = Skin.shelves.map(\.name) + ["Your own"], tw = min((a.width - 8 * CGFloat(tabs.count - 1)) / CGFloat(tabs.count), 190)
-        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "\(gear("Your skis", "Your snowboards")). \(rate)")
+        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. They are free in the Coin Shop" : "\(gear("Your skis", "Your snowboards")). \(rate)")
         for (i, name) in tabs.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i) * (tw + 8), y: a.maxY - 82, width: tw, height: 40)
             option(r, "shelf\(i)", .shelf(i), Page.skis.color, selected: g.shelf == i, radius: 9)
@@ -310,21 +354,11 @@ extension HUD {
         let own = p.made.indices.map { Skin.custom + $0 } + [Skin.draft], all = g.shelf == 0, list = yours ? own : Skin.shelves[g.shelf].skins + (all ? own : [])
         // More than three rows scroll. A little of the next one always shows, so you can tell that there is more.
         let gap: CGFloat = 12, view = CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - 96), cols = 7, rows = (list.count + cols - 1) / cols, more = rows > 3
-        let cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), ch = min(view.height / (more ? 3.25 : 3) - gap, 158), step = ch + gap
-        scrollEnd = more ? max(CGFloat(rows) * step - gap - view.height, 0) : 0
-        if focus != scrolledTo {       // the arrow keys bring their row into view
-            scrolledTo = focus; if mouse == nil, let n = list.firstIndex(where: { "skin\($0)" == focus }) { let top = CGFloat(n / cols) * step; scroll = min(max(scroll, top + ch + 26 - view.height), max(top - 26, 0)) }
-        }
-        scroll = min(max(scroll, 0), scrollEnd)
+        let cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), ch = min(view.height / (more ? 3.25 : 3) - gap, 158)
         NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
-        if scrollEnd > 0 {
-            let bar = CGRect(x: a.maxX + 14, y: view.minY, width: 6, height: view.height), h = bar.height * view.height / (view.height + scrollEnd)
-            NSColor(white: 1, alpha: 0.16).setFill(); NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
-            NSColor(white: 1, alpha: 0.80).setFill(); NSBezierPath(roundedRect: CGRect(x: bar.minX, y: bar.maxY - h - (bar.height - h) * scroll / scrollEnd, width: 6, height: h), xRadius: 3, yRadius: 3).fill()
-            NSBezierPath(rect: view).addClip()
-        }
+        scrolls(view, rows: rows, ch, gap) { id in list.firstIndex { "skin\($0)" == id }.map { $0 / cols } }
         for (n, id) in list.enumerated() {
-            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: view.maxY + scroll - CGFloat(n / cols) * step - ch, width: cw, height: ch); if more && !r.intersects(view) { continue }
+            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: view.maxY + scroll - CGFloat(n / cols) * (ch + gap) - ch, width: cw, height: ch); if more && !r.intersects(view) { continue }
             let k = p.design(id), new = id == Skin.draft
             option(r, "skin\(id)", new ? .make(true) : .skin(id), Page.skis.color, selected: id == p.skin, radius: 12); if more { hits[hits.count - 1].rect = r.intersection(view) }
             // The front of the skis, or most of the board, close enough to see the design.
@@ -421,7 +455,7 @@ extension HUD {
         let b = CGRect(x: r.maxX + 8, y: r.minY, width: w, height: 46)
         option(b, "unmade", .make(false), color, selected: false); text("Back", CGPoint(x: b.midX, y: b.midY - 12), 19, .bold, align: 0.5)
         let short = Skin.makePrice - p.coins
-        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
+        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it. They are free in the Coin Shop" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
     }
     private func flagArt(_ p: CGPoint, _ c: F3, _ style: Float, _ k: CGFloat) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74 * k).fill()
