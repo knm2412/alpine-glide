@@ -160,6 +160,9 @@ extension Skin {
         case 58:        // carbon fibre
             let i: Float = floor(x / 0.008); let j: Float = floor(z / 0.008); let over: Float = step(fract((i + j) * 0.25), 0.4)
             let s: Float = abs((over > 0.5 ? fract(x / 0.008) : fract(z / 0.008)) - 0.5); g = over * 0.20 + 0.10 - 0.12 * s; g = max(g, step(abs(x), 0.0045))
+        case 93:        // carbon fibre with a rainbow running through the weave
+            let i: Float = floor(x / 0.008); let j: Float = floor(z / 0.008); let over: Float = step(fract((i + j) * 0.25), 0.4)
+            let s: Float = abs((over > 0.5 ? fract(x / 0.008) : fract(z / 0.008)) - 0.5); g = over * 0.62 + 0.10 - 0.16 * s; g = max(g, step(abs(x), 0.0045)); c = hue(z * 1.5 + x * 2.0)
         case 59:        // two-tone
             g = 1.0; c = blend(c, rgb(c.z, c.x, c.y), smooth(-0.70, 0.55, z))
         case 60:        // butterflies
@@ -385,7 +388,7 @@ extension Skin {
         Skin(name: "Rose", left: F3(0.98, 0.38, 0.6), right: F3(0.98, 0.06, 0.45), pattern: 1, price: 800),
         Skin(name: "Forest", left: F3(0.02, 0.26, 0.09), right: F3(0.02, 0.52, 0.12), pattern: 0, price: 900),
         Skin(name: "Ocean Stripe", left: F3(0.02, 0.52, 0.55), right: F3(0.1, 0.62, 0.95), pattern: 0, price: 900),
-        Skin(name: "Plum Stripe", left: F3(0.32, 0.05, 0.82), right: F3(0.72, 0.05, 0.8), pattern: 0, price: 1000),
+        Skin(name: "Rainbow Carbon", left: F3(0.90, 0.10, 0.60), right: F3(0.05, 0.60, 0.80), pattern: 93, price: 9500),
         Skin(name: "Mono", left: F3(0.9, 0.9, 0.9), right: F3(0.28, 0.31, 0.36), pattern: 0, price: 1100),
         Skin(name: "Red Check", left: F3(0.9, 0.02, 0.03), right: F3(0.9, 0.02, 0.03), pattern: 2, price: 1200),
         Skin(name: "Blue Check", left: F3(0.02, 0.18, 0.92), right: F3(0.02, 0.18, 0.92), pattern: 2, price: 1200),
@@ -577,9 +580,9 @@ extension Skin {
     static let kinds: [(name: String, skins: [Int])] = [
         ("Classic", ["Classic", "Ember", "Mint", "Arrow", "Neon", "Checkmate", "Lumberjack", "Bumblebee", "Blackout", "Midnight", "Glacier", "Cobalt",
             "Ruby", "Slalom", "Peach Fizz", "Voltage", "Clubhouse", "Cotton Candy", "Argyle", "Carbon", "Red Carbon", "Emerald", "Sunshine", "Snow White",
-            "Grape", "Tangerine", "Blueberry", "Rose", "Forest", "Ocean Stripe", "Plum Stripe", "Mono", "Red Check", "Blue Check", "Mint Check", "Rose Zigzag",
+            "Grape", "Tangerine", "Blueberry", "Rose", "Forest", "Ocean Stripe", "Mono", "Red Check", "Blue Check", "Mint Check", "Rose Zigzag",
             "Lime Zigzag", "Barber", "Candy Stripe", "Navy Stripe", "Green Stripe", "Gold Arrow", "Violet Arrow", "Ice Arrow", "Racing Green", "Racing Blue", "Racing Orange", "Blue Flannel",
-            "Green Flannel", "Houndstooth", "Red Hound", "Brick", "Highland", "Royal Tartan", "Layers", "Sherbet", "Blue Carbon", "Gold Carbon", "Oak", "Cubes"]),
+            "Green Flannel", "Houndstooth", "Red Hound", "Brick", "Highland", "Royal Tartan", "Layers", "Sherbet", "Blue Carbon", "Gold Carbon", "Rainbow Carbon", "Oak", "Cubes"]),
         ("Animals", ["Tiger", "Zebra", "Moo", "Dragon", "Paw Prints", "Husky", "Ladybug", "Goldfish", "Beetle", "Penguins", "Penguin Party", "Giraffe",
             "Shark", "Piranha", "Leopard", "Python", "Snow Leopard", "Mermaid", "Viper", "Peacock", "Pink Leopard", "Duckling", "Duck Pond", "Kitty",
             "Ginger Cat", "Alley Cat", "Clownfish", "Reef", "Fishbowl", "Butterfly", "Monarch", "Garden Wings", "Good Dog", "Chew Toy", "Dino Bones", "Bats",

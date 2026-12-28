@@ -451,6 +451,10 @@ static __attribute__((noinline)) float4 morePaint(int pat, float x, float z, flo
         float i = floor(x / 0.008); float j = floor(z / 0.008); float over = step(fract((i + j) * 0.25), 0.4); float s = abs((over > 0.5 ? fract(x / 0.008) : fract(z / 0.008)) - 0.5);
         g = over * 0.20 + 0.10 - 0.12 * s; g = max(g, step(abs(x), 0.0045));
         break; }
+    case 93: {      // carbon fibre with a rainbow running through the weave
+        float i = floor(x / 0.008); float j = floor(z / 0.008); float over = step(fract((i + j) * 0.25), 0.4); float s = abs((over > 0.5 ? fract(x / 0.008) : fract(z / 0.008)) - 0.5);
+        g = over * 0.62 + 0.10 - 0.16 * s; g = max(g, step(abs(x), 0.0045)); c = hue(z * 1.5 + x * 2.0);
+        break; }
     case 59: {      // two-tone
         g = 1.0; c = blend(c, rgb(c.z, c.x, c.y), smooth(-0.70, 0.55, z));
         break; }
