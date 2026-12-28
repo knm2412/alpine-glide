@@ -450,6 +450,169 @@ static __attribute__((noinline)) float4 morePaint(int pat, float x, float z, flo
     case 59: {      // two-tone
         g = 1.0; c = blend(c, rgb(c.z, c.x, c.y), smooth(-0.70, 0.55, z));
         break; }
+    case 60: {      // butterflies
+        float v = (0.5 - fract(z * 12.0)) / 12.0; float ax = abs(x); float wings = max(oval(ax - 0.0135, v - 0.0080, 0.0130, 0.0115), oval(ax - 0.0100, v + 0.0100, 0.0090, 0.0095));
+        float body = oval(x, v, 0.0026, 0.0170); g = max(wings, body); c = blend(c, c * 0.35, max(oval(ax - 0.0150, v - 0.0090, 0.0068, 0.0060), oval(ax - 0.0105, v + 0.0105, 0.0045, 0.0048)));
+        c = blend(c, rgb(0.95, 0.95, 0.92), max(oval(ax - 0.0155, v - 0.0095, 0.0034, 0.0030), body));
+        break; }
+    case 61: {      // fish
+        float v = (0.5 - fract(z * 10.0)) / 10.0; float ax = abs(x); float body = oval(x, v - 0.0080, 0.0165, 0.0250);
+        float tail = smooth(0.0010, -0.0010, ax + (v + 0.0100) * 0.62) * step(-0.0370, v); g = 1.0; c = blend(c, rgb(1.0, 0.36, 0.01), max(body, tail));
+        c = blend(c, rgb(0.95, 0.95, 0.95), body * smooth(0.0040, 0.0028, abs(v - 0.0060))); c = blend(c, rgb(0.95, 0.95, 0.95), tail * smooth(0.0034, 0.0022, abs(v + 0.0220)));
+        c = blend(c, rgb(0.01, 0.01, 0.02), oval(ax - 0.0085, v - 0.0185, 0.0026, 0.0030));
+        break; }
+    case 62: {      // rubber ducks
+        float v = (0.5 - fract(z * 12.0)) / 12.0; g = 1.0; c = blend(c, rgb(1.0, 0.36, 0.01), oval(x - 0.0190, v - 0.0095, 0.0068, 0.0036));
+        c = blend(c, rgb(1.0, 0.74, 0.02), max(oval(x + 0.0030, v + 0.0110, 0.0210, 0.0130), oval(x - 0.0070, v - 0.0110, 0.0115, 0.0115)));
+        c = blend(c, rgb(0.95, 0.55, 0.01), oval(x + 0.0060, v + 0.0100, 0.0095, 0.0050)); c = blend(c, rgb(0.01, 0.01, 0.02), oval(x - 0.0100, v - 0.0140, 0.0022, 0.0026));
+        break; }
+    case 63: {      // cats
+        float v = (0.5 - fract(z * 12.5)) / 12.5; float ax = abs(x); float ears = smooth(0.0010, -0.0010, abs(ax - 0.0125) - (0.0255 - v) * 0.42) * step(0.0020, v);
+        float eyes = oval(ax - 0.0082, v + 0.0005, 0.0038, 0.0052); float hair = step(0.0110, ax) * smooth(0.0014, 0.0007, abs(abs(v + 0.0085) - 0.0024));
+        g = max(oval(x, v + 0.0040, 0.0215, 0.0175), ears) * (1.0 - max(eyes, hair)); c = blend(c, rgb(1.0, 0.20, 0.32), oval(x, v + 0.0085, 0.0030, 0.0022));
+        break; }
+    case 64: {      // bats
+        float v = (0.5 - fract(z * 14.0)) / 14.0; float ax = abs(x); float top = smooth(0.0010, -0.0010, v - 0.0125 + ax * 0.10);
+        float low = smooth(0.0010, -0.0010, ax * 0.22 - 0.0090 + 0.0060 * abs(sin(ax * 210.0)) - v); float ears = smooth(0.0008, -0.0008, abs(ax - 0.0038) - (0.0190 - v) * 0.35) * step(0.0050, v);
+        g = 1.0; c = blend(c, rgb(0.012, 0.010, 0.020), max(max(top * low * step(ax, 0.0315), ears), oval(x, v, 0.0068, 0.0125)));
+        c = blend(c, rgb(1.0, 0.85, 0.10), oval(ax - 0.0027, v - 0.0060, 0.0014, 0.0016));
+        break; }
+    case 65: {      // bones
+        float v = (0.5 - fract(z * 10.0)) / 10.0; float ax = abs(x); float shaft = smooth(0.0008, -0.0008, ax - 0.0055) * step(abs(v), 0.0260);
+        g = max(shaft, oval(ax - 0.0068, abs(v) - 0.0280, 0.0082, 0.0086));
+        break; }
+    case 66: {      // leaves
+        float v = (0.5 - fract(z * 12.0)) / 12.0; float ax = abs(x); float t = clamp((v + 0.0370) / 0.0720, 0.0, 1.0);
+        float vein = max(smooth(0.0014, 0.0006, ax), smooth(0.16, 0.08, abs(fract((v - ax * 0.9) * 105.0) - 0.5)));
+        g = smooth(0.0010, -0.0010, ax - 0.0230 * sin(3.14159 * t) * (1.15 - 0.45 * t)) * step(0.001, t) * step(t, 0.999); c = c * (1.0 - 0.62 * vein);
+        break; }
+    case 67: {      // sunrays
+        float q = (fract(z * 4.0) - 0.5) / 4.0; float r = len(x, q); float s = abs(fract(atan2(x, q) * 2.54648) - 0.5); g = 1.0; c = blend(c, rgb(1.0, 0.90, 0.66), smooth(0.22, 0.28, s));
+        c = blend(c, rgb(1.0, 0.80, 0.10), smooth(0.0215, 0.0200, r));
+        break; }
+    case 68: {      // raindrops
+        float n = floor(z * 16.0); float v = (0.5 - fract(z * 16.0)) / 16.0; float px = abs(x + (fract(n * 0.5) > 0.2 ? 0.0120 : -0.0120));
+        float tip = smooth(0.0010, -0.0010, px - (0.0250 - v) * 0.31) * step(-0.0040, v); g = max(oval(px, v + 0.0075, 0.0105, 0.0105), tip);
+        c = blend(c, rgb(0.95, 0.98, 1.0), oval(px - 0.0045, v + 0.0085, 0.0018, 0.0042));
+        break; }
+    case 69: {      // moon and stars
+        float v = (0.5 - fract(z * 11.0)) / 11.0; float moon = oval(x, v, 0.0240, 0.0240) * (1.0 - oval(x - 0.0105, v - 0.0050, 0.0200, 0.0200));
+        float s = sqrt(abs(x - 0.0130)) + sqrt(abs(v - 0.0050)); float k = sqrt(abs(x + 0.0190)) + sqrt(abs(abs(v) - 0.0340)); g = max(moon, max(smooth(0.114, 0.104, s), smooth(0.078, 0.070, k)));
+        break; }
+    case 70: {      // toadstools
+        float v = (0.5 - fract(z * 13.0)) / 13.0; float ax = abs(x); float cap = oval(x, v + 0.0010, 0.0245, 0.0250) * step(-0.0010, v);
+        float stem = smooth(0.0008, -0.0008, ax - 0.0095 + v * 0.10) * step(-0.0240, v) * step(v, 0.0); g = max(cap, stem);
+        c = blend(c, rgb(0.92, 0.88, 0.76), max(stem, cap * max(oval(x, v - 0.0140, 0.0056, 0.0048), oval(ax - 0.0145, v - 0.0065, 0.0044, 0.0040))));
+        break; }
+    case 71: {      // doughnuts
+        float v = (0.5 - fract(z * 13.0)) / 13.0; float r = len(x, v); float wavy = 0.0012 * sin(atan2(x, v) * 7.0); float i = floor(x / 0.0068); float j = floor(z / 0.0068);
+        float icing = smooth(0.0008, -0.0008, abs(r - 0.0165) - 0.0072 - wavy);
+        float bit = oval((fract(x / 0.0068) - 0.5) * 0.0068, (fract(z / 0.0068) - 0.5) * 0.0068, 0.0013, 0.0026) * step(0.35, noise(i, j)); g = smooth(0.0010, -0.0010, abs(r - 0.0165) - 0.0102);
+        c = blend(rgb(0.82, 0.48, 0.17), c, icing); c = blend(c, hue(noise(j + 2.0, i + 6.0)), bit * icing);
+        break; }
+    case 72: {      // ice cream
+        float v = (0.5 - fract(z * 9.5)) / 9.5; float ax = abs(x); float cone = smooth(0.0008, -0.0008, ax - (v + 0.0440) * 0.40) * step(v, 0.0020);
+        float grid = max(smooth(0.16, 0.08, abs(fract((x + v) * 130.0) - 0.5)), smooth(0.16, 0.08, abs(fract((x - v) * 130.0) - 0.5)));
+        float drip = smooth(0.0010, -0.0010, ax - 0.0200) * step(-0.0035 - 0.0030 * sin(x * 420.0), v) * step(v, 0.0120); float scoop = max(oval(x, v - 0.0130, 0.0210, 0.0190), drip);
+        float top = oval(x, v - 0.0350, 0.0064, 0.0064); g = max(cone, max(scoop, top)); c = blend(c, rgb(0.86, 0.52, 0.18) * (1.0 - 0.45 * grid), cone * (1.0 - scoop));
+        c = blend(c, rgb(0.85, 0.01, 0.05), top);
+        break; }
+    case 73: {      // strawberries
+        float v = (0.5 - fract(z * 12.5)) / 12.5; float ax = abs(x); float t = clamp((0.0100 - v) / 0.0400, 0.0, 1.0); float u = clamp((v - 0.0100) / 0.0110, 0.0, 1.0);
+        float berry = smooth(0.0010, -0.0010, ax - 0.0225 * (1.0 - t * t) * sqrt(1.0 - u * u)) * step(-0.0295, v) * step(v, 0.0205); float row = floor(v / 0.0085);
+        float seed = oval((fract(x / 0.0095 + fract(row * 0.5)) - 0.5) * 0.0095, (fract(v / 0.0085) - 0.5) * 0.0085, 0.0013, 0.0021);
+        float leaf = max(oval(ax - 0.0085, v - 0.0190, 0.0105, 0.0042), oval(x, v - 0.0240, 0.0026, 0.0070)); g = max(berry, leaf); c = blend(c, rgb(1.0, 0.78, 0.25), seed);
+        c = blend(c, rgb(0.05, 0.42, 0.05), leaf);
+        break; }
+    case 74: {      // bricks
+        float row = floor(z / 0.0200); float u = x / 0.0420 + fract(row * 0.5); float ex = (0.5 - abs(fract(u) - 0.5)) * 0.0420; float ez = (0.5 - abs(fract(z / 0.0200) - 0.5)) * 0.0200; g = 1.0;
+        c = blend(rgb(0.55, 0.52, 0.48), c * (0.62 + 0.38 * noise(floor(u), row)), smooth(0.0010, 0.0020, min(ex, ez)));
+        break; }
+    case 75: {      // houndstooth
+        float p = fract(x / 0.0240); float q = fract(z / 0.0240); float a = step(0.5, p); float b = step(0.5, q); float d = step(0.5, fract((p + q) * 2.0)); g = abs(a - b) < 0.5 ? a : d;
+        break; }
+    case 76: {      // bubbles
+        float row = floor(z / 0.0380); float u = x / 0.0380 + fract(row * 0.5) + 0.25; float h = noise(row, floor(u)); float px = (fract(u) - 0.5) * 0.0380;
+        float pz = (fract(z / 0.0380) - 0.5) * 0.0380; float r = 0.0085 + 0.0085 * h; float d = len(px, pz); float shine = oval(px - r * 0.40, pz + r * 0.40, r * 0.26, r * 0.20);
+        g = max(max(smooth(0.0022, 0.0012, abs(d - r)), 0.30 * smooth(r, r - 0.001, d)), shine); c = blend(c, rgb(0.95, 0.98, 1.0), shine);
+        break; }
+    case 77: {      // music notes
+        float n = floor(z * 13.0); float v = (0.5 - fract(z * 13.0)) / 13.0; float px = x + (fract(n * 0.5) > 0.2 ? 0.0080 : -0.0060); float ox = px + 0.0065; float oy = v + 0.0170;
+        float head = oval(ox * 0.92 + oy * 0.38, oy * 0.92 - ox * 0.38, 0.0100, 0.0070); float stem = smooth(0.0024, 0.0015, abs(px - 0.0010)) * step(-0.0170, v) * step(v, 0.0270);
+        float flag = smooth(0.0048, 0.0036, abs(v - 0.0230 + (px - 0.0010) * 0.85)) * step(0.0010, px) * step(px, 0.0150); g = 1.0 - max(head, max(stem, flag));
+        break; }
+    case 78: {      // ghosts
+        float v = (0.5 - fract(z * 13.0)) / 13.0; float ax = abs(x); float dome = oval(x, v - 0.0050, 0.0195, 0.0215) * step(0.0050, v);
+        float sheet = smooth(0.0008, -0.0008, ax - 0.0190) * step(-0.0260 + 0.0058 * abs(sin(x * 248.0)), v) * step(v, 0.0052);
+        float face = max(oval(ax - 0.0072, v - 0.0070, 0.0036, 0.0056), oval(x, v + 0.0045, 0.0034, 0.0044)); g = max(dome, sheet) * (1.0 - face);
+        break; }
+    case 79: {      // rockets
+        float v = (0.5 - fract(z * 8.5)) / 8.5; float ax = abs(x); float t = clamp((v + 0.0060) / 0.0480, -1.0, 1.0);
+        float hull = smooth(0.0010, -0.0010, ax - 0.0135 * (1.0 - t * t)) * step(-0.0260, v);
+        float fins = smooth(0.0010, -0.0010, ax - 0.0100 + (v + 0.0060) * 0.55) * step(-0.0300, v) * step(v, -0.0060);
+        float fire = smooth(0.0010, -0.0010, ax - (v + 0.0540) * 0.36) * step(v, -0.0260) * step(-0.0510, v); g = 1.0;
+        c = blend(c, blend(rgb(1.0, 0.80, 0.08), rgb(1.0, 0.18, 0.01), smooth(-0.0280, -0.0480, v)), fire); c = blend(c, rgb(0.85, 0.03, 0.03), fins); c = blend(c, rgb(0.92, 0.92, 0.94), hull);
+        c = blend(c, rgb(0.85, 0.03, 0.03), hull * step(0.0220, v)); c = blend(c, rgb(0.03, 0.30, 0.75), oval(x, v - 0.0080, 0.0062, 0.0062));
+        break; }
+    case 80: {      // flying saucers
+        float v = (0.5 - fract(z * 11.0)) / 11.0; float ax = abs(x); float dish = oval(x, v - 0.0060, 0.0285, 0.0082); float dome = oval(x, v - 0.0120, 0.0135, 0.0140) * step(0.0100, v);
+        float beam = smooth(0.0010, -0.0010, ax - 0.0060 + (v - 0.0020) * 0.45) * step(v, 0.0020) * step(-0.0400, v);
+        float lamp = max(oval(x, v - 0.0050, 0.0026, 0.0026), max(oval(ax - 0.0100, v - 0.0055, 0.0026, 0.0026), oval(ax - 0.0195, v - 0.0065, 0.0022, 0.0022)));
+        g = max(max(dish, dome), 0.45 * beam); c = blend(blend(c, rgb(0.45, 1.0, 0.35), beam * (1.0 - dish)), rgb(0.35, 0.85, 1.0), dome * (1.0 - dish)); c = blend(c, rgb(1.0, 0.90, 0.20), lamp);
+        break; }
+    case 81: {      // space bugs
+        float v = (0.5 - fract(z * 14.0)) / 14.0; float j = floor((0.0232 - v) / 0.0058); float k = floor(abs(x) / 0.0058 + 0.5); float a = j < 1.0 ? 8.0 : (j < 2.0 ? 4.0 : (j < 3.0 ? 15.0 : 27.0));
+        float b = j < 5.0 ? 63.0 : (j < 6.0 ? 47.0 : (j < 7.0 ? 40.0 : 6.0)); float m = j < 4.0 ? a : b; float lo = k < 1.0 ? 1.0 : (k < 2.0 ? 2.0 : 4.0);
+        float hi = k < 4.0 ? 8.0 : (k < 5.0 ? 16.0 : 32.0); float bit = floor(m / (k < 3.0 ? lo : hi)); g = step(0.25, fract(bit * 0.5)) * step(0.0, j) * step(j, 7.5) * step(k, 5.5);
+        break; }
+    case 82: {      // dice
+        float v = (0.5 - fract(z * 15.0)) / 15.0; float ax = abs(x); float av = abs(v); float d = len(max(ax - 0.0175, 0.0), max(av - 0.0175, 0.0));
+        float pips = max(oval(ax - 0.0120, av - 0.0120, 0.0044, 0.0044), oval(x, v, 0.0044, 0.0044)); g = smooth(0.0060, 0.0045, d) * (1.0 - pips);
+        break; }
+    case 83: {      // pumpkins
+        float v = (0.5 - fract(z * 13.0)) / 13.0; float ax = abs(x); float body = max(oval(ax - 0.0105, v + 0.0030, 0.0140, 0.0185), oval(x, v + 0.0030, 0.0110, 0.0195));
+        float eyes = smooth(0.0008, -0.0008, abs(ax - 0.0085) - (0.0085 - v) * 0.62) * step(0.0005, v);
+        float grin = smooth(0.0006, -0.0006, abs(v + 0.0095 - ax * 0.28) - 0.0036) * step(ax, 0.0155) * (1.0 - step(abs(ax - 0.0060), 0.0018) * step(-0.0085, v));
+        float stalk = smooth(0.0008, -0.0008, abs(x - (v - 0.0150) * 0.3) - 0.0032) * step(0.0140, v) * step(v, 0.0260); g = max(body * (1.0 - max(eyes, grin)), stalk);
+        c = c * (0.72 + 0.28 * smooth(0.0002, 0.0022, abs(ax - 0.0085))); c = blend(c, rgb(0.08, 0.38, 0.05), stalk);
+        break; }
+    case 84: {      // footballs
+        float v = (0.5 - fract(z * 14.0)) / 14.0; float r = len(x, v); float a = abs(fract(atan2(x, v) * 0.79577 + 0.5) - 0.5) / 0.79577; float b = 0.62832 - a;
+        float ball = oval(x, v, 0.0255, 0.0255); float mid = smooth(0.0088, 0.0076, r * cos(b)); float rim = smooth(0.0190, 0.0202, r * cos(a));
+        float seam = smooth(0.0014, 0.0007, r * sin(a)) * step(0.0080, r); g = 1.0; c = blend(c, rgb(0.93, 0.93, 0.93), ball); c = blend(c, rgb(0.015, 0.015, 0.02), ball * max(mid, max(rim, seam)));
+        break; }
+    case 85: {      // basketballs
+        float v = (0.5 - fract(z * 14.0)) / 14.0; float ax = abs(x); float line = min(min(ax, abs(v)), abs(len(ax - 0.0310, v) - 0.0190));
+        g = oval(x, v, 0.0255, 0.0255) * smooth(0.0007, 0.0016, line);
+        break; }
+    case 86: {      // wood
+        float w = x * 170.0 + 3.0 * sin(z * 6.0) + 1.6 * sin(z * 17.0 + x * 30.0); float f = 0.5 + 0.5 * sin(w + 1.2 * sin(w * 0.37)); g = 1.0; c = c * (0.42 + 0.58 * f);
+        break; }
+    case 87: {      // circuit board
+        float i = floor(x / 0.0200); float j = floor(z / 0.0200); float px = (fract(x / 0.0200) - 0.5) * (noise(i, j) > 0.5 ? 1.0 : -1.0); float pz = fract(z / 0.0200) - 0.5;
+        float d = abs(abs(px + pz) - 0.5) * 0.7071; float nx = 0.5 - abs(px); float nz = 0.5 - abs(pz); float node = min(len(nx, pz), len(px, nz));
+        g = max(smooth(0.10, 0.06, d) * step(0.13, node), smooth(0.05, 0.02, abs(node - 0.15))); g = max(g, 0.10);
+        break; }
+    case 88: {      // low poly
+        float i = floor(x / 0.0340 + 0.5); float j = floor(z / 0.0340); float p = fract(x / 0.0340 + 0.5); float q = fract(z / 0.0340); float flip = fract((i + j) * 0.5) > 0.2 ? 1.0 : 0.0;
+        float s = step(1.0, (flip > 0.5 ? 1.0 - p : p) + q); g = 0.16 + 0.84 * noise(i * 2.0 + s, j);
+        break; }
+    case 89: {      // diagonal stripes
+        g = 1.0; c = blend(rgb(0.92, 0.92, 0.92), c, smooth(0.23, 0.27, abs(fract((z + x) * 13.0) - 0.5)));
+        break; }
+    case 90: {      // bands
+        float n = floor(z * 24.0); float k = n - 3.0 * floor(n / 3.0); g = 1.0; c = k < 1.0 ? c : (k < 2.0 ? c * 0.40 : blend(c, rgb(0.95, 0.95, 0.95), 0.72));
+        break; }
+    case 91: {      // cubes
+        float sx = x / 0.0300; float sz = z / 0.0300; float ax = fract(sx) - 0.5; float az = (fract(sz / 1.73205) - 0.5) * 1.73205; float bx = fract(sx + 0.5) - 0.5;
+        float bz = (fract(sz / 1.73205 + 0.5) - 0.5) * 1.73205; float near = step(len(ax, az), len(bx, bz)); float hx = bx + (ax - bx) * near; float hz = bz + (az - bz) * near;
+        float a = fract(atan2(hx, hz) / 6.28318 + 0.16667) * 3.0; g = 1.0; c = a < 1.0 ? c * 0.22 : (a < 2.0 ? c * 0.55 : blend(c, rgb(1.0, 1.0, 1.0), 0.15));
+        break; }
+    case 92: {      // tartan
+        float a = step(abs(fract(x * 18.0 + 0.25) - 0.5), 0.24); float b = step(abs(fract(z * 10.0) - 0.5), 0.24); g = 0.16 + 0.42 * a + 0.42 * b;
+        c = blend(c, rgb(1.0, 0.78, 0.10), smooth(0.0018, 0.0010, abs(fract(z * 10.0 + 0.5) - 0.5) / 10.0)); c = blend(c, rgb(0.92, 0.92, 0.92), smooth(0.0016, 0.0009, abs(abs(x) - 0.0140)));
+        g = max(g, max(smooth(0.0018, 0.0010, abs(fract(z * 10.0 + 0.5) - 0.5) / 10.0), smooth(0.0016, 0.0009, abs(abs(x) - 0.0140))));
+        break; }
     default: break;
     }
     return float4(c, g);

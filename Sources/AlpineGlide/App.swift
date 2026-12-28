@@ -177,17 +177,17 @@ final class Autoplay {
         func draw() { let t = CACurrentMediaTime(), b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b); slow = max(slow, CACurrentMediaTime() - t); for h in hud.hits where h.id.hasPrefix("skin") { seen.insert(h.id); if h.rect.minY < 40 || h.rect.maxY > pad.bounds.height - 200 { inside = false } } }
         func wheel(_ d: Int32) { pad.scrollWheel(with: NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: d, wheel2: 0, wheel3: 0)!)!) }
         draw(); wheel(50); let top = hud.scroll == 0
-        slow = 0; while hud.scroll < hud.scrollEnd && steps < 500 { wheel(-30); draw(); steps += 1 }
+        slow = 0; while hud.scroll < hud.scrollEnd && steps < 500 { wheel(-60); draw(); steps += 1 }
         let most = slow, far = steps > 5 && hud.scroll == hud.scrollEnd, last = Skin.shelves[0].skins.last!
         if let h = hud.hits.first(where: { $0.id == "skin\(last)" }) { app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true) }
-        let worn = s.profile.skin == last; app.choose(.shelf(0)); draw(); hud.focus = "skin\(Skin.shelves[0].skins[0])"; for _ in 0..<15 { draw(); hud.moveFocus(0, -1) }; draw()
-        let keys = hud.scroll == hud.scrollEnd && hud.focus == "skin\(Skin.draft)"
-        app.choose(.shelf(3)); draw(); slow = 0; for _ in 0..<5 { draw() }; let still = hud.scrollEnd == 0
+        let worn = s.profile.skin == last; app.choose(.shelf(0)); draw(); hud.focus = "skin\(Skin.shelves[0].skins[0])"; for _ in 0..<Skin.all.count / 7 { draw(); hud.moveFocus(0, -1) }; draw()
+        let keys = hud.scroll == hud.scrollEnd && hud.focus == "skin\(Skin.shelves[0].skins[Skin.all.count / 7 * 7])"
+        app.choose(.shelf(Skin.yours)); draw(); slow = 0; for _ in 0..<5 { draw() }; let still = hud.scrollEnd == 0
         say(top && far && worn && keys && still && inside && seen.count == Skin.all.count + 1, "Shop: scrolled through \(seen.count) in \(steps) steps, slowest picture \(Int(most * 1000)) ms against \(Int(slow * 1000)) on another tab (\(top) \(far) \(worn) \(keys) \(still) \(inside) \(hud.focus ?? "-"))")
         pad.frame = frame; s.profile = was; hud.leaveScreen(); app.choose(.home)
     }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
-    private func shop() {
+    func shop() {
         scrolling()
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
@@ -321,6 +321,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
 
     func applicationDidFinishLaunching(_ n: Notification) {
         hud.paintAhead()
+        // --autoplay --shop: only the shop. Works behind a locked screen too, where windows get no frames.
+        if CommandLine.arguments.contains("--shop") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.autoplay!.shop(); fflush(stdout); exit(0) } }
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu(); menu.addItem(item); item.submenu = sub
         sub.addItem(withTitle: "Quit Alpine Glide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); NSApp.mainMenu = menu
         do { renderer = try Renderer() } catch {
