@@ -41,8 +41,7 @@ struct Skin {
         Skin(name: "Blackout", left: F3(0.13, 0.13, 0.15), right: F3(0.13, 0.13, 0.15), pattern: 5, price: 6000),
         Skin(name: "Royal", left: F3(0.42, 0.06, 0.85), right: F3(0.98, 0.62, 0.03), pattern: 7, price: 7000),
         Skin(name: "Blue Flame", left: F3(0.02, 0.16, 1.0), right: F3(0.02, 0.16, 1.0), pattern: 22, price: 20000),
-    ]
-    static let shop = all.indices.sorted { all[$0].price < all[$1].price }
+    ] + extra
 
     // The player's own designs are numbered from `custom`, in the order they were made. `draft` is the one in the ski maker. The other patterns can only be bought.
     static let custom = 1000, draft = 999, makePrice = 10000
@@ -55,6 +54,7 @@ struct Skin {
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
         func part(_ v: Float) -> Float { v - v.rounded(.down) }
         func tri(_ v: Float) -> Float { abs(part(v) - 0.5) - 0.25 }
+        if pattern > 22 { return more(Int(pattern), x, z, c) }
         switch Int(pattern) {
         case 1: return (step(0.35, -0.75, z), c)
         case 2: return ((floor(z / 0.03 + 100) + floor(x / 0.03 + 100)).truncatingRemainder(dividingBy: 2), c)
@@ -108,7 +108,7 @@ struct Skin {
 extension Skin {
     /// The same graphic on a snowboard: left colour at the nose, right colour at the tail. Must match boardPaint in Shaders.metal.
     func boardPaint(_ x: Float, _ z: Float) -> (g: Float, c: F3) {
-        let p = Int(pattern), ends = [0, 1, 6, 16, 22].contains(p), full = ends || p == 10 || p == 11
+        let p = Int(pattern), ends = [0, 1, 6, 16, 22, 59].contains(p), full = ends || [10, 11, 39, 55].contains(p)
         return Skin.paint(pattern, x / 2.4, ends ? -abs(z) * 1.13 : full ? z * 1.13 : z / 2.4, z + x * 0.5 < 0 ? left : right)
     }
 }

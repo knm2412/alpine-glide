@@ -179,8 +179,8 @@ final class Autoplay {
         let k = s.profile.design(s.profile.skin); app.choose(.make(true)); app.choose(.mine(0, 5)); app.choose(.save); let two = s.profile.skin == Skin.custom + 1 && s.profile.coins == 500
         app.choose(.make(true)); app.choose(.save); app.choose(.skin(Skin.custom))
         let own = poor && two && s.profile.coins == 500 && s.profile.made.count == 2 && s.profile.skin == Skin.custom && k.left == Skin.paints[4] && k.pattern == 13
-        app.choose(.make(true)); app.choose(.make(false)); let back = !s.editing && s.page == .skis; app.choose(.home)
-        say(bought && refused && own && back && s.title && s.page == nil, "Shop: buying, too few coins, own skis, close button"); s.profile = was; app.choose(.enter)
+        app.choose(.make(true)); app.choose(.make(false)); let back = !s.editing && s.page == .skis && s.shelf == Skin.yours; app.choose(.shelf(2)); app.choose(.skin(Skin.shelves[2].skins[20])); let shelf = s.shelf == 2 && s.short > 0; app.choose(.home)
+        say(bought && refused && own && back && shelf && s.title && s.page == nil, "Shop: buying, too few coins, own skis, close button"); s.profile = was; app.choose(.enter)
     }
     private func ride(_ now: Double) {
         let w = app.world, m = w.motion
@@ -428,7 +428,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .page(.training): state.page = nil; ski(.training); return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .home: goHome(); return
-        case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0
+        case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0; state.shelf = Skin.shelf(of: state.profile.skin)
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
         case .jump(let i): ski(.jump(i)); return
@@ -436,9 +436,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
+        case .shelf(let i): state.shelf = i; state.short = 0
         case .make(let on): state.editing = on; state.short = 0; hud.leaveScreen()
         case .gear(let i): state.profile.ride = i
-        case .save: state.short = state.profile.saveDesign(); if state.short == 0 { state.editing = false; hud.leaveScreen() }
+        case .save: state.short = state.profile.saveDesign(); if state.short == 0 { state.editing = false; state.shelf = Skin.yours; hud.leaveScreen() }
         case .mine(let part, let v): state.profile.mine[part] = v; state.short = 0
         case .flag(let i): state.profile.flag = i
         case .setting(let i, let k): state.profile[keyPath: Profile.settings[i].key] = k

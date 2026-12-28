@@ -1,3 +1,4 @@
+import simd
 import AppKit
 import Metal
 import SkiInput
@@ -20,7 +21,7 @@ func snapshot(_ path: String) throws {
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if args.contains("--numbers") { g.profile.numbers = 1 }; g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
-    hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
+    g.shelf = Int(opt("--shelf") ?? "") ?? Skin.shelf(of: g.profile.skin); hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!, board: w.board)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     if args.contains("--paused") { g.running = false; g.paused = true; g.pauseSettings = args.contains("--settings") }
@@ -152,6 +153,37 @@ func parks() {
         print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most, penguins hit %d, jumped %d, close %d", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far, met[0], met[1], met[2]))
     } } }
 }
+/// Every ski design, worked out by the graphics chip and by the menu, must come out the same. --paints
+func paints() throws {
+    let d = MTLCreateSystemDefaultDevice()!, url = Bundle.main.url(forResource: "Shaders", withExtension: "metal") ?? Bundle.module.url(forResource: "Shaders", withExtension: "metal")!
+    let extra = """
+
+    kernel void paintTest(device float4 *out [[buffer(0)]], constant float4 *c [[buffer(1)]], constant int2 &k [[buffer(2)]], uint i [[thread_position_in_grid]]) {
+        float u = (float(i % 61) + 0.37) / 61 - 0.5, v = (float(i / 61) + 0.41) / 701 - 0.5;
+        out[i] = k.y == 1 ? boardPaint(k.x, u * 0.29, v * 1.56, c[0].rgb, c[1].rgb) : skiPaint(k.x, u * 0.12, v * 1.74, c[0].rgb);
+    }
+    """
+    let lib = try d.makeLibrary(source: String(contentsOf: url, encoding: .utf8) + extra, options: nil), pipe = try d.makeComputePipelineState(function: lib.makeFunction(name: "paintTest")!), queue = d.makeCommandQueue()!, count = 61 * 701, out = d.makeBuffer(length: count * 16)!
+    var bad = 0
+    func check(_ ok: Bool, _ t: String) { if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", t) }
+    let names = Set(Skin.all.map(\.name)), shelved = Skin.shelves.flatMap(\.skins)
+    check(names.count == Skin.all.count && Set(shelved).count == Skin.all.count && shelved.count == Skin.all.count, "\(Skin.all.count) designs, each on one shelf, no name twice")
+    check(Set(Skin.all.map { "\($0.left) \($0.right) \($0.pattern)" }).count == Skin.all.count, "no two look the same")
+    for s in Skin.all { for board in [0, 1] {
+        var c = [F4(s.left, 1), F4(s.right, 1)], k = SIMD2<Int32>(Int32(s.pattern), Int32(board)); let b = queue.makeCommandBuffer()!, e = b.makeComputeCommandEncoder()!
+        e.setComputePipelineState(pipe); e.setBuffer(out, offset: 0, index: 0); e.setBytes(&c, length: 32, index: 1); e.setBytes(&k, length: 8, index: 2)
+        e.dispatchThreads(MTLSize(width: count, height: 1, depth: 1), threadsPerThreadgroup: MTLSize(width: 64, height: 1, depth: 1)); e.endEncoding(); b.commit(); b.waitUntilCompleted()
+        let px = out.contents().bindMemory(to: F4.self, capacity: count); var off = 0, shown: Float = 0, odd = 0
+        for i in 0..<count {
+            let u = (Float(i % 61) + 0.37) / 61 - 0.5, v = (Float(i / 61) + 0.41) / 701 - 0.5, m = board == 1 ? s.boardPaint(u * 0.29, v * 1.56) : Skin.paint(s.pattern, u * 0.12, v * 1.74, s.left)
+            let a = px[i].xyz * min(max(px[i].w, 0), 1), b = m.c * min(max(m.g, 0), 1); if length(a - b) > 0.05 { off += 1 }; shown += min(max(m.g, 0), 1); if !(length(b) < 4) { odd += 1 }
+        }
+        let share = Double(off) / Double(count), lit = shown / Float(count)
+        if share > 0.01 || odd > 0 || lit < 0.05 { check(false, String(format: "%@ on %@: %.2f%% differ, %.0f%% coloured, %d odd", s.name, board == 1 ? "snowboard" : "skis", share * 100, lit * 100, odd)) }
+    } }
+    print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1)
+}
+if args.contains("--paints") { try paints() }
 if args.contains("--parks") { parks(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }

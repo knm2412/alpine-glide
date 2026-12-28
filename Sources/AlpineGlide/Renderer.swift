@@ -72,7 +72,7 @@ final class Renderer {
 
         func pipe(_ name: String, _ v: String, _ f: String?, _ c: [MTLPixelFormat], depth: Bool = false, blend: Bool = false) throws {
             let p = MTLRenderPipelineDescriptor(); p.vertexFunction = library.makeFunction(name: v)
-            if let f { p.fragmentFunction = library.makeFunction(name: f) }
+            if let f { let c = MTLFunctionConstantValues(); if name == "trees" { var on = true; c.setConstantValue(&on, type: .bool, index: 0) }; p.fragmentFunction = try library.makeFunction(name: f, constantValues: c) }
             for (i, k) in c.enumerated() { p.colorAttachments[i].pixelFormat = k }
             if depth { p.depthAttachmentPixelFormat = .depth32Float }
             if blend {
@@ -84,6 +84,7 @@ final class Renderer {
         }
         let gb: [MTLPixelFormat] = [.rgba8Unorm, .rgba16Float]
         try pipe("mesh", "meshV", "meshF", gb, depth: true)
+        try pipe("trees", "meshV", "meshF", gb, depth: true)
         try pipe("patch", "patchV", "markF", gb, depth: true)
         try pipe("far", "farV", "markF", gb, depth: true)
         try pipe("mount", "mountV", "markF", gb, depth: true)
@@ -197,7 +198,7 @@ final class Renderer {
         let e = cb.makeRenderCommandEncoder(descriptor: gp)!
         e.setDepthStencilState(depthWrite); e.setVertexBytes(&u, length: UL, index: 2); e.setFragmentBytes(&u, length: UL, index: 0)
         e.setVertexTexture(dst, index: 0); e.setFragmentTexture(dst, index: 0)
-        e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); if !skip.contains("trees") { forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees) }; for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
+        e.setRenderPipelineState(pipes["mesh"]!); mesh(e, 3); if !skip.contains("trees") { e.setRenderPipelineState(pipes["trees"]!); forest(e, closeTrees, meshes); forest(e, farTrees, lightTrees); e.setRenderPipelineState(pipes["mesh"]!) }; for i in [2] + Array(4..<meshes.count) { mesh(e, i) }
         for (n, g) in [("patch", patch), ("far", far), ("mount", mount)] where !skip.contains(n) { e.setRenderPipelineState(pipes[n]!); grid(e, g) }
         e.endEncoding()
         // Colours the snow, once for each pixel that shows it.

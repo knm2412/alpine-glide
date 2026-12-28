@@ -12,7 +12,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -54,22 +54,7 @@ extension HUD {
         case .trails: trailsPage(a, g)
         case .jumping, .flying: sportPage(a, g, page)
         case .skis:
-            if g.editing { makerPage(a, g); break }
-            let list = Skin.shop + g.profile.made.indices.map { Skin.custom + $0 }, n = list.count, cols = max(7, (n + 5) / 5), rate = "Every \(Profile.pointsPerCoin) points earns 1 coin"
-            grid(a, count: n + 1, cols: cols, h: min((a.height - 44) / 5 - 12, 118), title: g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "\(gear("Your skis", "Your snowboards")). \(rate)", color: page.color, id: "skin",
-                 picked: list.firstIndex(of: g.profile.skin) ?? -1, hit: { $0 == n ? .make(true) : .skin(list[$0]) }) { r, i in
-                let id = i == n ? Skin.draft : list[i], k = g.profile.design(id), wide = min((r.height - 50) / 2, 30)
-                for side in (self.board ? [2] : [0, 1]) as [Int] {
-                    NSGraphicsContext.saveGraphicsState()
-                    let m = NSAffineTransform(); m.translateX(by: r.minX + 12, yBy: r.maxY - 8 - wide * (side == 2 ? 1 : CGFloat(side) + 0.5)); m.rotate(byDegrees: -90); m.concat()
-                    let wide = side == 2 ? wide * 1.35 : wide
-                    (side == 2 ? self.boardPicture(k, small: true) : self.skiPicture(k, side, small: true)).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: r.width - 24))
-                    NSGraphicsContext.restoreGraphicsState()
-                }
-                let owned = i < n && (id >= Skin.custom || g.profile.owned.contains(id))
-                self.text(i == n ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + (owned ? 14 : 22)), 13, .semibold, align: 0.5)
-                if !owned { self.coins(i == n ? Skin.makePrice : k.price, CGPoint(x: r.midX, y: r.minY + 6), 12, align: 0.5) }
-            }
+            if g.editing { makerPage(a, g) } else { shopPage(a, g) }
         case .flags:
             grid(a, count: Flag.all.count, cols: 6, h: min((a.height - 44) / 4 - 12, 124), title: "Choose the trail flags", color: page.color, id: "flag", picked: g.profile.flag, hit: { .flag($0) }) { r, i in
                 let f = Flag.all[i], k = min((r.width - 20) / 133, (r.height - 40) / 74)
@@ -159,7 +144,7 @@ extension HUD {
     /// The skis as they look in the game, seen from above with the tip up. The patterns must match material 2 in Shaders.metal.
     private func skiPicture(_ k: Skin, _ side: Int, small: Bool = false) -> NSImage {
         let color = side == 0 ? k.left : k.right, key = "\(color) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
-        let dark = F3(0.012, 0.016, 0.026), w = small ? 60 : 150, h = small ? 288 : 720; var px = [UInt8](repeating: 0, count: w * h * 4)
+        let dark = F3(0.012, 0.016, 0.026), w = small ? 90 : 150, h = small ? 432 : 720; var px = [UInt8](repeating: 0, count: w * h * 4)
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
         for j in 0..<h { for i in 0..<w {
             let z = (Float(j) + 0.5) / Float(h) * 1.75 - 0.875, x = ((Float(i) + 0.5) / Float(w) - 0.5) * 0.136, t = 0.5 - z / 1.75, q = (t - 0.46) / 0.54
@@ -189,7 +174,7 @@ extension HUD {
     /// The snowboard from above with its nose up. Must match material 22 in Shaders.metal.
     func boardPicture(_ k: Skin, small: Bool = false) -> NSImage {
         let key = "board \(k.left) \(k.right) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
-        let dark = F3(0.012, 0.016, 0.026), w = small ? 66 : 150, h = small ? 340 : 772; var px = [UInt8](repeating: 0, count: w * h * 4)
+        let dark = F3(0.012, 0.016, 0.026), w = small ? 88 : 150, h = small ? 452 : 772; var px = [UInt8](repeating: 0, count: w * h * 4)
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
         let split = length(k.left - k.right) > 0.05
         for j in 0..<h { for i in 0..<w {
@@ -288,6 +273,35 @@ extension HUD {
             option(r, "\(id)\(i)", hit(i), color, selected: i == picked, radius: 12); art(r, i)
         }
         heading(a, a.minY + CGFloat(rows) * (h + gap) + 8, title)
+    }
+    /// The shop: a tab for each shelf of designs, and one for your own. Skis and snowboard share them all.
+    private func shopPage(_ a: CGRect, _ g: GameState) {
+        let p = g.profile, yours = g.shelf >= Skin.yours, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin", tabs = Skin.shelves.map(\.name) + ["Your own"], tw = min((a.width - 8 * CGFloat(tabs.count - 1)) / CGFloat(tabs.count), 190)
+        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(rate)" : "\(gear("Your skis", "Your snowboards")). \(rate)")
+        for (i, name) in tabs.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(i) * (tw + 8), y: a.maxY - 82, width: tw, height: 40)
+            option(r, "shelf\(i)", .shelf(i), Page.skis.color, selected: g.shelf == i, radius: 9)
+            text(name, CGPoint(x: r.minX + 14, y: r.midY - 8), 14, .bold)
+            text(i < Skin.yours ? "\(Skin.shelves[i].skins.filter { p.owned.contains($0) }.count)/\(Skin.shelves[i].skins.count)" : "\(p.made.count)", CGPoint(x: r.maxX - 12, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1)
+        }
+        let list = yours ? p.made.indices.map { Skin.custom + $0 } + [Skin.draft] : Skin.shelves[g.shelf].skins
+        let rows = max(3, min((list.count + 6) / 7, 5)), cols = max(7, (list.count + rows - 1) / rows), gap: CGFloat = 12, cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), ch = min((a.height - 96) / CGFloat(rows) - gap, 158)
+        for (n, id) in list.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: a.maxY - 96 - CGFloat(n / cols + 1) * (ch + gap) + gap, width: cw, height: ch), k = p.design(id), new = id == Skin.draft
+            option(r, "skin\(id)", new ? .make(true) : .skin(id), Page.skis.color, selected: id == p.skin, radius: 12)
+            // The front of the skis, or most of the board, close enough to see the design.
+            let room = r.height - 52, long = r.width - 20, part: CGFloat = board ? 0.66 : 0.52, w = min(long / part * (board ? 0.225 : 0.205), board ? room : room / 2 - 2)
+            for side in (board ? [2] : [0, 1]) as [Int] {
+                NSGraphicsContext.saveGraphicsState()
+                let m = NSAffineTransform(), y = r.maxY - 9 - room / 2 + (side == 2 ? 0 : (0.5 - CGFloat(side)) * (w + 4)), art = side == 2 ? boardPicture(k, small: true) : skiPicture(k, side, small: true)
+                m.translateX(by: r.minX + 10, yBy: y); m.rotate(byDegrees: -90); m.concat()
+                art.draw(in: CGRect(x: -w / 2, y: 0, width: w, height: long), from: CGRect(x: 0, y: art.size.height * (1 - part), width: art.size.width, height: art.size.height * part), operation: .sourceOver, fraction: 1)
+                NSGraphicsContext.restoreGraphicsState()
+            }
+            let owned = id >= Skin.custom || p.owned.contains(id)
+            text(new ? "Make your own" : k.name, CGPoint(x: r.midX, y: r.minY + (owned ? 14 : 23)), k.name.count > 13 ? 12 : 13, .semibold, align: 0.5)
+            if !owned { coins(new ? Skin.makePrice : k.price, CGPoint(x: r.midX, y: r.minY + 7), 12, align: 0.5) }
+        }
     }
     private func trailsPage(_ a: CGRect, _ g: GameState) {
         heading(a, a.maxY - 28, "Choose a trail")

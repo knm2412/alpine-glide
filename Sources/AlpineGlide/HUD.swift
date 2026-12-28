@@ -12,6 +12,7 @@ final class GameState {
     enum Run { case free, hills, training, trail(Int), jump(Int), wing(Int) }
     var run = Run.free, grade = Grade.medium
     var editing = false                  // the ski maker is open
+    var shelf = 0                        // the open tab in the ski shop
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
     var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
     var lastBest: Double?         // best time on this trail before the run just finished

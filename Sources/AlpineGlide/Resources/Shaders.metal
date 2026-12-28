@@ -268,8 +268,195 @@ vertex float4 meshShadowV(uint vid [[vertex_id]], uint iid [[instance_id]], cons
     return m * (in[iid].m * float4(v[vid].pos.xyz, 1));
 }
 static float tri(float v) { return abs(fract(v) - 0.5) - 0.25; }
+// The rest of the designs, from pattern 23 up. Must match Skin.more in Designs.swift, line for line.
+static float smooth(float a, float b, float v) { float t = saturate((v - a) / (b - a)); return t * t * (3 - 2 * t); }
+// A random number for a pair of whole numbers. Whole-number arithmetic, so that it is exactly the same in Swift.
+static float noise(float a, float b) { uint h = uint(int(a)) * 374761393u + uint(int(b)) * 668265263u; h = (h ^ (h >> 13)) * 1274126177u; return float((h ^ (h >> 16)) & 65535u) / 65536; }
+static float len(float a, float b) { return sqrt(a * a + b * b); }
+static float oval(float x, float y, float a, float b) { return smooth(1.08, 0.95, len(x / a, y / b)); }
+static float3 rgb(float r, float g, float b) { return float3(r, g, b); }
+static float3 blend(float3 a, float3 b, float t) { return a + (b - a) * t; }
+static float3 hue(float h) { float3 r = cos(h * 6.28318 + float3(0, 2.094, 4.189)) * 0.5 + 0.5; return r * r; }
+// Uneven cells: distance to the middle, distance to the edge, and a number for each cell.
+static float3 cells(float x, float y) {
+    float a = 9, b = 9, id = 0;
+    for (int m = -1; m <= 1; m++) for (int n = -1; n <= 1; n++) {
+        float i = floor(x) + m, j = floor(y) + n, h = noise(i, j), d = len(i + 0.5 + 0.8 * (h - 0.5) - x, j + 0.5 + 0.8 * (noise(j + 3.0, i + 7.0) - 0.5) - y);
+        if (d < a) { b = a; a = d; id = h; } else if (d < b) b = d;
+    }
+    return float3(a, b - a, id);
+}
+static __attribute__((noinline)) float4 morePaint(int pat, float x, float z, float3 c) {
+    float g = 0;
+    switch (pat) {
+    case 23: {      // leopard
+        float row = floor(z / 0.030); float u = x / 0.030 + fract(row * 0.5); float h = noise(row, floor(u)); float k = noise(floor(u) + 7.0, row + 3.0); float px = fract(u) - 0.5 + (h - 0.5) * 0.24;
+        float pz = fract(z / 0.030) - 0.5 + (k - 0.5) * 0.24; float d = len(px * 1.1, pz); float gap = abs(fract(atan2(px, pz) / 6.28318 + h) - 0.5);
+        g = 1.0 - smooth(0.11, 0.05, abs(d - 0.27)) * smooth(0.05, 0.11, gap); c = blend(c, c * rgb(0.55, 0.40, 0.30), smooth(0.27, 0.22, d));
+        break; }
+    case 24: {      // snakeskin
+        float p = abs(fract(x * 13.0 + 0.5) - 0.5) + abs(fract(z * 9.0) - 0.5); g = smooth(0.02, 0.06, abs(p - 0.5)); c = c * (p > 0.5 ? 0.40 : 1.0);
+        c = blend(c, rgb(0.90, 0.86, 0.70), smooth(0.20, 0.15, p));
+        break; }
+    case 25: {      // giraffe
+        float3 v = cells(x / 0.034, z / 0.034); g = 1.0; c = blend(rgb(0.90, 0.76, 0.46), c * (0.75 + 0.25 * v.z), smooth(0.08, 0.14, v.y));
+        break; }
+    case 26: {      // cracked ice
+        float3 v = cells(x / 0.042, z / 0.042); g = 1.0; c = blend(rgb(0.92, 0.96, 1.0), c * (0.30 + 0.70 * v.z), smooth(0.02, 0.08, v.y));
+        break; }
+    case 27: {      // stained glass
+        float3 v = cells(x / 0.030, z / 0.030); g = smooth(0.05, 0.11, v.y); c = blend(hue(v.z), c, 0.25);
+        break; }
+    case 28: {      // penguins
+        float v = (0.5 - fract(z * 8.0)) / 8.0; float ax = abs(x); g = 1.0; c = blend(c, rgb(1.0, 0.42, 0.01), oval(ax - 0.009, v + 0.047, 0.0075, 0.0045));
+        c = blend(c, rgb(0.012, 0.014, 0.02), max(oval(x, v + 0.008, 0.022, 0.038), oval(x, v - 0.027, 0.0155, 0.018)));
+        c = blend(c, rgb(0.90, 0.90, 0.90), max(oval(x, v + 0.014, 0.0145, 0.028), oval(ax - 0.0062, v - 0.028, 0.0058, 0.0075)));
+        c = blend(c, rgb(0.012, 0.014, 0.02), oval(ax - 0.0055, v - 0.029, 0.0022, 0.0028)); c = blend(c, rgb(1.0, 0.42, 0.01), smooth(1.1, 0.9, ax / 0.0055 + abs(v - 0.020) / 0.0050));
+        break; }
+    case 29: {      // paw prints
+        float n = floor(z * 10.0); float v = (0.5 - fract(z * 10.0)) / 10.0; float ax = abs(x + (fract(n * 0.5) > 0.2 ? 0.013 : -0.013));
+        float toes = max(oval(ax - 0.0052, v - 0.0135, 0.0042, 0.0062), oval(ax - 0.0142, v - 0.0050, 0.0038, 0.0056)); g = max(toes, oval(ax, v + 0.0085, 0.0125, 0.0105));
+        break; }
+    case 30: {      // shark teeth
+        float t = abs(fract(z * 17.0) - 0.5) * 2.0; float e = abs(x); g = 1.0; float3 gum = c; c = blend(c * 0.10, rgb(0.90, 0.90, 0.88), smooth(0.0, 0.0016, e - 0.010 - 0.021 * t));
+        c = blend(c, gum, smooth(0.0300, 0.0312, e));
+        break; }
+    case 31: {      // peacock
+        float row = floor(z / 0.046); float u = fract(x / 0.044 + 0.5 + fract(row * 0.5)) - 0.5; float d = len(u * 1.15, fract(z / 0.046) - 0.55); g = 0.35 + 0.65 * smooth(0.46, 0.42, d);
+        c = blend(c, rgb(0.95, 0.58, 0.05), smooth(0.36, 0.33, d)); c = blend(c, rgb(0.02, 0.62, 0.62), smooth(0.27, 0.24, d)); c = blend(c, rgb(0.02, 0.03, 0.40), smooth(0.15, 0.12, d));
+        break; }
+    case 32: {      // melon slice
+        float e = abs(x); float row = floor(z / 0.032); float u = (fract(x / 0.022 + fract(row * 0.5)) - 0.5) * 0.022; float w = (fract(z / 0.032) - 0.5) * 0.032;
+        g = 1.0 - oval(u, w, 0.0027, 0.0052) * step(e, 0.021); c = blend(c, rgb(0.85, 0.92, 0.70), smooth(0.0240, 0.0255, e)); c = blend(c, rgb(0.02, 0.36, 0.06), smooth(0.0285, 0.0300, e));
+        break; }
+    case 33: {      // sprinkles
+        float i = floor(x / 0.017); float j = floor(z / 0.017); float a = noise(i, j) * 6.28318; float px = (fract(x / 0.017) - 0.5) * 0.017; float pz = (fract(z / 0.017) - 0.5) * 0.017;
+        float along = max(abs(px * cos(a) + pz * sin(a)) - 0.0038, 0.0); float d = len(along, pz * cos(a) - px * sin(a)); g = 1.0;
+        c = blend(c, hue(noise(j + 5.0, i + 9.0)), smooth(0.0023, 0.0015, d));
+        break; }
+    case 34: {      // pizza
+        float row = floor(z / 0.044); float u = x / 0.044 + fract(row * 0.5) + 0.25; float px = (fract(u) - 0.5) * 0.044 + (noise(row, floor(u)) - 0.5) * 0.010;
+        float pz = (fract(z / 0.044) - 0.5) * 0.044 + (noise(floor(u) + 4.0, row) - 0.5) * 0.010; float i = floor(x / 0.019); float j = floor(z / 0.019);
+        float bit = step(0.55, noise(i + 2.0, j)) * oval((fract(x / 0.019) - 0.5) * 0.019, (fract(z / 0.019) - 0.5) * 0.019, 0.0065, 0.0032); g = 1.0;
+        c = c * (0.86 + 0.14 * sin(x * 190.0 + 2.0 * sin(z * 120.0))); c = blend(c, rgb(0.05, 0.30, 0.03), bit); c = blend(c, rgb(0.42, 0.03, 0.01), oval(px, pz, 0.0155, 0.0155));
+        c = blend(c, rgb(0.78, 0.07, 0.02), oval(px, pz, 0.0132, 0.0132));
+        break; }
+    case 35: {      // snowflakes
+        float q = (fract(z * 14.0) - 0.5) / 14.0; float r = len(x, q); float a = abs(fract(atan2(x, q) * 0.95493 + 0.5) - 0.5) / 0.95493; float p = r * cos(a); float t = r * sin(a);
+        float arm = smooth(0.0024, 0.0014, t) * smooth(0.0290, 0.0278, p); float twig = smooth(0.0022, 0.0012, abs(p - 0.0105 - t * 0.9)) * smooth(0.0090, 0.0080, t);
+        float tip = smooth(0.0020, 0.0010, abs(p - 0.0185 - t * 0.9)) * smooth(0.0066, 0.0056, t); g = 1.0; c = blend(c, rgb(0.93, 0.96, 1.0), max(arm, max(twig, tip)));
+        break; }
+    case 36: {      // pines
+        float y = fract(z * 9.0) / 9.0 - 0.010; float tier = floor(y / 0.026); float k = fract(y / 0.026); float wide = 0.004 + k * (0.011 + 0.005 * tier);
+        float tree = smooth(0.0010, -0.0010, abs(x) - wide) * step(0.0, y) * step(y, 0.078); g = 1.0; c = blend(c, rgb(0.10, 0.05, 0.02), step(abs(x), 0.0035) * step(0.077, y) * step(y, 0.090));
+        c = blend(c, rgb(0.01, 0.22, 0.08), tree); c = blend(c, rgb(0.92, 0.95, 1.0), tree * smooth(0.42, 0.34, k + 0.10 * sin(x * 700.0)));
+        break; }
+    case 37: {      // mountain peaks
+        float y = fract(z * 6.5); float ridge = y - 0.12 - abs(x) * 15.0; float rock = smooth(0.0, 0.02, ridge); float jag = 0.24 * abs(fract(x * 75.0 + 0.5) - 0.5); g = 1.0;
+        float3 stone = c * (x > 0.0 ? 0.45 : 1.0); c = blend(c * 0.12, stone, rock);
+        c = blend(c, rgb(0.92, 0.95, 1.0) * (x > 0.0 ? 0.62 : 1.0), rock * smooth(0.02, 0.0, y - 0.32 - jag - abs(x) * 5.0));
+        break; }
+    case 38: {      // waves
+        float v = z * 13.0 + 0.32 * sin(x * 88.0); float f = fract(v); float foam = smooth(0.16, 0.12, f) + 0.6 * smooth(0.03, 0.01, abs(f - 0.26)); g = 1.0;
+        c = blend(c * (0.22 + 0.78 * f), rgb(0.90, 0.96, 1.0), min(foam, 1.0));
+        break; }
+    case 39: {      // northern lights
+        float a = sin(z * 7.0 + 1.6 * sin(x * 42.0 + z * 9.0)); float b = 0.5 + 0.5 * sin(z * 5.0 + x * 38.0 + 2.0); g = 0.08 + 0.92 * (0.5 + 0.5 * a) * (0.5 + 0.5 * a);
+        c = blend(c, rgb(c.y, c.x, c.z) * 0.4 + rgb(0.35, 0.02, 0.60) * 0.8, b);
+        break; }
+    case 40: {      // ringed planets
+        float n = floor(z * 6.5); float v = (0.5 - fract(z * 6.5)) / 6.5; float px = x + (fract(n * 0.5) > 0.2 ? 0.005 : -0.005); float ru = px * 0.94 + v * 0.34; float rv = v * 0.94 - px * 0.34;
+        float ring = len(ru / 0.032, rv / 0.010); float ball = oval(px, v, 0.0185, 0.0185); float band = smooth(1.04, 0.98, ring) * smooth(0.66, 0.72, ring) * (1.0 - ball * step(0.0, rv));
+        float i = floor(x * 95.0); float j = floor(z * 95.0); float star = step(0.90, noise(i, j)) * smooth(0.0040, 0.0016, len(x - (i + 0.5) / 95.0, z - (j + 0.5) / 95.0));
+        g = max(max(ball, band), star); c = blend(c * (0.72 + 0.28 * sin(rv * 420.0)), rgb(0.95, 0.80, 0.50), band); c = blend(c, rgb(0.95, 0.95, 0.95), star * (1.0 - max(ball, band)));
+        break; }
+    case 41: {      // maze
+        float i = floor(x / 0.022); float j = floor(z / 0.022); float px = (fract(x / 0.022) - 0.5) * (noise(i, j) > 0.5 ? 1.0 : -1.0); float pz = fract(z / 0.022) - 0.5;
+        float d = min(abs(len(px - 0.5, pz - 0.5) - 0.5), abs(len(px + 0.5, pz + 0.5) - 0.5)); g = smooth(0.19, 0.13, d);
+        break; }
+    case 42: {      // digital camo
+        float i = floor(x / 0.0105); float j = floor(z / 0.0105); float w = sin(i * 0.9 + 2.0 * sin(j * 0.5)) + sin(j * 0.7 + 1.5 * sin(i * 1.1)) + (noise(i, j) - 0.5) * 1.5;
+        g = w < -0.5 ? 0.12 : (w < 0.5 ? 0.45 : 1.0);
+        break; }
+    case 43: {      // honeycomb
+        float sx = x / 0.021; float sz = z / 0.021; float ax = fract(sx) - 0.5; float az = (fract(sz / 1.73205) - 0.5) * 1.73205; float bx = fract(sx + 0.5) - 0.5;
+        float bz = (fract(sz / 1.73205 + 0.5) - 0.5) * 1.73205; float near = step(len(ax, az), len(bx, bz)); float hx = bx + (ax - bx) * near; float hz = bz + (az - bz) * near;
+        float d = max(abs(hx) * 0.5 + abs(hz) * 0.86603, abs(hx)); float h = noise(floor((sx - hx) * 2.0 + 0.5), floor((sz - hz) * 1.1547 + 0.5)); g = smooth(0.46, 0.41, d) * (0.45 + 0.55 * h);
+        break; }
+    case 44: {      // argyle
+        float q = abs(fract(z * 10.0) - 0.5) / 10.0; float d = abs(x) / 0.030 + q / 0.050; float s = abs(x) / 0.030 + (0.050 - q) / 0.050; g = 1.0; c = blend(c * 0.22, c, smooth(1.02, 0.98, d));
+        c = blend(c, rgb(0.90, 0.90, 0.90), smooth(0.05, 0.03, abs(s - 1.0)));
+        break; }
+    case 45: {      // spider web
+        float q = (fract(z * 8.0) - 0.5) / 8.0; float r = len(x, q); float a = abs(fract(atan2(x, q) * 1.27324 + 0.5) - 0.5) / 1.27324; float rr = r * (0.80 + 0.5 * a);
+        g = max(smooth(0.0016, 0.0008, r * sin(a)), smooth(0.0014, 0.0007, abs(fract(rr * 95.0) - 0.5) / 95.0));
+        break; }
+    case 46: {      // skulls
+        float v = (0.5 - fract(z * 11.0)) / 11.0; float ax = abs(x); float jaw = smooth(0.0010, -0.0010, ax - 0.0125) * smooth(-0.0280, -0.0265, v) * step(v, 0.0);
+        float eyes = max(oval(ax - 0.0090, v - 0.0050, 0.0064, 0.0070), oval(x, v + 0.0085, 0.0026, 0.0042)); float teeth = step(v, -0.0165) * smooth(0.18, 0.10, abs(fract(x * 160.0) - 0.5));
+        g = max(oval(x, v - 0.008, 0.0225, 0.0205), jaw) * (1.0 - max(eyes, teeth));
+        break; }
+    case 47: {      // smileys
+        float v = (0.5 - fract(z * 15.0)) / 15.0; float mouth = smooth(0.0022, 0.0013, abs(len(x, v - 0.001) - 0.0145)) * step(v, -0.0035);
+        g = oval(x, v, 0.0250, 0.0250) * (1.0 - max(mouth, oval(abs(x) - 0.0082, v - 0.0070, 0.0030, 0.0054)));
+        break; }
+    case 48: {      // paint splatter
+        float row = floor(z / 0.036); float u = x / 0.036 + fract(row * 0.5); float h = noise(row, floor(u)); float px = fract(u) - 0.5; float pz = fract(z / 0.036) - 0.5; float a = atan2(px, pz);
+        float r = 0.30 + 0.09 * sin(a * 5.0 + h * 20.0) + 0.06 * sin(a * 8.0 + h * 40.0); g = 1.0; c = blend(c, hue(noise(floor(u) + 3.0, row + 8.0)), smooth(0.03, -0.03, len(px, pz) - r));
+        break; }
+    case 49: {      // marble
+        float w = sin(z * 14.0 + x * 30.0 + 2.2 * sin(z * 6.0 + x * 22.0 + 1.5 * sin(x * 55.0 + z * 17.0))); g = 1.0;
+        c = blend(c * (0.82 + 0.18 * w), rgb(0.95, 0.56, 0.10), smooth(0.15, 0.03, abs(w)));
+        break; }
+    case 50: {      // equalizer
+        float j = floor(z / 0.015); float e = abs(x) / 0.042; float lit = step(e, 0.25 + 0.75 * noise(j, 3.0)) * step(abs(fract(e * 7.0) - 0.5), 0.36) * step(abs(fract(z / 0.015) - 0.5), 0.36);
+        g = 0.05 + 0.95 * lit; c = blend(c, rgb(1.0, 0.75, 0.02), smooth(0.35, 0.50, e)); c = blend(c, rgb(1.0, 0.04, 0.02), smooth(0.62, 0.76, e));
+        break; }
+    case 51: {      // spirals
+        float n = floor(z * 8.0); float q = (fract(z * 8.0) - 0.5) / 8.0 * (fract(n * 0.5) > 0.2 ? -1.0 : 1.0); float s = abs(fract(len(x, q) * 42.0 - atan2(x, q) / 6.28318) - 0.5); g = 1.0;
+        c = blend(rgb(0.90, 0.90, 0.90), c, smooth(0.22, 0.28, s));
+        break; }
+    case 52: {      // flowers
+        float n = floor(z * 14.0); float q = (fract(z * 14.0) - 0.5) / 14.0; float px = x + (fract(n * 0.5) > 0.2 ? 0.009 : -0.009); float r = len(px, q);
+        float k = 0.5 + 0.5 * cos(atan2(px, q) * 5.0 + n); g = smooth(0.0010, -0.0010, r - 0.0125 - 0.0125 * sqrt(k));
+        c = blend(c * (0.45 + 22.0 * r), rgb(1.0, 0.62, 0.02), smooth(0.0068, 0.0056, r));
+        break; }
+    case 53: {      // cherries
+        float v = (0.5 - fract(z * 11.0)) / 11.0; float ax = abs(x); float stem = smooth(0.0019, 0.0010, abs(ax - 0.012 * (0.030 - v) / 0.036)) * step(-0.006, v) * step(v, 0.030); g = 1.0;
+        c = blend(c, rgb(0.05, 0.36, 0.04), max(stem, oval(x - 0.010, v - 0.030, 0.0105, 0.0048))); c = blend(c, rgb(0.80, 0.01, 0.04), oval(ax - 0.0125, v + 0.0160, 0.0110, 0.0110));
+        c = blend(c, rgb(1.0, 0.75, 0.75), oval(ax - 0.0155, v + 0.0120, 0.0022, 0.0030));
+        break; }
+    case 54: {      // meteors
+        float i = floor(x / 0.019 + 0.5); float px = x - i * 0.019; float y = fract(z * 5.0 + noise(i, 1.0)) - 0.12; float t = clamp(y / 0.75, 0.0, 1.0);
+        float tail = smooth(0.0010, -0.0010, abs(px) - 0.0042 * (1.0 - t)) * (1.0 - t) * step(0.0, y); float head = oval(px, y / 5.0, 0.0058, 0.0070); g = max(tail, head);
+        c = blend(c, rgb(1.0, 0.95, 0.85), max(head, tail * smooth(0.30, 0.0, t)));
+        break; }
+    case 55: {      // tie-dye
+        float q = (fract(z * 3.2) - 0.5) / 3.2; float a = atan2(x * 1.6, q); float t = len(x * 1.6, q) * 9.0 + 0.10 * sin(a * 8.0) + 0.05 * sin(a * 14.0); g = 1.0; c = blend(hue(t), c, 0.25);
+        c = blend(c, rgb(0.95, 0.93, 0.90), 0.55 * smooth(0.12, 0.02, abs(fract(t * 2.0) - 0.5)));
+        break; }
+    case 56: {      // party lights
+        float zc = (floor(z / 0.038) + 0.5) * 0.038; float px = x - 0.017 * sin(zc * 40.0); float bulb = oval(px, z - zc, 0.0085, 0.0115); float glow = exp(-len(px, z - zc) * 90.0) * 0.55;
+        float wire = smooth(0.0018, 0.0010, abs(x - 0.017 * sin(z * 40.0))); g = max(bulb, max(glow, wire * 0.6)); c = blend(c, blend(hue(zc * 6.0), c, 0.15), max(bulb, 1.0 - wire));
+        break; }
+    case 57: {      // ladybird
+        float row = floor(z / 0.040); float u = (fract(x / 0.034 + fract(row * 0.5) + 0.25) - 0.5) * 0.034; float w = (fract(z / 0.040) - 0.5) * 0.040;
+        g = 1.0 - max(oval(u, w, 0.0088, 0.0098), smooth(0.0018, 0.0010, abs(x)));
+        break; }
+    case 58: {      // carbon fibre
+        float i = floor(x / 0.008); float j = floor(z / 0.008); float over = step(fract((i + j) * 0.25), 0.4); float s = abs((over > 0.5 ? fract(x / 0.008) : fract(z / 0.008)) - 0.5);
+        g = over * 0.20 + 0.10 - 0.12 * s; g = max(g, step(abs(x), 0.0045));
+        break; }
+    case 59: {      // two-tone
+        g = 1.0; c = blend(c, rgb(c.z, c.x, c.y), smooth(-0.70, 0.55, z));
+        break; }
+    default: break;
+    }
+    return float4(c, g);
+}
 // The colour at a point on the ski, and in w how much of it shows. Must match Skin.paint in Profile.swift.
 static float4 skiPaint(int pat, float x, float z, float3 c) {
+    if (pat > 22) return morePaint(pat, x, z, c);
     float g = 0;
     if (pat == 1) g = smoothstep(0.35, -0.75, z);
     else if (pat == 2) g = fmod(floor(z / 0.03 + 100) + floor(x / 0.03 + 100), 2.0);
@@ -320,7 +507,7 @@ static float4 skiPaint(int pat, float x, float z, float3 c) {
 }
 // A snowboard wears the same graphics, scaled up: one colour at the nose, the other at the tail. Must match Skin.boardPaint.
 static float4 boardPaint(int pat, float x, float z, float3 a, float3 b) {
-    bool ends = pat == 0 || pat == 1 || pat == 6 || pat == 16 || pat == 22, full = ends || pat == 10 || pat == 11;
+    bool ends = pat == 0 || pat == 1 || pat == 6 || pat == 16 || pat == 22 || pat == 59, full = ends || pat == 10 || pat == 11 || pat == 39 || pat == 55;
     return skiPaint(pat, x / 2.4, ends ? -abs(z) * 1.13 : full ? z * 1.13 : z / 2.4, z + x * 0.5 < 0 ? a : b);
 }
 // Tilts a normal to follow a small height map, in metres.
@@ -328,11 +515,14 @@ static float3 bumped(float3 n, float3 p, float h) {
     float3 dx = dfdx(p), dy = dfdy(p), a = cross(dy, n), b = cross(n, dx); float d = dot(dx, a);
     float3 v = abs(d) * n - (d < 0 ? -1.0 : 1.0) * (dfdx(h) * a + dfdy(h) * b); return dot(v, v) > 0 ? normalize(v) : n;
 }
+// Trees are drawn without the ski designs, so that those cost nothing there.
+constant bool treesOnly [[function_constant(0)]];
+constant bool designs = !is_function_constant_defined(treesOnly);
 fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     float3 n = normalize(i.n), a = 0.5; float rough = 0.6, id = 1; int m = int(i.mat + 0.5);
     float3 V = normalize(u.cam.xyz - i.p);
     if (m != 6 && dot(n, V) < 0) n = -n;
-    if (m == 2) {                               // ski topsheet: lacquered graphic
+    if (designs && m == 2) {                               // ski topsheet: lacquered graphic
         float z = i.local.z, x = i.local.x; id = 2; rough = 0.10;
         float3 base = float3(0.012, 0.016, 0.026);
         float4 paint = skiPaint(int(i.color.w + 0.5), x, z, i.color.rgb);
@@ -341,7 +531,7 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
         a = max(a, fade * step(z, -0.60));
         a = mix(a, paint.rgb, smoothstep(0.50, 0.505, z) * step(z, 0.74));
         a = mix(a, float3(0.85), step(abs(z - 0.49), 0.006) + step(abs(abs(x) - 0.034), 0.0012) * step(abs(z), 0.62));
-    } else if (m == 22) {                       // snowboard topsheet
+    } else if (designs && m == 22) {                       // snowboard topsheet
         float z = i.local.z, x = i.local.x, e = abs(z); id = 2; rough = 0.10; float3 base = float3(0.012, 0.016, 0.026);
         float4 paint = boardPaint(int(i.color.w + 0.5), x, z, i.color.rgb, u.second.rgb);
         a = mix(base, paint.rgb, saturate(paint.w));

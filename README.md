@@ -144,7 +144,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
-- **Skis:** 34 designs to buy with coins, and a maker for painting your own. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
+- **Skis:** 105 designs to buy with coins, in five tabs (Classic, Animals, Nature, Fun and Wild), and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
 - **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
