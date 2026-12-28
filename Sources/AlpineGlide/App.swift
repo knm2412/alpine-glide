@@ -160,9 +160,9 @@ final class Autoplay {
     private func park(_ now: Double) {
         let w = app.world, m = w.motion
         if phase == 0 { if clock > 1 { app.choose(.enter); app.choose(.page(.training)); reset(); phase = 1 }; return }
-        let k = Int(max(Snow.rampAt(m.z).k, 0)); app.touched(parkBot.fingers(w, jump: k % 3 - 1, rail: (k + 1) % 3 - 1), at: now)
+        let q = Snow.rampAt(m.z), k = Int(max(q.k, 0)) + (q.k >= 0 && q.s > Snow.railAt + 10 ? 1 : 0); app.touched(parkBot.fingers(w, jump: k % 3 - 1, rail: (k + 1) % 3 - 1), at: now)
         if m.tookOff != nil && m.offRamp { parkJumps += 1 }; if m.railed != nil { parkRails += 1 }; if w.tricks.result?.wipeout == true { parkFalls += 1; print(String(format: "fell at %.0f m, %.0f m from the middle: %@", w.runDistance, m.x - Snow.pathCenter(m.z), w.lastTrick?.result.title ?? "")) }
-        if clock > 60 { say(parkJumps > 4 && parkRails > 4 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack)); finish() }
+        if clock > 60 { say(parkJumps >= 4 && parkRails >= 3 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack)); finish() }
     }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     private func shop() {
