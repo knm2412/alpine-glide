@@ -11,7 +11,7 @@ struct Terrain {
     static let freeSki = Terrain(mogul: 1.25, ramp: 1.4, patches: true)
     /// Endless, wide and nearly straight, with smooth snow between the jumps and the rails.
     static let training = Terrain(mood: 0, slope: 0.40, bump: 0.35, ramp: 1.3, lanes: true, shape: TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0), trees: 0.6, peak: F4(1.2, 17, 0, 0))
-    static let hills = Terrain(mood: 0, slope: 0.54, curve: 0.45, bump: 0.5, mogul: 1.6, trees: 0.5, peak: F4(0.8, 9, 0, 0))
+    static let hills = Terrain(mood: 0, slope: 0.54, curve: 0.45, bump: 0.5, mogul: 1.5, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 
 /// Trail ratings as they appear on North American trail signs.
@@ -37,15 +37,15 @@ struct Mountain {
         "Buttermilk": 130.2, "Alpe di Siusi": 113.6, "Levi": 104.3, "Geilo": 135.2,
         "Okemo": 125.8, "Sunshine Village": 125.5, "Cardrona": 107.0, "Yongpyong": 130.9,
         "La Plagne": 95.1, "Hakuba": 116.9, "Bansko": 124.6, "Perisher": 128.4,
-        "Zermatt": 166.9, "Niseko": 166.5, "Vail": 159.9, "Park City": 150.5,
-        "Lake Louise": 139.2, "Cortina d'Ampezzo": 151.1, "Åre": 158.3, "Valle Nevado": 136.1,
-        "Val Thorens": 142.4, "Gudauri": 133.6, "Garmisch": 169.2, "Banff Norquay": 136.0,
-        "Chamonix": 195.8, "Kitzbühel": 194.2, "Whistler Blackcomb": 175.8, "St. Anton": 180.6,
-        "Big Sky": 167.2, "Whiteface": 182.1, "Val d'Isère": 170.4, "Wengen": 196.4,
-        "Sun Valley": 177.5, "Kvitfjell": 189.0, "Bormio": 193.5, "Beaver Creek": 191.9,
-        "Jackson Hole": 212.1, "Verbier": 200.1, "Palisades Tahoe": 193.2, "Alyeska": 216.8,
-        "Portillo": 185.7, "Mayrhofen": 206.8, "Snowbird": 188.7, "Crested Butte": 215.1,
-        "Taos": 184.0, "Stowe": 222.0, "Mad River Glen": 202.0, "Courchevel": 189.8,
+        "Zermatt": 178.3, "Niseko": 179.6, "Vail": 171.5, "Park City": 159.1,
+        "Lake Louise": 144.6, "Cortina d'Ampezzo": 164.8, "Åre": 168.5, "Valle Nevado": 153.6,
+        "Val Thorens": 151.5, "Gudauri": 148.4, "Garmisch": 184.5, "Banff Norquay": 150.1,
+        "Chamonix": 205.5, "Kitzbühel": 204.8, "Whistler Blackcomb": 187.3, "St. Anton": 191.1,
+        "Big Sky": 183.0, "Whiteface": 193.9, "Val d'Isère": 180.9, "Wengen": 199.2,
+        "Sun Valley": 185.2, "Kvitfjell": 207.0, "Bormio": 206.9, "Beaver Creek": 203.3,
+        "Jackson Hole": 224.7, "Verbier": 216.0, "Palisades Tahoe": 204.1, "Alyeska": 229.2,
+        "Portillo": 196.9, "Mayrhofen": 223.9, "Snowbird": 201.0, "Crested Butte": 230.1,
+        "Taos": 195.1, "Stowe": 241.6, "Mad River Glen": 213.5, "Courchevel": 197.3,
     ]
     var target: Double { Self.targets[name] ?? 0 }
     static let all: [Mountain] = [

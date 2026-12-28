@@ -202,9 +202,32 @@ func ends() {
         }
         return (falls, hits, w.runDistance, w.moguls.best)
     }
-    for x in stride(from: -2.6, through: 2.6, by: 0.65) { let r = hills(x, weave: nil); say(r.falls >= 2, String(format: "Hills: straight down %.1f m from the middle: %d falls, %d hits, %.0f m in 30 s", x, r.falls, r.hits, r.metres)) }
-    let tries = ([0.7, 0.9, 1.1, 1.4] as [Double]).map { ($0, hills(0, weave: $0)) }; for (a, r) in tries { print(String(format: "        weaving %.1f of the way over: %d falls, %d hits, %.0f m, %d turns linked", a, r.falls, r.hits, r.metres, r.turns)) }
+    for x in stride(from: -2.0, through: 2.0, by: 0.5) { let r = hills(x, weave: nil); say(r.falls >= 2, String(format: "Hills: straight down %.1f m from the middle: %d falls, %d hits, %.0f m in 30 s", x, r.falls, r.hits, r.metres)) }
+    let tries = ([0.6, 0.7, 0.8, 1.0] as [Double]).map { ($0, hills(0, weave: $0)) }; for (a, r) in tries { print(String(format: "        weaving %.1f of the way over: %d falls, %d hits, %.0f m, %d turns linked", a, r.falls, r.hits, r.metres, r.turns)) }
     say(tries.allSatisfy { $0.1.falls == 0 && $0.1.hits < 5 }, "Hills: weaving gets through")
+    // Jumping over mounds while still swinging left and right: nothing should turn or tip. A real flick must still spin.
+    for board in [false, true] { for flick in [false, true] {
+        var jumps = 0, spins = 0, tip: Float = 0, turn: Float = 0
+        for at in stride(from: 3.0, through: 5.0, by: 0.125) {
+            let w = World(), m = w.motion; w.board = board; w.setTerrain(.hills); w.skyCycle = true; w.restart(); var first: (F3, F3)?, air = false, spun = false
+            for i in 0..<Int((at + 1.6) * 60) {
+                let t = Double(i) / 60, since = t - at, x = (since < 0 ? moundSteer(m) : sin(since * 2 * .pi / 1.3 + 1) * 22) + (flick && since > 0.34 ? min((since - 0.34) * 420, 34) : 0), up = since > 0 ? min(since * 700, 60) : 0
+                let id = since > 0.12 ? 10 : 1; var f = [Finger(id: id, pos: .init(46 + x, since > 0.12 ? 37 : 37 + up)), Finger(id: id + 1, pos: .init(76 + x, since > 0.12 ? 37 : 37 + up))]
+                if board { f[0].pos = .init(60 + x, f[0].pos.y + 14); f[1].pos = .init(60 + x, f[1].pos.y - 14) }
+                if since > 0.12 && since < 0.24 { f = [] }
+                w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
+                if m.airborne && since > 0 && m.crash == 0 {
+                    let q = w.skiMat[0], fwd = -normalize(q.columns.2.xyz), top = normalize(q.columns.1.xyz); if m.airTime > 0.12 && first == nil { first = (fwd, top) }
+                    if let g = first, m.airTime < 0.75 { tip = max(tip, acos(min(dot(top, g.1), 1))); turn = max(turn, acos(min(dot(normalize(F3(fwd.x, 0, fwd.z)), normalize(F3(g.0.x, 0, g.0.z))), 1))) }
+                    air = true; if abs(w.tricks.spin) > 0.1 { spun = true }
+                }
+            }
+            if air { jumps += 1 }; if spun { spins += 1 }
+        }
+        let what = (board ? "board" : "skis") + (flick ? ", flicked" : ", only weaving")
+        if flick { say(jumps > 10 && spins * 10 > jumps * 7, "Over mounds, \(what): \(spins) spins in \(jumps) jumps") }
+        else { say(jumps > 10 && spins == 0 && tip < 0.30 && turn < 0.12, String(format: "Over mounds, %@: %d spins in %d jumps, turned %.0f degrees, tipped %.0f degrees at most", what, spins, jumps, turn * 57.3, tip * 57.3)) }
+    } }
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 /// Every ski design, worked out by the graphics chip and by the menu, must come out the same. --paints

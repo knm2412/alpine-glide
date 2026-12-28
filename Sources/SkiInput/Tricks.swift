@@ -205,7 +205,7 @@ public final class TrickEngine {
         // Riding off a ramp with fingers still down: slow steering is not a trick, only a real flick is.
         if quiet && swipeSpeed < 220 {      // coming off a rail: untwisting is not a trick either
             let k = 1 - exp(-25 * dt); base = [b[0] + l * k, b[1] + r * k]; relax(dt); return
-        } else if m.offRamp && swipeSpeed < 220 {
+        } else if (m.offRamp || Snow.moguls(m.z) > 0) && swipeSpeed < 220 {      // the same among mounds, where the fingers are still swinging from side to side
             let k = 1 - exp(-8 * dt); base = [b[0] + mean * k, b[1] + mean * k]
         } else if together > Self.swipe && together > apart * 1.3 && roomy(m) {
             closePose()

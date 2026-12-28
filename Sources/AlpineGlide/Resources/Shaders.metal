@@ -105,9 +105,10 @@ static float profile(float s, constant Hill &H, float4 h) {
     if (s <= 0) return 0; int i = 7; while (i > 0 && s < H.piece[i].x) i--;
     float4 p = H.piece[i]; float t = s - p.x; return p.y + t * (p.z + 0.5 * p.w * t);
 }
-static float mogulC(float cx, float z) { 
-    float n = round(z / 8), a = cx - (n - 2 * floor(n / 2)) * 2.6, u = (a - 5.2 * round(a / 5.2)) / 2.0, v = (z - n * 8) / 3.6;
-    return saturate(1 - u * u - v * v);
+static float mogulC(float cx, float z) {     // must match Snow.mound
+    float n = round(z / 6), a = cx - (n - 2 * floor(n / 2)) * 2.0, u = (a - 4 * round(a / 4)) / 1.6, v = (z - n * 6) / 2.75, w = v * 1.15;
+    float c = saturate(1 - u * u - (v > 0 ? w * w * w : v * v)), h = c * c * (3 - 2 * c);
+    return h - 0.14 * smoothstep(0.6, 1.0, h);
 }     // must match Snow.mound
 static float swell(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5)); }
 static float3 swellD(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vnd(w / 38) - float3(0.5, 0, 0)) * float3(1, 1 / 38.0, 1 / 38.0) + 0.7 * (vnd(w / 11 + 17) - float3(0.5, 0, 0)) * float3(1, 1 / 11.0, 1 / 11.0)); }
@@ -118,7 +119,7 @@ static float baseH(float2 w, constant Hill &H, float4 h, float n) { // must matc
     if (H.form.y > 0) { float v = fract(q.s / 260); n += H.form.y * (v - smoothstep(0.0, 1.0, (v - 0.80) / 0.12)) * q.k; }
     n += 7 * (1 - exp(-d * d / (400 - 250 * q.k))) + d * 0.1;
     float mh = h.z != 0 && abs(cx) < q.w ? mogulH(q, H, h) : 0;
-    if (mh > 0) { float c = mogulC(cx, w.y); n += mh * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (q.w - 1.5 - abs(cx)) / 2); }
+    if (mh > 0) { float c = mogulC(cx, w.y); n += mh * c * smoothstep(0.0, 1.0, (q.w - 1.5 - abs(cx)) / 2); }
     if (h.w > 0) {
         float2 r = rampAt(q, H, h); float v = r.y / 9;
         if (r.x >= 0 && r.y < 9.9) { float3 j = rampUV(w.x, q, H, h); n += h.w * j.z * smoothstep(0.0, 1.0, 3.6 - abs(j.x)) * (v < 1 ? v * v : 1 - (r.y - 9) / 0.9); }
@@ -935,7 +936,7 @@ fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], textur
         o.a.rgb = mix(o.a.rgb, float3(0.05, 0.22, 0.85), 0.85 * max(lip, side));
     }
     if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
-        float c = mogulC(cx, w.y), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (sp.w - 1.5 - abs(cx)) / 2);
+        float c = mogulC(cx, w.y), dip = (1 - c / 0.86) * smoothstep(0.0, 1.0, (sp.w - 1.5 - abs(cx)) / 2);
         o.a.rgb *= mix(float3(1), float3(0.40, 0.56, 0.80), dip * 0.8 * rough);
     }
     if (u.hill.form.x > 0 && abs(cx) < sp.w + 1) {

@@ -17,6 +17,7 @@ final class World {
     var time: Float = 0
     var firstPerson = false
     var origin = SIMD2<Double>(0, 0)
+    private var aloft: Float = 0       // 1 in the air over mounds
     var skiMat = [float4x4](repeating: matrix_identity_float4x4, count: 2)
     var skiGPU = [F4](repeating: .zero, count: 2)       // rel x, z, yaw, edge
     var skiDown = F4(1, 1, 0, 0)                        // 2 is a snowboard, which leaves one wide groove
@@ -46,7 +47,7 @@ final class World {
     var runStart = 0.0
     var runDistance: Double { motion.distance - runStart }
     let moguls = MogulRun()
-    private var mounds: (hits: Int, time: Float) = (0, 0)      // how many were hit in a row, and when the last one was
+    private var mounds: (hits: Int, z: Double) = (0, 0)      // how many were hit in a row, and where the last one was
     var turn: (streak: Int, points: Int, time: Float)?
     func nextSky() {        // a scrambled order, so neighbours look very different
         let order = [0, 1, 6, 5, 4, 8, 7, 2, 3], i = order.firstIndex(of: moodTo) ?? 0
@@ -390,10 +391,12 @@ final class World {
         // Off the side of a rail the skis are still across the hill: they roll on like a log, then swing round to the front.
         let rolled = Float(motion.rolled); if motion.rolling > 0 { rollOff = rolled } else if rollOff > 0 { rollOff = 0 }
         railTurn += (across - railTurn) * easing(motion.rolling > 0 ? (rolled < 0.62 ? 0 : 9) : across == 0 ? 7 : 30, dt); let tipped = Float(motion.balance) * railMix
+        aloft += ((motion.airborne && Snow.moguls(motion.z) > 0 ? 1 : 0) - aloft) * easing(16, dt); let middle = height(x, z) - Float(Snow.kicker(motion.x, motion.z))
         func under(_ x: Float, _ z: Float) -> Float {
             let X = Double(x) + origin.x, Z = Double(z) + origin.y
             if let r = onto { return Float(r.top(r.local(X, Z).t) - motion.settle - Snow.slope * origin.y) }        // flat on the steel, not following the snow below
-            return height(x, z) - Float(Snow.kicker(X, Z)) + (air ? 0 : Float(Snow.kicker(X, Z, held: onRamp)))
+            let h = height(x, z) - Float(Snow.kicker(X, Z)) + (air ? 0 : Float(Snow.kicker(X, Z, held: onRamp))); guard aloft > 0.01 else { return h }
+            return mixf(h, middle + Float(Snow.smooth(X, Z) - Snow.smooth(motion.x, motion.z) + Snow.slope * (Z - motion.z)), aloft)      // in the air only the hill itself counts, not the mounds passing below
         }
         if motion.tookOff != nil && motion.offRamp { airPitch = Float(Snow.rampPitch(from.x, from.y)) }
         // Tips rise on the way up and drop to meet the snow on the way down.
@@ -665,12 +668,12 @@ final class World {
     var overMix: Float = 0        // 1 when the skis move apart upwards, 0 when sideways
     static var apart = true       // off only to compare
     let penguins = Penguins()
-    /// One mound slows you down. Four in a row, with no weaving in between, knock you over.
+    /// One mound slows you down. Four in a row, with no weaving in between, knock you over. Stretches between the jumps are met at full speed, so they allow six.
     private func meetMounds() {
-        if motion.crash > 0 { mounds = (0, time) }
+        if motion.crash > 0 { mounds = (0, motion.z) }
         guard motion.thump != nil, motion.rail == nil else { return }
-        mounds = (time - mounds.time < 1.6 ? mounds.hits + 1 : 1, time)
-        if mounds.hits >= 4 && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
+        mounds = (abs(mounds.z - motion.z) < Snow.moundRow * 2.6 ? mounds.hits + 1 : 1, motion.z)
+        if mounds.hits >= (Snow.patches ? 6 : 4) && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
     }
     func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes, !finished else { return }

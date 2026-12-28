@@ -360,7 +360,7 @@ do {
     }
     let a = ride(0.9), b = ride(0)
     check(a.1.streak >= 12, "weaving links turns: \(a.1.streak) in 15 s"); check(b.1.streak == 0, "going straight links none")
-    check(a.0.speed > 8 && a.0.speed < 26 && b.0.speed > 8, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
+    check(a.0.speed > 6 && a.0.speed < 26 && b.0.speed > 6, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
     let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
     Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1
 }

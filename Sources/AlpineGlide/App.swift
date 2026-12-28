@@ -84,8 +84,8 @@ final class ParkBot {
 
 /// Finger offset that follows the middle of the trail.
 /// Weaves between the mounds in time with the rows.
-func moundSteer(_ m: SkiMotion, wide: Double = 1.1) -> Double {
-    let d = max(m.speed * 0.5, 2); return min(max((atan2(Snow.swing(m.z - d, wide: wide) - m.x, d) - m.heading) * 100, -26), 26)
+func moundSteer(_ m: SkiMotion, wide: Double = 0.8) -> Double {
+    let d = max(m.speed * 0.42, 2); return min(max((atan2(Snow.swing(m.z - d, wide: wide) - m.x, d) - m.heading) * 100, -26), 26)
 }
 func trailSteer(_ m: SkiMotion) -> Double { if m.rail != nil { return railSteer(m) }; if !m.airborne && Snow.moguls(m.z - 6) > 0 { return moundSteer(m) }; let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
 

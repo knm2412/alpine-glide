@@ -64,15 +64,15 @@ public enum Snow {
         let e = clamp((s - 65) / 6, 0, 1) * clamp((118 - s) / 6, 0, 1); return mogul * e * e * (3 - 2 * e)
     }
     /// Rows of snow mounds. Each row blocks the gaps in the row before, so no straight line gets through. 0 between them, 1 on top.
-    public static let moundRow = 8.0
+    public static let moundRow = 6.0
     public static func mound(_ x: Double, _ z: Double) -> Double {
         let cx = x - pathCenter(z), e = min(max((edge(z) - 1.5 - abs(cx)) / 2, 0), 1)
-        let n = (z / moundRow).rounded(), odd = n - 2 * (n / 2).rounded(.down), a = cx - odd * 2.6, u = (a - 5.2 * (a / 5.2).rounded()) / 2.0, v = (z - n * moundRow) / 3.6
-        let c = clamp(1 - u * u - v * v, 0, 1)
-        return c * c * (3 - 2 * c) * e * e * (3 - 2 * e)
+        let n = (z / moundRow).rounded(), odd = n - 2 * (n / 2).rounded(.down), a = cx - odd * 2.0, u = (a - 4 * (a / 4).rounded()) / 1.6, v = (z - n * moundRow) / 2.75
+        let c = clamp(1 - u * u - (v > 0 ? pow(v * 1.15, 3) : v * v), 0, 1), h = c * c * (3 - 2 * c), top = clamp((h - 0.6) / 0.4, 0, 1)      // blunt towards whoever comes down the hill, round behind, and shaved off a little on top
+        return (h - 0.14 * top * top * (3 - 2 * top)) * e * e * (3 - 2 * e)
     }
     /// A line that swings left and right in time with the rows, through the gaps.
-    public static func swing(_ z: Double, wide: Double = 1.1) -> Double { pathCenter(z) + 1.3 + wide * 1.3 * cos(.pi * z / moundRow) }
+    public static func swing(_ z: Double, wide: Double = 1.1) -> Double { pathCenter(z) + 1 + wide * cos(.pi * z / moundRow) }
     /// Ski jumps: one every 190 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
     public static var rampEvery: Double { lanes ? 162 : 190 }
     public static let rampFirst = 80.0, rampLength = 9.0
@@ -228,7 +228,7 @@ public final class SkiMotion {
         jump(c.jump, groundSpeed: (level - before) / dt, from, dt)
         if crash == 0 && !returning && rolling == 0 { mount() }
         thump = nil; let up = crest
-        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 16, 0.2, 1); speed *= 0.84 } } else if up < 0.35 { onMound = false }
+        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 16, 0.2, 1); speed *= 0.78 } } else if up < 0.35 { onMound = false }
     }
 
     // MARK: rails
@@ -334,7 +334,7 @@ public final class SkiMotion {
         }
         // Carve: more lean, tighter turn. A gentle pull points the skis back down the trail, so hands held still follow it.
         let along = Snow.shape.isOpen ? 0 : Snow.bearing(z - speed * 0.7)
-        heading += (edge * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.4 : 1)      // quicker feet among mounds
+        heading += (edge * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.5 : 1)      // quicker feet among mounds
                     - (heading - along) * (Snow.shape.isOpen ? 0.55 : 0.80)) * dt
         let off = x - Snow.pathCenter(z), edge0 = Snow.edge(z), rim = edge0 - 3
         if returning {
@@ -347,7 +347,7 @@ public final class SkiMotion {
 
         // Past a gentle slope only part of the extra steepness turns into speed, so steep trails stay within reach of the turns.
         let steep = min(Snow.slope, 0.27) + max(Snow.slope - 0.27, 0) * 0.6, pull = 9.81 * steep * cos(heading) * 1.3
-        let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.015 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.06     // riding over mounds costs speed, going around does not
+        let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.04 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.06     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
         let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 6.0 + speed * 0.4 : 1.2 + speed * 0.10)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)
