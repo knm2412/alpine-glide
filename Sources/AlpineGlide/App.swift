@@ -161,14 +161,19 @@ final class Autoplay {
         if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed"); next() }
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
-    private var first = 0, turned = 0.0, parkJumps = 0, parkRails = 0, parkFalls = 0, parkBot = ParkBot()
+    private var first = 0, turned = 0.0, parkJumps = 0, parkRails = 0, parkFalls = 0, parkAt = 0.0, parkBot = ParkBot()
     /// --autoplay --training: a minute in the training park, taking a different jump and rail each round.
     private func park(_ now: Double) {
         let w = app.world, m = w.motion
         if phase == 0 { if clock > 1 { app.choose(.enter); app.choose(.page(.training)); reset(); phase = 1 }; return }
         let q = Snow.rampAt(m.z), k = Int(max(q.k, 0)) + (q.k >= 0 && q.s > Snow.railAt + 10 ? 1 : 0); app.touched(parkBot.fingers(w, jump: k % 3 - 1, rail: (k + 1) % 3 - 1), at: now)
         if m.tookOff != nil && m.offRamp { parkJumps += 1 }; if m.railed != nil { parkRails += 1 }; if w.tricks.result?.wipeout == true { parkFalls += 1; print(String(format: "fell at %.0f m, %.0f m from the middle: %@", w.runDistance, m.x - Snow.pathCenter(m.z), w.lastTrick?.result.title ?? "")) }
-        if clock > 60 { say(parkJumps >= 4 && parkRails >= 3 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack)); finish() }
+        if phase == 1 && clock > 60 { say(parkJumps >= 4 && parkRails >= 3 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack))
+            parkAt = w.runDistance; w.tricks.hitTree(m); reset(); phase = 2
+        } else if phase == 2 && clock > 5 {
+            say(w.finished && abs(w.reached - parkAt) < 2 && app.state.profile.bestTraining >= Int(w.reached), String(format: "Training: a crash ends the run at %.0f m, best %d m", w.reached, app.state.profile.bestTraining))
+            app.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: " ", charactersIgnoringModifiers: " ", isARepeat: false, keyCode: 49)!, testing: true); reset(); phase = 3
+        } else if phase == 3 && clock > 2 { say(!w.finished && w.reached > 1 && w.reached < 60, String(format: "Training: Space goes again, %.0f m after 2 s", w.reached)); finish() }
     }
     /// Real scroll events through every design, a click on the last one, and the arrow keys down the page.
     private func scrolling() {
@@ -361,7 +366,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         view.delegate = self; hud.openTitle()
         if let n = opt("--stuck").flatMap({ Int($0) }) { deaf = n; view.isPaused = true }      // test: drawing that never starts, and ignores the first n tries to start it
         let watch = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.keepDrawing() }; RunLoop.main.add(watch, forMode: .common)
-        if auto { window.ignoresMouseEvents = true; window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
+        if auto { window.ignoresMouseEvents = true; if !CommandLine.arguments.contains("--show") { window.alphaValue = 0.01 }        // tests stay out of sight
+            window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
         if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay = Autoplay(self) } }
         if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.choose(.page(.ski)) } } }
     }
@@ -501,8 +507,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         world.tracker.update(f, at: time); eventTimes.append(time); if pending == nil { pending = time }
         if logRows < 60000 { for x in f { log += String(format: "%.4f,%d,%.3f,%.3f\n", time, x.id, x.pos.x, x.pos.y); logRows += 1 } }
     }
-    func key(_ e: NSEvent) {
-        if isAutoplaying { return }
+    func key(_ e: NSEvent, testing: Bool = false) {
+        if isAutoplaying && !testing { return }
         if e.keyCode == 53 { if state.pauseSettings { choose(.pauseSettings(false)) } else if state.paused { resume() } else if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
         if k == "t" { world.nextSky(); return }
@@ -529,7 +535,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
-            if world.ride != nil || world.offAt != nil { if go || k == "p" { restart() } } else if (world.trail != nil || Snow.lanes) && k == "p" { restart() } else if world.finished && go { keepGoing() }
+            if world.ride != nil || world.offAt != nil { if go || k == "p" { restart() } } else if (world.trail != nil || Snow.lanes) && k == "p" { restart() } else if world.finished && go { if world.trail == nil { restart() } else { keepGoing() } }
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }
@@ -641,6 +647,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         let score = world.tricks.score; if score > lastScore { state.profile.earn(score - lastScore) }; lastScore = score
         if let r = world.tricks.result { if r.wipeout { state.profile.wipeouts += 1 } else { state.profile.caught += r.tricks.filter { !$0.isJump }.count } }
         if case .free = state.mode {
+            if world.training {
+                if world.reached < 5 { state.lastMetres = state.profile.bestTraining }      // the record this run has to beat
+                state.profile.bestTraining = max(state.profile.bestTraining, Int(world.reached)); if world.finishedNow { saveProfile() }
+            }
             if case .hills = state.run { state.profile.bestHills = max(state.profile.bestHills, world.tricks.score) } else { state.profile.best = max(state.profile.best, world.tricks.score) }
         }
     }

@@ -65,6 +65,7 @@ func snapshot(_ path: String) throws {
         if let s = school { s.step(w.motion, w.tricks.cue, dt: Double(dt)); if !args.contains("--practice") { f = s.demoFingers } }
         if let q = opt("--hop").flatMap({ Double($0) }), i == Int(q * 60) { w.restart() }      // gets off the lift early
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
+        if let q = opt("--crash").flatMap({ Double($0) }), i == Int(q * 60) { w.tricks.hitTree(w.motion) }
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
         if args.contains("--nose"), i > 60, w.motion.rail == nil, w.motion.crash == 0 { noseLow = min(noseLow, w.noseGap); if w.noseGap < 0 { noseIn += 1 }; if i == frames - 1 { print(String(format: "nose: lowest %.3f m, in the snow for %d of %d frames", noseLow, noseIn, frames)) } }
         if let q = opt("--watch") { let o = (opt("--from") ?? "9,2,-9").split(separator: ",").map { Float($0)! }; w.watchLift(top: q == "top", from: F3(o[0], o[1], o[2])) }
@@ -170,7 +171,7 @@ func parks() {
         let w = World(), b = ParkBot(), m = w.motion; w.board = board; w.setTerrain(.training); w.skyCycle = true; w.restart()
         var t = 0.0, jumps = 0, onto = 0, slid = 0, falls = 0, missed = 0, far = 0.0, was = false, met: [Int] = [0, 0, 0]; b.dodge = !args.contains("--blind")
         var trace: [String] = []
-        while w.runDistance < 1700 && t < 300 {
+        while w.runDistance < 1700 && t < 300 && !w.finished {
             t += 1 / 60.0; w.tracker.update(b.fingers(w, jump: jump, rail: rail), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
             if m.tookOff != nil && m.offRamp { jumps += 1 }; let on = m.rail != nil && !m.onRamp; if on && !was { onto += 1 }; was = on
             if let r = m.railed, r.metres > r.rail.kind.length - 1.5 { slid += 1 }; if args.contains("--trace"), Int(t * 60) % 8 == 0 { let d = w.penguins.near(m.z, 1).first { $0.z < m.z + 3 }; trace.append(String(format: "%.1f to go %.1f, x %.1f head %.2f steer %.2f air %d roll %.1f | penguin %.1f facing %.2f", t, m.z - (d?.z ?? 0), m.x - Snow.pathCenter(m.z), m.heading, w.tracker.control.steer, m.airborne ? 1 : 0, m.rolling, (d?.x ?? 0) - Snow.pathCenter(d?.z ?? 0), d?.facing ?? 0)); if trace.count > 20 { trace.removeFirst() } }
@@ -178,6 +179,20 @@ func parks() {
         }
         print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most, penguins hit %d, jumped %d, close %d", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far, met[0], met[1], met[2]))
     } } }
+}
+/// --ends: a crash ends a run in Training, keeps its metres and stops the skis. Starting again clears it, and crashes elsewhere end nothing.
+func ends() {
+    var bad = 0; func say(_ ok: Bool, _ s: String) { if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", s) }
+    for (name, t) in [("Training", Terrain.training), ("Free Ski", .freeSki)] {
+        let w = World(), b = ParkBot(), m = w.motion; w.setTerrain(t); w.skyCycle = true; w.restart(); var t = 0.0, ended = 0
+        func go(_ s: Double) { for _ in 0..<Int(s * 60) { t += 1 / 60.0; w.tracker.update(name == "Training" ? b.fingers(w, jump: 0, rail: 0) : [], at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60); if w.finishedNow { ended += 1 } } }
+        go(5); say(!w.finished, "\(name): still going after 5 s"); let at = w.runDistance; w.tricks.hitTree(m); go(6)
+        if name == "Training" {
+            say(w.finished && ended == 1, "Training: one crash ends it, once"); say(abs(w.reached - at) < 2, String(format: "Training: %.0f m kept, crashed at %.0f m", w.reached, at)); say(m.speed < 0.5 && w.wasted < 0.3, String(format: "Training: skis stopped, %.1f m/s, and the card is showing", m.speed))
+            w.restart(); go(2); say(!w.finished && w.reached > 3 && w.reached < at, String(format: "Training: starting again counts from zero, %.0f m after 2 s", w.reached))
+        } else { say(!w.finished && ended == 0, "\(name): a crash does not end it") }
+    }
+    print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 /// Every ski design, worked out by the graphics chip and by the menu, must come out the same. --paints
 func paints() throws {
@@ -214,6 +229,7 @@ if args.contains("--parks") { parks(); exit(0) }
 if args.contains("--apart") { skisApart(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
+if args.contains("--ends") { ends(); exit(0) }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }
 } else {

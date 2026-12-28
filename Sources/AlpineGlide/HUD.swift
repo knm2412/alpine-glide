@@ -15,6 +15,7 @@ final class GameState {
     var shelf = 0                        // the open tab in the ski shop
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
     var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
+    var lastMetres = 0            // furthest in Training before this run
     var lastBest: Double?         // best time on this trail before the run just finished
     var title = true              // still on the title screen
     var page: Page?, lesson = 0               // the open menu page, and the last lesson taken
@@ -185,7 +186,7 @@ final class HUD {
     static func clock(_ t: Double) -> String { String(format: "%d:%04.1f", Int(t) / 60, t.truncatingRemainder(dividingBy: 60)) }
     /// The bottom of a trail: your time, and what to do next.
     private func finishCard(_ p: CGPoint, _ w: World, _ g: GameState) {
-        guard let i = w.trail else { return }
+        guard let i = w.trail else { if w.training { distanceCard(p, w, g) }; return }
         let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 356, width: 460, height: 316), x = p.x
         panel(r, 18, 0.80)
         text(m.name, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
@@ -197,6 +198,18 @@ final class HUD {
         for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", gear("Ski it again", "Ride it again")), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)
+        }
+    }
+    /// The end of a run in Training: how far you got.
+    private func distanceCard(_ p: CGPoint, _ w: World, _ g: GameState) {
+        let r = CGRect(x: p.x - 210, y: p.y - 316, width: 420, height: 256), x = p.x, now = Int(w.reached), new = now > g.lastMetres
+        panel(r, 18, 0.80)
+        text("Training", CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
+        text("\(now.formatted()) m", CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
+        text(g.lastMetres == 0 ? "Your first distance to beat" : new ? "New best, \((now - g.lastMetres).formatted()) m further" : "Best \(g.lastMetres.formatted()) m", CGPoint(x: x, y: r.maxY - 148), 17, .bold, new ? HUD.green : .white, align: 0.5)
+        for (k, (key, what)) in [("Space", "Go again"), ("Esc", "Menu")].enumerated() {
+            let y = r.minY + 58 - CGFloat(k) * 32
+            text(key, CGPoint(x: x - 20, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 2, y: y), 16, .semibold)
         }
     }
     private func lift(_ s: CGSize, _ m: Mountain, _ k: CGFloat, _ gondola: Bool) {
@@ -267,6 +280,9 @@ final class HUD {
             NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5).fill()
             NSColor.white.setFill(); NSBezierPath(roundedRect: CGRect(x: r.minX, y: r.minY, width: max(5, r.width * k), height: 5), xRadius: 2.5, yRadius: 2.5).fill()
             if let i = w.trail { let q = Mountain.all[i].target; text("Beat \(HUD.clock(q))", CGPoint(x: r.minX - 16, y: p.y - 3), 15, .bold, w.trailTime < q ? HUD.gold : dim, align: 1) }
+        } else if w.training {
+            text("\(Int(w.reached).formatted()) m", CGPoint(x: p.x, y: p.y - 6), 30, .heavy, align: 0.5)
+            if g.lastMetres > 0 { let past = Int(w.reached) > g.lastMetres; text(past ? "New best" : "Best \(g.lastMetres.formatted()) m", CGPoint(x: p.x - 90, y: p.y - 1), 15, .bold, past ? HUD.green : dim, align: 1) }
         } else { text("\(Int(w.runDistance).formatted()) m", CGPoint(x: p.x, y: p.y + 2), 18, .bold, align: 0.5) }
         if w.time - w.polesAt < 2.6 { title(p, w.motion.poles.out ? "Poles out" : "Poles away", w.motion.poles.out ? "Swipe back to push. Rest your fingers to stay slow" : "Double-tap with two fingers to take them out"); return }
         if w.time - w.missedAt < 1.4 { title(p, "Missed the rail", "Line up with the middle of the ramp"); return }
@@ -277,7 +293,7 @@ final class HUD {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: break
                 case .jump, .wing: break
-                case .training: title(p, "Training", "Green flags are small jumps, orange medium, red big. Watch out, the penguins run at you!")
+                case .training: title(p, "Training", "See how far you get. One crash and it is over, so watch out for the penguins!")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
                 }
             }

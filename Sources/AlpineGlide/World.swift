@@ -278,8 +278,13 @@ final class World {
     var along: Double { Snow.start - motion.z }
     func setTrail(_ i: Int) { setTerrain(Mountain.all[i].terrain); trail = i; placeFoot() }
     static func after(_ i: Int) -> Int { (i + 1) % Mountain.all.count }
+    /// How far the last run in the training park got.
+    var reached = 0.0
+    /// Runs in the training park go on until the first crash.
+    var training: Bool { Snow.lanes && skyCycle }
     func runTrail(_ dt: Float) {
         finishedNow = false
+        if training && !finished { reached = runDistance; if motion.crash > 0.25 { finished = true; finishedNow = true } }
         guard trail != nil, !finished else { return }
         if along > Self.startLine { trailTime += Double(dt) }
         if along >= Snow.shape.length { finished = true; finishedNow = true; if motion.crash == 0 { tricks.bank() } }
@@ -660,7 +665,7 @@ final class World {
     static var apart = true       // off only to compare
     let penguins = Penguins()
     func meetPenguins(_ from: Double, _ dt: Float) {
-        guard Snow.lanes else { return }
+        guard Snow.lanes, !finished else { return }
         penguins.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)
         guard let n = penguins.news else { return }
         if n == .hit { tricks.hitPenguins(motion); treeSafe = 2.5; return }

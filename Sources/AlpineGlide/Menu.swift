@@ -50,7 +50,7 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? g.profile.bestTraining > 0 ? "Best \(g.profile.bestTraining.formatted()) m" : "How far?" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -497,7 +497,7 @@ extension HUD {
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
         let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
-                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
+                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)

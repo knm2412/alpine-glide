@@ -140,7 +140,7 @@ A small parachute, 24 courses from Valfréjus to Valdez, and rings to fly throug
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
 
 - **Ski School:** lessons for every trick
-- **Training:** an endless park just for fun. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
+- **Training:** an endless park where the aim is to get as far as you can. The first crash ends the run and shows your metres, and your best distance is kept. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a very steep slope (about 28°) covered in little mounds of snow. Weave side to side around them and link turns for points
@@ -158,7 +158,7 @@ In Free Ski, Trails, Hills and Training, the sky changes colour every 250 m.
 | Key | Action |
 | --- | --- |
 | Arrows, Tab, Space | Choose on the start screen. The pointer works too |
-| Space | In a lesson: skip the demo, or watch it again. On a trail: skip the lift, or take it to the next trail |
+| Space | In a lesson: skip the demo, or watch it again. On a trail: skip the lift, or take it to the next trail. After a crash in Training: go again |
 | E | Focus: slow time |
 | R | Take the poles out or put them away (skis only). In the trackpad test, start again |
 | N | Next lesson, or skip a test step |
