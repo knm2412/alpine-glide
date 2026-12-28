@@ -74,8 +74,8 @@ public enum Snow {
     /// The training park: small, medium and big jumps side by side, then three rails side by side, over and over.
     public static var lanes = false
     public static let laneGap = 8.5, railGap = 7.0, railAt = 102.0, laneSizes = [0.5, 1.0, 1.5]
-    /// Which jumps have a flag on which side. Side by side, the outer ones are marked only on the outside, or two flags would hang in the same gap.
-    public static var flagList: [(lane: Int, side: Double)] { lanes ? [(-1, -1), (0, -1), (0, 1), (1, 1)] : [(0, -1), (0, 1)] }
+    /// Which jumps have a flag on which side. Side by side, each has just one, on its left, so every gap holds one flag and every colour shows once.
+    public static var flagList: [(lane: Int, side: Double)] { lanes ? [(-1, -1), (0, -1), (1, -1)] : [(0, -1), (0, 1)] }
     public static var laneList: [Int] { lanes ? [-1, 0, 1] : [0] }
     /// Metres from the middle of the nearest jump, and how tall that one is.
     static func rampAcross(_ x: Double, _ z: Double) -> (off: Double, tall: Double) {
