@@ -87,7 +87,7 @@ public final class Poles {
         guard out else { return speed }
         if c.session != session { session = c.session; last = nil }
         // A push helps less the faster you go, and stops helping near 180 km/h on the dial. Only a steep hill lets you push on to 200.
-        let top = Self.fastest + 2.4 * clamp((Snow.slope - 0.40) / 0.06, 0, 1)
+        let top = Self.fastest + 2.4 * clamp((Snow.slope - 0.52) / 0.06, 0, 1)
         var v = speed; pushing = max(pushing - dt, 0)
         for s in 0..<2 {
             planted[s] = c.down[s]

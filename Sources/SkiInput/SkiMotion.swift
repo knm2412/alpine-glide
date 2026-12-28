@@ -340,7 +340,8 @@ public final class SkiMotion {
         }
         heading = clamp(heading, -1.25, 1.25)
 
-        let pull = 9.81 * Snow.slope * cos(heading) * 1.3
+        // Past a gentle slope only part of the extra steepness turns into speed, so steep trails stay within reach of the turns.
+        let steep = min(Snow.slope, 0.27) + max(Snow.slope - 0.27, 0) * 0.6, pull = 9.81 * steep * cos(heading) * 1.3
         let drag = Self.wind * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.12     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
         let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 6.0 + speed * 0.4 : 1.2 + speed * 0.10)

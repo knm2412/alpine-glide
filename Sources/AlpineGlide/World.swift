@@ -556,12 +556,14 @@ final class World {
         dipV += (-dip * 130 - dipV * 15) * dt; dip = max(dip + dipV * dt, -0.45)
         let F = F3(sin(camYaw), 0, -cos(camYaw)), focus = F3(focus.x, calm(focus.x, focus.z), focus.z)
         var e3 = focus - F * (2.75 + speed * 0.5 - min(clear, 1) * 0.35) + F3(0, 1.62 + clear * 0.70 + dip * 0.6, 0)
+        // Steeper than an easy slope: higher behind, so the snow there does not hide the hill. The view itself stays level, which is what makes the hill look steep.
+        let steep = max(Float(Snow.slope) - 0.30, 0); e3.y += steep * 1.9
         e3 = clearOfTrees(e3); e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
         // Closer and to one side on a rail, to see the skis on the steel.
         let S = F3(cos(camYaw), 0, sin(camYaw)); e3 += (F * 0.75 + S * 0.62 + F3(0, -0.32, 0)) * railMix
         let l3 = focus + F * (3.4 - 1.2 * railMix) + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)
         var e1 = focus - F * 0.35 + F3(edge * 0.12 * cos(yaw), 1.42 + clear + dip, 0)
-        var l1 = e1 + F * 3 + F3(0, -1.60, 0)
+        var l1 = e1 + F * 3 + F3(0, -1.60 - steep * 0.8, 0)
         // In first person the view goes around with the skis.
         let turn = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: F3(cos(camYaw), 0, sin(camYaw))) * simd_quatf(angle: -Float(tricks.spin) * 2 * .pi, axis: F3(0, 1, 0))
         let pivot = focus + F3(0, clear + 0.45, 0)

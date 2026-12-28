@@ -106,7 +106,7 @@ do {
     var tops = 0.0; let hop = lone(1.2) { t, c in if t == 0 { c.jump = 0.5 } }.0; tops = hop.clearance
     let twice = lone(3.2) { t, c in if t == 0 || abs(t - 2) < 0.001 { c.jump = 0.5 } }, once = lone(3.2) { t, c in if t == 0 { c.jump = 0.5 } }.0
     check(tops > 5 && twice.0.clearance > once.clearance + 5, String(format: "a throw jumps from the snow (%.0f m) and again in mid-air (%.0f m against %.0f m)", tops, twice.0.clearance, once.clearance))
-    Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
+    Snow.slope = 0.38; Snow.bump = 1; Snow.shape = .open
 }
 
 print("Smoothing")
@@ -130,7 +130,7 @@ print("Motion")
 do {
     var c = SkiControl(); let m = SkiMotion()
     for _ in 0..<600 { m.step(c, dt: 1 / 60.0) }
-    let cruise = m.speed; check(cruise > 10 && cruise < 15 && m.shownKPH > 110, String(format: "gravity cruise speed %.1f m/s, shown as %.0f km/h", cruise, m.shownKPH))
+    let cruise = m.speed; check(cruise > 10 && cruise < 16 && m.shownKPH > 110, String(format: "gravity cruise speed %.1f m/s, shown as %.0f km/h", cruise, m.shownKPH))
     c.wedge = 1; for _ in 0..<240 { m.step(c, dt: 1 / 60.0) }
     check(m.speed < 1, String(format: "full snowplow stops within 4 s (%.1f m/s)", m.speed))
     let r = SkiMotion(); c.wedge = 0; c.steer = 1; for _ in 0..<60 { r.step(c, dt: 1 / 60.0) }
@@ -352,7 +352,7 @@ do {
 
 print("Hills")
 do {
-    Snow.mogul = 0.8; Snow.slope = 0.36; Snow.curve = 0.45
+    Snow.mogul = 0.8; Snow.slope = 0.54; Snow.curve = 0.45
     func ride(_ weave: Double) -> (SkiMotion, MogulRun) {
         let m = SkiMotion(), g = MogulRun(); var c = SkiControl()
         for i in 0..<900 { c.steer = weave * sin(Double(i) / 60 * 2 * .pi / 1.7); m.step(c, dt: 1 / 60.0); g.step(m, dt: 1 / 60.0) }
@@ -362,13 +362,13 @@ do {
     check(a.1.streak >= 12, "weaving links turns: \(a.1.streak) in 15 s"); check(b.1.streak == 0, "going straight links none")
     check(a.0.speed > 11 && a.0.speed < 26 && b.0.speed > 11, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
     let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
-    Snow.mogul = 0; Snow.slope = 0.27; Snow.curve = 1
+    Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1
 }
 print("Ski jumps")
 do {
     Snow.ramp = 1.4; Snow.curve = 0; Snow.bump = 0; Snow.park = false
     // Rides straight at the first jump, `aside` metres from its middle.
-    func ride(_ aside: Double, speed slope: Double = 0.27, thrown: Bool = false, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (air: Double, height: Double, out: [TrickResult], ramp: Bool) {
+    func ride(_ aside: Double, speed slope: Double = 0.38, thrown: Bool = false, _ fingers: ((SkiMotion, inout SkiControl) -> Void)? = nil) -> (air: Double, height: Double, out: [TrickResult], ramp: Bool) {
         Snow.slope = slope
         let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), out: [TrickResult] = [], used = false; m.restart(); c.down = [true, true]; c.session = 1
         m.hillChanged(centerShift: Snow.rampSide(0) + aside)
@@ -389,7 +389,7 @@ do {
     }
     check(d.out.allSatisfy { !$0.wipeout }, "slow steering off a ramp is not a trick: \(d.out.map { $0.title })")
     for (when, want) in [(1.0, "Backflip"), (0.6, "Wipeout")] {    // a flick, let go, then a catch on time or too early
-        let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), title = ""; Snow.slope = 0.27; m.restart(); c.down = [true, true]; c.session = 1
+        let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), title = ""; Snow.slope = 0.38; m.restart(); c.down = [true, true]; c.session = 1
         m.hillChanged(centerShift: Snow.rampSide(0))
         for _ in 0..<1500 where title.isEmpty {
             if m.airborne {
@@ -401,10 +401,10 @@ do {
         }
         check(title == want, "flick off a ramp, caught at \(Int(when * 100))% of the turn: \(title)")
     }
-    Snow.ramp = 0; Snow.curve = 1; Snow.bump = 1; Snow.slope = 0.27; Snow.park = true
+    Snow.ramp = 0; Snow.curve = 1; Snow.bump = 1; Snow.slope = 0.38; Snow.park = true
 }
 do {    // A player who can see the mounds should be able to get round nearly all of them.
-    Snow.mogul = 0.8; Snow.slope = 0.36; Snow.curve = 0.45
+    Snow.mogul = 0.8; Snow.slope = 0.54; Snow.curve = 0.45
     func hits(_ dodge: Bool, ahead: Double = 0) -> (n: Int, v: Double) {
         let m = SkiMotion(); m.restart(); var c = SkiControl(), n = 0, v = 0.0
         for i in 0..<1800 {
@@ -420,7 +420,7 @@ do {    // A player who can see the mounds should be able to get round nearly al
     let tries = [4.0, 5.5, 7, 8.5, 10, 11.75].map { hits(true, ahead: $0) }, b = hits(false), a = tries.min { $0.n < $1.n }!       // the best of a few ways of looking ahead
     check(a.n * 3 < b.n, String(format: "steering round them works: %d mounds hit in 30 s at %.0f m/s, against %d going straight", a.n, a.v, b.n))
     check(b.n > 10, "and hitting them is felt")
-    Snow.mogul = 0; Snow.slope = 0.27; Snow.curve = 1
+    Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1
 }
 print("Moguls on trails, and trees")
 do {
@@ -470,7 +470,7 @@ do {
         var s = 0.0; while (m.returning || m.crash > 0) && s < 20 { m.step(SkiControl(), dt: 1 / 60.0); s += 1 / 60.0 }; locked = max(locked, s)
     } } }
     check(locked < 5, String(format: "after hitting a tree on any trail, you steer again within %.1f s", locked))
-    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.21, 0.0, 1.0), ("hard", hard, 0.43, 0.6, 1.6), ("double black", double, 0.48, 0.75, 1.75)] {
+    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.27, 0.0, 1.0), ("hard", hard, 0.54, 0.6, 1.6), ("double black", double, 0.62, 0.75, 1.75)] {
         Snow.shape = t; Snow.start = 0; Snow.slope = slope; Snow.mogul = mogul; Snow.ramp = ramp
         var jump = 0.0, last = Snow.pathCenter(0)
         for i in 1..<4000 { let c = Snow.pathCenter(-Double(i) * 0.5); jump = max(jump, abs(c - last)); last = c }
@@ -490,11 +490,11 @@ do {
         check(a.off < 0 && a.time < 230, String(format: "%@: steered down in %.0f s without leaving the trail (%.1f m to spare)", name, a.time, -a.off))
         check(b.time < 300, String(format: "%@: hands off takes %.0f s and strays %.1f m past the edge", name, b.time, b.off))
     }
-    Snow.shape = .open; Snow.next = nil; Snow.patches = false; Snow.mogul = 0; Snow.ramp = 0; Snow.slope = 0.27
+    Snow.shape = .open; Snow.next = nil; Snow.patches = false; Snow.mogul = 0; Snow.ramp = 0; Snow.slope = 0.38
 }
 print("Training park")
 do {
-    Snow.lanes = true; Snow.ramp = 1.3; Snow.slope = 0.29; Snow.bump = 0.35; Snow.start = 0; Snow.shape = TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0)
+    Snow.lanes = true; Snow.ramp = 1.3; Snow.slope = 0.40; Snow.bump = 0.35; Snow.start = 0; Snow.shape = TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0)
     let every = (0..<40).map { k in Snow.rails(near: Snow.lip(Double(k)) - 60).filter { $0.id / 3 == k } }
     check(every.allSatisfy { $0.count == 3 && Set($0.map { $0.kind }).count == 3 && !$0[1].small }, "three different rails in every round, the middle one big")
     check(Set(every.joined().map { $0.name }).count == 10, "all ten rails turn up")
@@ -556,7 +556,7 @@ do {
         // Off a jump, even the longest flight lands before it.
         check(flown.allSatisfy { $0 + Snow.rampLength < Penguins.at - 15 }, "there is room to dodge after every landing")
     }
-    Snow.lanes = false; Snow.ramp = 0; Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
+    Snow.lanes = false; Snow.ramp = 0; Snow.slope = 0.38; Snow.bump = 1; Snow.shape = .open
 }
 print("Rails")
 do {
@@ -609,7 +609,7 @@ do {
     }
     check(slip[true]! < 1.7 && slip[false]! > slip[true]! + 0.2 && slip[false]! < 2.2, "small rails are harder to balance on than big ones")
     let off = slideOn(r) { m, c in c.steer = m.rail != nil ? 1 : 0 }; check(off.on < 1.2 && off.still, "leaning hard drops off the side")
-    Snow.ramp = 0; Snow.curve = 1; Snow.slope = 0.27
+    Snow.ramp = 0; Snow.curve = 1; Snow.slope = 0.38
 }
 print("Straight ahead")
 do {
@@ -652,11 +652,11 @@ do {
         }
         return (early, m.shownKPH)
     }
-    let easy = race(0.22), medium = race(0.31), hard = race(0.39), steep = race(0.47)
-    check(easy.0 < 80, String(format: "poles start gently: %.0f km/h shown after a second", easy.0))
+    let easy = race(0.28), medium = race(0.40), hard = race(0.50), steep = race(0.61)
+    check(easy.0 < 90, String(format: "poles start gently: %.0f km/h shown after a second", easy.0))
     check(easy.1 > 140 && medium.1 > easy.1 && medium.1 > 160 && medium.1 < 185, String(format: "poles help up to about 180: %.0f on an easy slope, %.0f on a medium one", easy.1, medium.1))
     check(hard.1 < 192, String(format: "a hard slope stops short of 200: %.0f", hard.1))
-    check(steep.1 > 196, String(format: "only steep hills reach 200: %.0f", steep.1)); Snow.slope = 0.27
+    check(steep.1 > 196, String(format: "only steep hills reach 200: %.0f", steep.1)); Snow.slope = 0.38
 }
 print("Restart")
 do {
