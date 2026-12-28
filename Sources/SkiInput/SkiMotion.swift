@@ -71,6 +71,10 @@ public enum Snow {
         let c = clamp(1 - u * u - (v > 0 ? pow(v * 1.15, 3) : v * v), 0, 1), h = c * c * (3 - 2 * c), top = clamp((h - 0.6) / 0.4, 0, 1)      // blunt towards whoever comes down the hill, round behind, and shaved off a little on top
         return (h - 0.14 * top * top * (3 - 2 * top)) * e * e * (3 - 2 * e)
     }
+    /// How far right of the middle of the nearest mound this is, -2 to 2.
+    static func moundOff(_ x: Double, _ z: Double) -> Double {
+        let n = (z / moundRow).rounded(), a = x - pathCenter(z) - (n - 2 * (n / 2).rounded(.down)) * 2; return a - 4 * (a / 4).rounded()
+    }
     /// A line that swings left and right in time with the rows, through the gaps.
     public static func swing(_ z: Double, wide: Double = 1.1) -> Double { pathCenter(z) + 1 + wide * cos(.pi * z / moundRow) }
     /// Ski jumps: one every 190 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
@@ -212,6 +216,8 @@ public final class SkiMotion {
     /// Set for one step when the skis ride over the shoulder of a mound without hitting it squarely.
     public internal(set) var brushed = false
     private var onMound = false, shoulder = 0.0
+    /// Metres still to slide sideways after a hit, + is right.
+    public private(set) var shove = 0.0
     /// How far up a mound the skis are, 0 to 1.
     public var crest: Double { Snow.moguls(z) > 0 ? Snow.mound(x, z) : 0 }
 
@@ -230,7 +236,14 @@ public final class SkiMotion {
         jump(c.jump, groundSpeed: (level - before) / dt, from, dt)
         if crash == 0 && !returning && rolling == 0 { mount() }
         thump = nil; brushed = false; let up = crest
-        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 14, 0.3, 1); speed *= 0.90 } } else if up < 0.35 { onMound = false }     // the knees soak it up and you keep going
+        if !airborne && up > 0.4 && !onMound {      // knocked off whichever side is nearer, and on you go
+            onMound = true; if speed > 5 {
+                thump = clamp(speed / 11, 0.45, 1); speed *= 0.97; let off = Snow.moundOff(x, z), across = x - Snow.pathCenter(z)
+                let side: Double = abs(across) > Snow.edge(z) - 4 ? (across > 0 ? -1 : 1) : abs(off) > 0.05 ? (off > 0 ? 1 : -1) : heading >= 0 ? 1 : -1      // never out into the trees
+                shove = side * 1.75 - off
+            }
+        } else if up < 0.25 { onMound = false }
+        if airborne || crash > 0 || rail != nil || Snow.moguls(z) == 0 { shove = 0 } else { let s = shove * (1 - exp(-8 * dt)); x += s; shove -= s }
         if up < 0.08 { shoulder = 0 } else if airborne || onMound { shoulder = -1 } else if shoulder >= 0 { if up > shoulder { shoulder = up } else if up < shoulder - 0.02 && shoulder > 0.22 { brushed = speed > 5; shoulder = -1 } }
     }
 
@@ -299,7 +312,8 @@ public final class SkiMotion {
         if airborne {
             vy -= Self.gravity * dt; y += vy * dt
             clearance = y - ground; climb = vy - groundSpeed; airTime += dt; peak = max(peak, clearance)
-            if clearance <= 0 {
+            if clearance <= 0 && climb > 0 { y = ground; clearance = 0 }      // still on the way up: the front of a mound lifts you, it does not end the jump
+            else if clearance <= 0 {
                 landed = max(-climb, 0); lastAir = (airTime, peak)
                 airborne = false; clearance = 0; climb = 0
             }
@@ -350,7 +364,7 @@ public final class SkiMotion {
 
         // Past a gentle slope only part of the extra steepness turns into speed, so steep trails stay within reach of the turns.
         let steep = min(Snow.slope, 0.27) + max(Snow.slope - 0.27, 0) * 0.6, pull = 9.81 * steep * cos(heading) * 1.3
-        let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.04 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.06     // riding over mounds costs speed, going around does not
+        let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.03 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.03     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
         let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 6.0 + speed * 0.4 : 1.2 + speed * 0.10)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)

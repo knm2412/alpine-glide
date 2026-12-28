@@ -192,6 +192,17 @@ func ends() {
             w.restart(); go(2); say(!w.finished && w.reached > 3 && w.reached < at, String(format: "Training: starting again counts from zero, %.0f m after 2 s", w.reached))
         } else { say(!w.finished && ended == 0, "\(name): a crash does not end it") }
     }
+    // Penguins: only touching one counts.
+    func pass(_ off: Double) -> Bool? {
+        let w = World(), b = ParkBot(), m = w.motion; w.setTerrain(.training); w.skyCycle = true; w.restart(); var t = 0.0, met = false
+        while t < 20 {
+            t += 1 / 60.0; w.tracker.update(b.fingers(w, jump: 0, rail: 0), at: t)
+            if let q = w.penguins.trio(0).last, m.z - q.z < 1.5, m.z > q.z { if m.airborne { return nil }; met = true; m.hillChanged(centerShift: q.x + off - m.x) }
+            w.step(w.tracker.advance(to: t), dt: 1 / 60); if w.tricks.result?.title == "Hit the penguins" { return true }; if met, m.z < Penguins.line(0) - 2 { return false }
+        }
+        return nil
+    }
+    let near = ([0.0, 0.3, 0.55, 0.62, 0.8] as [Double]).map { ($0, pass($0)) }; for (d, hit) in near { say(hit == (d < 0.4), String(format: "Penguins: passing %.2f m from the middle of one: ", d) + (hit.map { $0 ? "hit" : "missed it" } ?? "never got there")) }
     // Mounds: straight down must not work from any line, and weaving must.
     func hills(_ x: Double, weave: Double?) -> (falls: Int, hits: Int, brushes: Int, metres: Double, turns: Int) {
         let w = World(), m = w.motion; w.setTerrain(.hills); w.skyCycle = true; w.restart(); m.hillChanged(centerShift: x); var t = 0.0, falls = 0, hits = 0, brushes = 0, hand = 0.0
@@ -202,9 +213,15 @@ func ends() {
         }
         return (falls, hits, brushes, w.runDistance, w.moguls.best)
     }
-    for x in stride(from: -2.0, through: 2.0, by: 0.5) { let r = hills(x, weave: nil); say(r.falls >= 2, String(format: "Hills: straight down %.1f m from the middle: %d falls, %d hits, %.0f m in 30 s", x, r.falls, r.hits, r.metres)) }
+    for x in stride(from: -2.0, through: 2.0, by: 0.5) { let r = hills(x, weave: nil); say(r.falls == 0 && r.hits > 10, String(format: "Hills: straight down %.1f m from the middle: %d falls, %d hits, %.0f m in 30 s", x, r.falls, r.hits, r.metres)) }
     let tries = ([0.6, 0.7, 0.8, 1.0] as [Double]).map { ($0, hills(0, weave: $0)) }; for (a, r) in tries { print(String(format: "        weaving %.1f of the way over: %d falls, %d hits, %d bumps, %.0f m, %d turns linked", a, r.falls, r.hits, r.brushes, r.metres, r.turns)) }
-    say(tries.allSatisfy { $0.1.falls == 0 && $0.1.hits < 5 }, "Hills: weaving gets through")
+    say(tries.allSatisfy { $0.1.falls == 0 && ($0.0 < 0.75 || $0.1.hits < 5) }, "Hills: weaving gets through")
+    // A jump thrown anywhere among the mounds must really get into the air.
+    var short = 0; for i in 0..<40 {
+        let w = World(), m = w.motion; w.setTerrain(.hills); w.skyCycle = true; w.restart(); var c = SkiControl(); c.down = [true, true]; for _ in 0..<(150 + i * 2) { w.step(c, dt: 1 / 60) }
+        c.jump = 0.5; w.step(c, dt: 1 / 60); c.jump = nil; var up = 0; while m.airborne && up < 300 { w.step(c, dt: 1 / 60); up += 1 }; if up < 30 { short += 1 }
+    }
+    say(short == 0, "Hills: a jump works from anywhere, \(short) of 40 cut short")
     // Jumping over mounds while still swinging left and right: nothing should turn or tip. A real flick must still spin.
     for board in [false, true] { for flick in [false, true] {
         var jumps = 0, spins = 0, tip: Float = 0, turn: Float = 0

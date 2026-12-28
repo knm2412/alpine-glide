@@ -98,7 +98,7 @@ public final class TrickEngine {
         return m.airLeft > Self.minAir
     }
 
-    private struct Rotation { var trick: Trick, dir: Double, rate: Double, done = 0.0, loose = false }
+    private struct Rotation { var trick: Trick, dir: Double, rate: Double, done = 0.0, loose = false, held = false }
     private struct Caught { var trick: Trick, turns = 1, perfect = false }
     private var rot: Rotation?, base: [SIMD2<Double>]?, session = -1
     private var air: [Caught] = [], pose: (trick: Trick, time: Double)?
@@ -124,7 +124,6 @@ public final class TrickEngine {
     /// Skied into something solid.
     public func hitTree(_ m: SkiMotion) { crash(m, "Hit a tree") { m.hitTree() } }
     public func hitPenguins(_ m: SkiMotion) { crash(m, "Hit the penguins") { m.knock() } }
-    public func hitMounds(_ m: SkiMotion) { crash(m, "Weave around the mounds") { m.knock() } }
     private func crash(_ m: SkiMotion, _ title: String, _ stop: () -> Void) {
         if let q = rot { unwind(q, to: q.done.rounded()) }
         rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; stop()
@@ -183,9 +182,12 @@ public final class TrickEngine {
         if var q = rot {
             relax(dt)
             q.done += q.rate * dt; pose(q, q.done * q.dir, by: q.rate * dt * q.dir)
-            if !c.down[0] && !c.down[1] { q.loose = true }
+            // Bumpy ground can come up early. The first turn always gets time to finish.
+            if q.done < 1 { q.rate = min(max(q.rate, (1 - q.done) / max(m.airLeft - 0.2, 0.05)), max(q.rate, 4)) }
+            if !both { q.loose = true; q.held = false }      // one finger is enough: they rarely leave at the same moment
+            reach = min(max(window, window * 1.35 * min(dt / max(fdt, 0.001), 1)), 0.42 / q.rate)      // without slow motion there is less real time to react, so allow a little more
             rot = q
-            if q.loose && fresh { tryCatch(q) }
+            if fresh { tryCatch(q, m) } else if q.held && q.done >= q.done.rounded() && q.done.rounded() >= 1 { caught(q, .good) }
             if let q = rot { cue = rotationCue(q, m) } else { base = both ? c.offset : nil; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
             return
         }
@@ -256,21 +258,28 @@ public final class TrickEngine {
         guard let p = pose else { return }; pose = nil
         if p.time >= Self.poseTime { air.append(Caught(trick: p.trick)); mark = .good }
     }
-    private func tryCatch(_ q: Rotation) {
+    /// Seconds either side of the moment to catch, for the trick under way.
+    private var reach = 0.15
+    /// Past one turn already, with no time for another: any catch before the ground counts.
+    private func lastChance(_ q: Rotation, _ m: SkiMotion) -> Bool { q.done >= 1 && (q.done.rounded(.down) + 1 - q.done) / q.rate - reach > m.airLeft }
+    private func caught(_ q: Rotation, _ how: CatchMark) {
+        let whole = max(q.done.rounded(), 1); mark = how; rot = nil
+        air.append(Caught(trick: q.trick, turns: Int(whole), perfect: how == .perfect)); unwind(q, to: whole)
+    }
+    private func tryCatch(_ q: Rotation, _ m: SkiMotion) {
         let whole = q.done.rounded(), late = (q.done - whole) / q.rate
-        guard whole >= 1, abs(late) <= window else { mark = .early; rot!.loose = false; return }
-        let perfect = abs(late) <= 0.05
-        mark = perfect ? .perfect : .good; rot = nil
-        air.append(Caught(trick: q.trick, turns: Int(whole), perfect: perfect))
-        unwind(q, to: whole)
+        if whole >= 1 && late <= max(reach, 0.35 / q.rate) && late >= -reach { caught(q, abs(late) <= 0.05 ? .perfect : .good); return }
+        if lastChance(q, m) { caught(q, .good); return }
+        // Early: keep the fingers down and it is caught as the turn comes round. Only good timing is perfect.
+        rot!.loose = true; rot!.held = true
     }
     private func unwind(_ q: Rotation, to whole: Double) {
         if q.trick.isSpin { settle += (whole - q.done) * q.dir } else { pose(q, (q.done - whole) * q.dir, by: 0) }
     }
     private func rotationCue(_ q: Rotation, _ m: SkiMotion) -> CatchCue {
-        let slack = window * q.rate, target = max(1, (q.done - slack).rounded(.up)), time = (target - q.done) / q.rate
-        return CatchCue(kind: .rotation, closing: clamp(1 - time * q.rate, 0, 1), ready: abs(time) <= window, loose: q.loose,
-                        turns: Int(target), doomed: time - window > m.airLeft, airLeft: m.airLeft)
+        let last = lastChance(q, m), slack = reach * q.rate, target = max(1, (q.done - slack).rounded(.up)), time = (target - q.done) / q.rate
+        return CatchCue(kind: .rotation, closing: clamp(1 - time * q.rate, 0, 1), ready: abs(time) <= reach || last || q.held, loose: q.loose,
+                        turns: last ? max(Int(q.done.rounded()), 1) : Int(target), doomed: !last && !q.held && time - reach > m.airLeft, airLeft: m.airLeft)
     }
     private func poseCue(_ m: SkiMotion, loose: Bool) -> CatchCue {
         let held = (pose?.time ?? 0) >= Self.poseTime
@@ -287,6 +296,7 @@ public final class TrickEngine {
     private func land(_ m: SkiMotion) {
         defer { air = []; pose = nil; rot = nil; fell = false }
         if fell || quiet && air.isEmpty && rot == nil && pose == nil { return }
+        if let q = rot, q.held, q.done > 0.5 { caught(q, .good) }      // the ground came just before the turn was round, with the fingers already there
         if rot != nil || pose != nil {
             if let q = rot { unwind(q, to: q.done.rounded()) }
             m.wipeout()

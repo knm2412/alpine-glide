@@ -555,7 +555,7 @@ extension HUD {
         }
         guard let q = w.tricks.cue else { return }
         let c = w.markPoint(size), inner: CGFloat = 92, amber = NSColor(srgbRed: 1, green: 0.76, blue: 0.25, alpha: 1)
-        let rotation = q.kind == .rotation, go = q.ready && (!rotation || q.loose), col = q.doomed ? HUD.red : go ? HUD.green : amber
+        let rotation = q.kind == .rotation, go = q.ready, col = q.doomed ? HUD.red : go ? HUD.green : amber
         func ring(_ r: CGFloat, _ width: CGFloat, _ k: NSColor) { k.setStroke(); let b = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: r * 2, height: r * 2)); b.lineWidth = width; b.stroke() }
         if go { HUD.green.withAlphaComponent(0.16).setFill(); NSBezierPath(ovalIn: CGRect(x: c.x - inner, y: c.y - inner, width: inner * 2, height: inner * 2)).fill() }
         ring(inner, 9, NSColor(white: 0, alpha: 0.35)); ring(inner, go ? 7 : 4, col)
@@ -565,7 +565,7 @@ extension HUD {
         let left = CGFloat(min(q.airLeft / 1.6, 1)), arc = NSBezierPath()
         arc.appendArc(withCenter: c, radius: inner - 13, startAngle: 90, endAngle: 90 - 360 * left, clockwise: true)
         (q.airLeft < 0.4 ? HUD.red : NSColor(white: 1, alpha: 0.8)).setStroke(); arc.lineWidth = 4; arc.lineCapStyle = .round; arc.stroke()
-        let word = q.doomed ? "Too low!" : rotation ? (go ? "CATCH!" : q.loose ? (q.turns > 1 ? "Wait for \(q.turns)" : "Wait") : "Let go") : q.loose ? "Tap to catch" : q.ready ? (q.airLeft < 0.75 ? "BRING IT BACK!" : "Hold") : "Hold"
+        let word = q.doomed ? "Too low!" : rotation ? (go ? (q.loose ? "CATCH!" : "LIFT AND TAP!") : q.loose ? (q.turns > 1 ? "Wait for \(q.turns)" : "Wait") : "Let go") : q.loose ? "Tap to catch" : q.ready ? (q.airLeft < 0.75 ? "BRING IT BACK!" : "Hold") : "Hold"
         text(word, CGPoint(x: c.x, y: c.y + inner + 14), go && (rotation || q.airLeft < 0.75) ? 36 : 24, .black, col, align: 0.5)
     }
 }

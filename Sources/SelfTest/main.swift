@@ -277,10 +277,17 @@ do {
     check(n.results.last?.wipeout == true && n.m.speed < 9, "never catching is a wipeout")
     let k = Sim(); k.jump(); k.move(9, A, B, 6); k.rest(9, B, 140)
     check(k.results.last?.wipeout == true, "leaving the fingers down is not a catch")
-    let q = Sim(); q.jump(); q.move(9, A, B, 6); for _ in 0..<12 { q.frame([]) }; q.rest(21, tap, 130)
-    check(q.results.last?.wipeout == true, "catching far too early does not work")
+    let q = Sim(); q.jump(); q.move(9, A, B, 6); for _ in 0..<4 { q.frame([]) }; q.rest(21, tap, 130)
+    check(q.results.last?.title == "Backflip" && !q.results.last!.perfect, "even far too early counts if the fingers stay down, but is not perfect")
     let r = Sim(); r.jump(); r.move(9, A, B, 6); for _ in 0..<8 { r.frame([]) }; r.rest(21, tap, 3); r.rotate([], [], swipe: -1); r.rest(31, tap)
     check(r.results.last?.title == "Backflip", "after an early try you can let go and catch again")
+    // Catches the game used to refuse.
+    let early = Sim(); early.jump(); early.move(9, A, B, 6); var w = 0; while (early.e.cue?.closing ?? 0) < 0.55 && w < 90 { early.frame([]); w += 1 }; early.rest(21, tap)
+    check(early.results.last?.title == "Backflip" && !early.results.last!.perfect, "fingers down a bit early and kept there still catch it: \(early.results.map { $0.title })")
+    let one = Sim(); one.jump(); one.move(9, A, B, 6); w = 0; while (one.e.cue?.closing ?? 0) < 0.97 && w < 90 { one.frame([Finger(id: 9, pos: B[0])]); w += 1 }; for _ in 0..<90 { one.frame([Finger(id: 9, pos: B[0]), Finger(id: 22, pos: B[1])]) }
+    check(one.results.last?.title == "Backflip", "lifting only one finger and putting it back catches too: \(one.results.map { $0.title })")
+    let last = Sim(); last.jump(); last.move(9, A, B, 6); w = 0; while last.m.airborne && last.m.airLeft > 0.06 && w < 200 { last.frame([]); w += 1 }; last.rest(21, tap)
+    check(last.results.last?.wipeout == false && last.results.last?.title.contains("Backflip") == true, "a catch just above the snow counts when there is no time for another turn: \(last.results.map { $0.title })")
     for _ in 0..<200 { n.frame([]) }; check(n.m.crash == 0 && n.m.speed > 4, "you get going again after a wipeout")
 }
 print("Stacked points")
@@ -361,7 +368,7 @@ do {
     let a = ride(0.9), b = ride(0)
     check(a.1.streak >= 12, "weaving links turns: \(a.1.streak) in 15 s"); check(b.1.streak == 0, "going straight links none")
     check(a.0.speed > 6 && a.0.speed < 26 && b.0.speed > 6, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
-    let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
+    let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds: \(s.results.map { $0.title })")
     Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1
 }
 print("Ski jumps")
@@ -388,7 +395,7 @@ do {
         if m.airborne { let x = min(m.airTime * 60, 20); c.offset = [.init(x, 0), .init(x, 0)] }
     }
     check(d.out.allSatisfy { !$0.wipeout }, "slow steering off a ramp is not a trick: \(d.out.map { $0.title })")
-    for (when, want) in [(1.0, "Backflip"), (0.6, "Wipeout")] {    // a flick, let go, then a catch on time or too early
+    for (when, want) in [(1.0, "Backflip"), (0.3, "Backflip")] {    // a flick, let go, then a catch on time or too early
         let m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), title = ""; Snow.slope = 0.38; m.restart(); c.down = [true, true]; c.session = 1
         m.hillChanged(centerShift: Snow.rampSide(0))
         for _ in 0..<1500 where title.isEmpty {

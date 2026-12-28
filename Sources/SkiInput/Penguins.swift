@@ -13,7 +13,9 @@ public final class Penguins {
     public static let at = 84.0, reach = 2.2, pace = 1.9, gap = 1.25, sizes = [1.12, 1.28, 0.98]
     /// From this far off they waddle around the line you are on, and from this near they run at you, no faster than they waddle. They come at most `upTo` metres up the hill, so there is always room to land.
     public static let curious = 115.0, hunting = 45.0, upTo = 7.0
-    public static let half = 0.62, tall = 1.25         // half a penguin plus a ski, and how high clears their heads
+    public static let half = 0.47, tall = 1.0          // half the widest penguin plus a ski, and how high clears them
+    /// How close to the middle of a penguin of this size counts as touching it.
+    static func touch(_ size: Double) -> Double { 0.24 * size + 0.16 }
     public private(set) var news: News?                // set for one step
     private struct Group { var middle = 0.0, x = 0.0, way = 1.0, facing = 0.0, gait = 0.0, stride = 0.0, up = 0.0, after = false, near = 9.0 }
     private var time = 0.0, groups: [Int: Group] = [:], fled: [Int: (at: Double, x: Double, z: Double, way: Double)] = [:], passed = -1
@@ -66,9 +68,9 @@ public final class Penguins {
         time += dt; news = nil; let k = Int(((Snow.start - m.z - Snow.rampFirst - Self.at + 1.1 + Self.upTo) / Snow.rampEvery).rounded(.down))
         for n in max(k - 1, 0)...max(k + 3, 0) { waddle(n, m, dt) }
         guard k != passed, fled[k] == nil, Self.lives(k) else { return }
-        let z = Self.line(k) + (groups[k]?.up ?? 0), off = trio(k).map { abs(m.x - $0.x) }.min() ?? 99
-        if m.z < z + 0.5 && from > z - 0.5 && off < Self.half && m.clearance < Self.tall && !safe {
+        let z = Self.line(k) + (groups[k]?.up ?? 0), three = trio(k), off = three.map { abs(m.x - $0.x) }.min() ?? 99, touched = three.contains { abs(m.x - $0.x) < Self.touch($0.size) }
+        if m.z < z + 0.3 && from > z - 0.3 && touched && m.clearance < Self.tall && !safe {
             let x = Snow.pathCenter(Self.line(k)) + (groups[k]?.x ?? 0); fled[k] = (time, x, z, m.x > x ? -1 : 1); passed = k; news = .hit
-        } else if m.z < z - 0.5 { passed = k; if m.crash == 0 && from > z - 3 { news = off < Self.half ? .over : off < Self.half + 1 ? .close : nil } }
+        } else if m.z < z - 0.3 { passed = k; if m.crash == 0 && from > z - 3 { news = m.clearance > 0.3 && off < 0.62 ? .over : off < Self.half + 1 ? .close : nil } }
     }
 }

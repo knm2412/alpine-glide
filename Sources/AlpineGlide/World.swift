@@ -47,7 +47,6 @@ final class World {
     var runStart = 0.0
     var runDistance: Double { motion.distance - runStart }
     let moguls = MogulRun()
-    private var mounds: (hits: Int, z: Double) = (0, 0)      // how many were hit in a row, and where the last one was
     var turn: (streak: Int, points: Int, time: Float)?
     func nextSky() {        // a scrambled order, so neighbours look very different
         let order = [0, 1, 6, 5, 4, 8, 7, 2, 3], i = order.firstIndex(of: moodTo) ?? 0
@@ -363,7 +362,7 @@ final class World {
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
         runTrail(dt); knockFlags(from); treeSafe = max(treeSafe - dt, 0)
         if skyCycle && offAt == nil && treeSafe == 0 && !motion.returning && motion.crash == 0 && hitsTree(from) { tricks.hitTree(motion); treeSafe = 2.5 }
-        if skyCycle { meetPenguins(from.y, dt); meetMounds() }
+        if skyCycle { meetPenguins(from.y, dt); }
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
@@ -455,7 +454,7 @@ final class World {
         posePoles(yaw, clear, dt)
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
-        if let q = motion.thump { if motion.rail == nil { burst(110 + Int(240 * q), 1.4 + Float(q) * 2.2, F, R) }; dipV -= Float(q) * (motion.rail == nil ? 5.0 : 2.6) }
+        if let q = motion.thump { if motion.rail == nil { burst(160 + Int(300 * q), 1.8 + Float(q) * 2.6, F, R); camRoll += Float(q) * (motion.shove > 0 ? 0.09 : -0.09) }; dipV -= Float(q) * (motion.rail == nil ? 7.0 : 2.6) }
         if motion.brushed { burst(70, 1.5, F, R); dipV -= 1.6 }
         if motion.rolling > 0 && clear < 0.1 && rolled < 0.8 { burst(5, 1.6, F, R) }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
@@ -670,12 +669,6 @@ final class World {
     static var apart = true       // off only to compare
     let penguins = Penguins()
     /// One mound slows you down. Four in a row, with no weaving in between, knock you over. Stretches between the jumps are met at full speed, so they allow six.
-    private func meetMounds() {
-        if motion.crash > 0 { mounds = (0, motion.z) }
-        guard motion.thump != nil, motion.rail == nil else { return }
-        mounds = (abs(mounds.z - motion.z) < Snow.moundRow * 2.6 ? mounds.hits + 1 : 1, motion.z)
-        if mounds.hits >= 8 && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
-    }
     func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes, !finished else { return }
         penguins.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)

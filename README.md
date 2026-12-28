@@ -45,7 +45,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 **You have to catch every air trick before you land, or you wipe out.** The colour drains away, time slows down, and you are WASTED.
 
-- **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. A perfect catch scores more. Swipe harder and catch a turn later for a double.
+- **Spins and flips:** swipe, let go, then put both fingers down when the ring around the skis turns green. Down too early? Keep them there and it is caught when the turn comes round. A perfect catch scores more. Swipe harder and catch a turn later for a double.
 - **Poses:** hold the shape, then bring your fingers back before you land.
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 190 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
@@ -143,7 +143,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Training:** an endless park where the aim is to get as far as you can. The first crash ends the run and shows your metres, and your best distance is kept. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
-- **Hills:** a full mogul run, a very steep slope (about 28°) covered in tall, round mounds of snow. Every row blocks the gaps in the row before, so you have to weave left and right. Hit one and you feel it: a thud, a burst of snow, your knees soak it up, and you keep going a little slower. Clip its side and you get a smaller bump. Eight square hits in a row knock you over. Link turns for points
+- **Hills:** a full mogul run, a very steep slope (about 28°) covered in tall, round mounds of snow. Every row blocks the gaps in the row before, so you have to weave left and right. Hit one and you feel it: a thud, a burst of snow, and it knocks you off to whichever side is closer while you keep your speed. Clip its side and you get a smaller bump. Hills never knock you over. Link turns for points
 - **Skis:** 300 designs to buy with coins, all together in one tab you scroll with two fingers, or sorted into Classic, Animals, Nature, Fun and Wild, and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
 - **Coin Shop:** packs of 25 to 1,000 coins
 - **Flags:** 24 designs, including country flags
