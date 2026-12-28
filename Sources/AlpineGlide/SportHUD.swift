@@ -10,7 +10,7 @@ extension HUD {
         text("P  restart     N  next \(w.jumper != nil ? "hill" : "course")     C  view     T  next sky     Esc  \(over ? "menu" : "pause")", CGPoint(x: s.width - 24, y: T - 28), 11, .medium, dim, align: 1)
         coins(g.profile.coins, CGPoint(x: 24, y: T - 44), 16)
         if g.showPanels { pad(CGPoint(x: 24, y: 24), w.tracker, nil, Double(w.time)) }
-        if g.showPanels && !over { text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: s.width - 72, y: 30), 64, .bold, align: 1); text("km/h", CGPoint(x: s.width - 24, y: 44), 16, .semibold, dim, align: 1); fps(CGPoint(x: s.width - 24, y: 25), m) }
+        if g.showPanels && !over { text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: s.width - 72, y: 30), 64, .bold, align: 1); text("km/h", CGPoint(x: s.width - 24, y: 44), 18, .bold, .white, align: 1); if g.profile.numbers == 1 { fps(CGPoint(x: s.width - 24, y: 25), m) } }
         if let j = w.jumper, let site = w.jumpSite { jumpHUD(s, top, j, site, w, g) } else if let f = w.wing, let site = w.wingSite { wingHUD(s, top, f, site, w, g) }
     }
     /// One instruction with a moving picture of the trackpad above it.
@@ -137,7 +137,7 @@ extension HUD {
         // Two or three rows, and a little of the next one so you can tell that there is more.
         let view = CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - 76), ch = min(view.height / (view.height > 560 ? 3.25 : 2.25) - gap, 210)
         heading(a, a.maxY - 28, jump ? "Ski jumping" : "Speed flying")
-        text(jump ? "Race down the ramp, take off at the lip, and hold your balance to the ground. The last three are ski flying hills." : gear("Skis", "A snowboard") + " and a small parachute. Fly through the rings, skim the snow, and throw your fingers off to jump and do tricks.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        text(jump ? "Race down the ramp, take off at the lip, and hold your balance to the ground. The last three are ski flying hills." : gear("Skis", "A snowboard") + " and a small parachute. Fly through the rings, skim the snow, and throw your fingers off to jump and do tricks.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .semibold, .white)
         NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
         scrolls(view, rows: (n + 3) / 4, ch, gap) { id in id.hasPrefix("sport") ? Int(id.dropFirst(5)).map { $0 / 4 } : nil }
         for i in 0..<n {

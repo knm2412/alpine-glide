@@ -42,7 +42,7 @@ final class HUD {
 
     @discardableResult
     func text(_ s: String, _ p: CGPoint, _ size: CGFloat, _ w: NSFont.Weight = .regular, _ c: NSColor = .white, align: CGFloat = 0) -> CGFloat {
-        let sh = NSShadow(); sh.shadowColor = NSColor(srgbRed: 0.02, green: 0.04, blue: 0.09, alpha: 0.75); sh.shadowBlurRadius = size > 20 ? 10 : 4
+        let sh = NSShadow(); sh.shadowColor = NSColor(srgbRed: 0.02, green: 0.04, blue: 0.09, alpha: size > 20 ? 0.75 : 1); sh.shadowBlurRadius = size > 20 ? 10 : 5
         let n = NSAttributedString(string: s, attributes: [.shadow: sh, .font: NSFont.monospacedDigitSystemFont(ofSize: size, weight: w), .foregroundColor: c])
         n.draw(at: CGPoint(x: p.x - n.size().width * align, y: p.y)); return n.size().width
     }
@@ -57,7 +57,6 @@ final class HUD {
     var flagPictures: [String: NSImage] = [:]
     static let grey = NSColor(white: 0.80, alpha: 1)
     var inset: CGFloat = 0          // room for the notch at the top while skiing
-    static let showFPS = true       // temporary: set to false to remove the counter at the bottom right
     var scroll: CGFloat = 0, scrollEnd: CGFloat = 0, scrolledTo: String?       // how far down the shop is scrolled, and how far it goes
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
         board = g.profile.ride == 1
@@ -339,9 +338,9 @@ final class HUD {
         }
     }
 
-    /// Frames a second, under the speed: green when smooth, red when slow.
+    /// Frames a second, with the performance numbers: green when smooth, red when slow.
     func fps(_ p: CGPoint, _ m: Metrics, _ size: CGFloat = 14) {
-        if HUD.showFPS { text(String(format: "%.0f fps", m.fps), p, size, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1) }
+        text(String(format: "%.0f fps", m.fps), p, size, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1)
     }
 
     private func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
@@ -352,8 +351,8 @@ final class HUD {
             if w.motion.airborne { airShown = w.time }
             text(String(format: "Air %.1f s   %.1f m high", a.0, a.1), CGPoint(x: p.x, y: p.y + 206), 20, .bold, .white, align: 1)
         }
-        text("km/h", CGPoint(x: p.x, y: p.y + 138), 16, .semibold, dim, align: 1)
-        guard numbers else { fps(CGPoint(x: p.x, y: p.y + 119), m); return }
+        text("km/h", CGPoint(x: p.x, y: p.y + 138), 18, .bold, .white, align: 1)
+        guard numbers else { return }
         let ms = { (v: Double?) in v.map { String(format: "%.0f ms", $0 * 1000) } ?? "–" }
         let rows = [("Frame rate", ""), ("Touch updates", String(format: "%.0f Hz", m.hz)), ("Touch to screen", ms(m.latency)), ("Slowest 5%", ms(m.p95)),
                     ("GPU per frame", String(format: "%.1f ms", m.gpu))]

@@ -320,7 +320,7 @@ extension HUD {
     /// Packs of coins. A click adds one.
     private func coinPage(_ a: CGRect, _ g: GameState) {
         heading(a, a.maxY - 28, "Coin Shop")
-        text("Pick a pack to add it to your coins, then spend them on skis and snowboards.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        text("Pick a pack to add it to your coins, then spend them on skis and snowboards.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .semibold, .white)
         let gap: CGFloat = 14, cw = min((a.width - gap * 2) / 3, 340), ch = min((a.height - 76) / 2 - gap, 250)
         for (i, q) in Profile.packs.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + gap), y: a.maxY - 76 - CGFloat(i / 3 + 1) * (ch + gap) + gap, width: cw, height: ch)
@@ -486,8 +486,8 @@ extension HUD {
                 let jump = l.trick.isJump
                 guide(p, k, jump ? l.hands.from : l.from, jump ? l.hands.to : l.to, l.move, focus == id ? Double(w.time) : nil, small: true)
                 let done = g.profile.learned.contains(l.key)
-                text(l.trick.name, CGPoint(x: r.midX - (done ? 9 : 0), y: r.minY + 11), 13, .semibold, align: 0.5)
-                if done { check(CGPoint(x: r.maxX - 22, y: r.minY + 13)) }
+                text(l.trick.name, CGPoint(x: r.midX, y: r.minY + 11), 13, .semibold, align: 0.5)
+                if done { check(CGPoint(x: p.maxX - 17, y: p.maxY - 17)) }
             }
             y -= CGFloat((list.count + cols - 1) / cols) * (ch + gap) + 14
         }
