@@ -21,7 +21,7 @@ func snapshot(_ path: String) throws {
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if args.contains("--numbers") { g.profile.numbers = 1 }; g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
     g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
-    g.shelf = Int(opt("--shelf") ?? "") ?? Skin.shelf(of: g.profile.skin); hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
+    g.shelf = Int(opt("--shelf") ?? "0")!; hud.scroll = CGFloat(Double(opt("--scroll") ?? "0")!); hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }
     let school = opt("--lesson").map { School(Lesson.of(Trick(rawValue: $0)!, board: w.board)) }; if let s = school { g.mode = .lesson(s); if args.contains("--practice") { s.skipDemo() } }
     if args.contains("--paused") { g.running = false; g.paused = true; g.pauseSettings = args.contains("--settings") }
@@ -166,8 +166,8 @@ func paints() throws {
     let lib = try d.makeLibrary(source: String(contentsOf: url, encoding: .utf8) + extra, options: nil), pipe = try d.makeComputePipelineState(function: lib.makeFunction(name: "paintTest")!), queue = d.makeCommandQueue()!, count = 61 * 701, out = d.makeBuffer(length: count * 16)!
     var bad = 0
     func check(_ ok: Bool, _ t: String) { if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", t) }
-    let names = Set(Skin.all.map(\.name)), shelved = Skin.shelves.flatMap(\.skins)
-    check(names.count == Skin.all.count && Set(shelved).count == Skin.all.count && shelved.count == Skin.all.count, "\(Skin.all.count) designs, each on one shelf, no name twice")
+    let names = Set(Skin.all.map(\.name)), shelved = Skin.kinds.flatMap(\.skins)
+    check(names.count == Skin.all.count && Set(shelved).count == Skin.all.count && shelved.count == Skin.all.count && Skin.shelves[0].skins.count == Skin.all.count, "\(Skin.all.count) designs, each on one shelf, no name twice")
     check(Set(Skin.all.map { "\($0.left) \($0.right) \($0.pattern)" }).count == Skin.all.count, "no two look the same")
     for s in Skin.all { for board in [0, 1] {
         var c = [F4(s.left, 1), F4(s.right, 1)], k = SIMD2<Int32>(Int32(s.pattern), Int32(board)); let b = queue.makeCommandBuffer()!, e = b.makeComputeCommandEncoder()!

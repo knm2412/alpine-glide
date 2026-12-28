@@ -57,6 +57,7 @@ final class HUD {
     static let grey = NSColor(white: 0.80, alpha: 1)
     var inset: CGFloat = 0          // room for the notch at the top while skiing
     static let showFPS = true       // temporary: set to false to remove the counter at the bottom right
+    var scroll: CGFloat = 0, scrollEnd: CGFloat = 0, scrolledTo: String?       // how far down the shop is scrolled, and how far it goes
     func draw(_ size: CGSize, _ w: World, _ g: GameState, _ m: Metrics) {
         board = g.profile.ride == 1
         let t = w.tracker, W = size.width, H = size.height

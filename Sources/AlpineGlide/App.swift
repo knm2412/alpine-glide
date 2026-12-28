@@ -29,8 +29,8 @@ final class TrackpadView: NSView {
     override func touchesMoved(with e: NSEvent) { send(e) }
     override func touchesEnded(with e: NSEvent) { send(e) }
     override func touchesCancelled(with e: NSEvent) { send(e) }
-    // Swallow ordinary gestures so two-finger moves never scroll or zoom anything.
-    override func scrollWheel(with e: NSEvent) {}
+    // Swallow ordinary gestures so two-finger moves never scroll or zoom anything. Only the shop scrolls.
+    override func scrollWheel(with e: NSEvent) { if !app.state.running { app.hud.scroll = min(max(app.hud.scroll - e.scrollingDeltaY * (e.hasPreciseScrollingDeltas ? 1 : 14), 0), app.hud.scrollEnd) } }
     override func magnify(with e: NSEvent) {}
     override func rotate(with e: NSEvent) {}
     override func swipe(with e: NSEvent) {}
@@ -170,8 +170,25 @@ final class Autoplay {
         if m.tookOff != nil && m.offRamp { parkJumps += 1 }; if m.railed != nil { parkRails += 1 }; if w.tricks.result?.wipeout == true { parkFalls += 1; print(String(format: "fell at %.0f m, %.0f m from the middle: %@", w.runDistance, m.x - Snow.pathCenter(m.z), w.lastTrick?.result.title ?? "")) }
         if clock > 60 { say(parkJumps >= 4 && parkRails >= 3 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack)); finish() }
     }
+    /// Real scroll events through every design, a click on the last one, and the arrow keys down the page.
+    private func scrolling() {
+        let s = app.state, hud = app.hud, pad = app.pad!, was = s.profile, frame = pad.frame; pad.frame = CGRect(x: 0, y: 0, width: 1470, height: 956); app.choose(.enter); app.choose(.page(.skis)); s.profile.owned = Set(Skin.all.indices); s.profile.made = []; hud.mouse = nil; hud.focus = nil
+        var slow = 0.0, seen = Set<String>(), steps = 0, inside = true
+        func draw() { let t = CACurrentMediaTime(), b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b); slow = max(slow, CACurrentMediaTime() - t); for h in hud.hits where h.id.hasPrefix("skin") { seen.insert(h.id); if h.rect.minY < 40 || h.rect.maxY > pad.bounds.height - 200 { inside = false } } }
+        func wheel(_ d: Int32) { pad.scrollWheel(with: NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: d, wheel2: 0, wheel3: 0)!)!) }
+        draw(); wheel(50); let top = hud.scroll == 0
+        slow = 0; while hud.scroll < hud.scrollEnd && steps < 500 { wheel(-30); draw(); steps += 1 }
+        let most = slow, far = steps > 5 && hud.scroll == hud.scrollEnd, last = Skin.shelves[0].skins.last!
+        if let h = hud.hits.first(where: { $0.id == "skin\(last)" }) { app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true) }
+        let worn = s.profile.skin == last; app.choose(.shelf(0)); draw(); hud.focus = "skin\(Skin.shelves[0].skins[0])"; for _ in 0..<15 { draw(); hud.moveFocus(0, -1) }; draw()
+        let keys = hud.scroll == hud.scrollEnd && hud.focus == "skin\(Skin.draft)"
+        app.choose(.shelf(3)); draw(); slow = 0; for _ in 0..<5 { draw() }; let still = hud.scrollEnd == 0
+        say(top && far && worn && keys && still && inside && seen.count == Skin.all.count + 1, "Shop: scrolled through \(seen.count) in \(steps) steps, slowest picture \(Int(most * 1000)) ms against \(Int(slow * 1000)) on another tab (\(top) \(far) \(worn) \(keys) \(still) \(inside) \(hud.focus ?? "-"))")
+        pad.frame = frame; s.profile = was; hud.leaveScreen(); app.choose(.home)
+    }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     private func shop() {
+        scrolling()
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
         app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); s.profile.made = []; s.profile.coins = 9999; app.choose(.save)
@@ -295,13 +312,15 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private var autoplay: Autoplay?
     var isAutoplaying: Bool { autoplay != nil }
     private var demoClock = 0.0, timeScale = 1.0
-    private var renderer: Renderer!, window: NSWindow!, view: MTKView!, pad: TrackpadView!
+    private var renderer: Renderer!, window: NSWindow!, view: MTKView!
+    private(set) var pad: TrackpadView!
     private var scaleCheck = CACurrentMediaTime() + 2, last = CACurrentMediaTime(), locked = false, saved = false
     private var idMap: [NSObject: Int] = [:], nextID = 1
     private var eventTimes: [Double] = [], pending: Double?, latencies: [Double] = [], allLatencies: [Double] = [], rates: [Double] = []
     private var log = "time,finger,x_mm,y_mm\n", logRows = 0
 
     func applicationDidFinishLaunching(_ n: Notification) {
+        hud.paintAhead()
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu(); menu.addItem(item); item.submenu = sub
         sub.addItem(withTitle: "Quit Alpine Glide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); NSApp.mainMenu = menu
         do { renderer = try Renderer() } catch {
@@ -428,7 +447,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .page(.training): state.page = nil; ski(.training); return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .home: goHome(); return
-        case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0; state.shelf = Skin.shelf(of: state.profile.skin)
+        case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0; state.shelf = 0; hud.scroll = 0
         case .lesson(let i): openLesson(i); return
         case .test: start(.test); return
         case .jump(let i): ski(.jump(i)); return
@@ -436,7 +455,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .trail(let i): state.profile.trail = i; saveProfile(); ski(.trail(i)); return
         case .grade(let q): state.grade = q
         case .skin(let i): state.short = state.profile.choose(skin: i); state.shortSkin = i
-        case .shelf(let i): state.shelf = i; state.short = 0
+        case .shelf(let i): state.shelf = i; state.short = 0; hud.scroll = 0
         case .make(let on): state.editing = on; state.short = 0; hud.leaveScreen()
         case .gear(let i): state.profile.ride = i
         case .save: state.short = state.profile.saveDesign(); if state.short == 0 { state.editing = false; state.shelf = Skin.yours; hud.leaveScreen() }

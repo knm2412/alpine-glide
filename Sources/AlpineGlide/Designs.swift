@@ -241,8 +241,9 @@ extension Skin {
         Skin(name: "Black Gold", left: F3(0.03, 0.03, 0.035), right: F3(0.03, 0.03, 0.035), pattern: 49, price: 28000),
         Skin(name: "Ghost Fire", left: F3(0.05, 0.8, 0.1), right: F3(0.05, 0.8, 0.1), pattern: 22, price: 30000),
     ]
-    /// The shop, one shelf for each kind of design. Each is laid out from cheap to dear.
-    static let shelves: [(name: String, skins: [Int])] = [
+    /// The shop: everything on the first shelf, then one for each kind of design. Each is laid out from cheap to dear.
+    static let shelves: [(name: String, skins: [Int])] = [("All", all.indices.sorted { all[$0].price < all[$1].price })] + kinds
+    static let kinds: [(name: String, skins: [Int])] = [
         ("Classic", ["Classic", "Ember", "Mint", "Arrow", "Neon", "Checkmate", "Lumberjack", "Bumblebee", "Blackout", "Midnight", "Glacier", "Cobalt", "Ruby", "Slalom", "Peach Fizz", "Voltage", "Clubhouse", "Cotton Candy", "Argyle", "Carbon", "Red Carbon"]),
         ("Animals", ["Tiger", "Zebra", "Moo", "Dragon", "Paw Prints", "Husky", "Ladybug", "Goldfish", "Beetle", "Penguins", "Penguin Party", "Giraffe", "Shark", "Piranha", "Leopard", "Python", "Snow Leopard", "Mermaid", "Viper", "Peacock", "Pink Leopard"]),
         ("Nature", ["Backcountry", "Arctic", "Sunset", "Thunder", "Frostbite", "Magma", "Toxic", "Wildfire", "Daisy", "Snowfall", "Cherry Blossom", "Pines", "Honeycomb", "Hibiscus", "Night Snow", "Ocean", "Winter Dusk", "Lagoon", "Summit", "Cracked Ice", "Marble"]),
@@ -251,5 +252,4 @@ extension Skin {
     ].map { s in (s.0, s.1.compactMap { n in all.firstIndex { $0.name == n } }.sorted { all[$0].price < all[$1].price }) }
     /// The last tab, after the shelves: everything you own, and the ski maker.
     static let yours = shelves.count
-    static func shelf(of skin: Int) -> Int { shelves.firstIndex { $0.skins.contains(skin) } ?? yours }
 }

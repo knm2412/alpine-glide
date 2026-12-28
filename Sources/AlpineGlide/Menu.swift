@@ -29,6 +29,7 @@ extension HUD {
             .draw(at: CGPoint(x: 60, y: H - 116))
 
         warm()
+        if g.page != .skis || g.editing { scrollEnd = 0 }
         gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
         let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.allCases.count) - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
@@ -45,7 +46,7 @@ extension HUD {
             let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
-        text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
+        text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
@@ -143,7 +144,20 @@ extension HUD {
     }
     /// The skis as they look in the game, seen from above with the tip up. The patterns must match material 2 in Shaders.metal.
     private func skiPicture(_ k: Skin, _ side: Int, small: Bool = false) -> NSImage {
-        let color = side == 0 ? k.left : k.right, key = "\(color) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
+        let key = Self.key(k, side, small); if let c = skiPictures[key] { return c }; let p = Self.paintSki(k, side, small: small); skiPictures[key] = p; return p
+    }
+    private static func key(_ k: Skin, _ side: Int, _ small: Bool) -> String { side == 2 ? "board \(k.left) \(k.right) \(k.pattern) \(small)" : "\(side == 0 ? k.left : k.right) \(k.pattern) \(small)" }
+    /// Paints the shop's pictures in the background, so that scrolling never waits for them.
+    func paintAhead() {
+        DispatchQueue.global(qos: .userInitiated).async {
+            for i in Skin.shelves[0].skins { for side in 0..<3 {
+                let k = Skin.all[i], p = side == 2 ? Self.paintBoard(k, small: true) : Self.paintSki(k, side, small: true)
+                DispatchQueue.main.async { self.skiPictures[Self.key(k, side, true)] = p }
+            } }
+        }
+    }
+    private static func paintSki(_ k: Skin, _ side: Int, small: Bool) -> NSImage {
+        let color = side == 0 ? k.left : k.right
         let dark = F3(0.012, 0.016, 0.026), w = small ? 90 : 150, h = small ? 432 : 720; var px = [UInt8](repeating: 0, count: w * h * 4)
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
         for j in 0..<h { for i in 0..<w {
@@ -169,11 +183,13 @@ extension HUD {
         } }
         let data = CGDataProvider(data: Data(px) as CFData)!
         let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: data, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
-        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
+        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
     }
     /// The snowboard from above with its nose up. Must match material 22 in Shaders.metal.
     func boardPicture(_ k: Skin, small: Bool = false) -> NSImage {
-        let key = "board \(k.left) \(k.right) \(k.pattern) \(small)"; if let c = skiPictures[key] { return c }
+        let key = Self.key(k, 2, small); if let c = skiPictures[key] { return c }; let p = Self.paintBoard(k, small: small); skiPictures[key] = p; return p
+    }
+    private static func paintBoard(_ k: Skin, small: Bool) -> NSImage {
         let dark = F3(0.012, 0.016, 0.026), w = small ? 88 : 150, h = small ? 452 : 772; var px = [UInt8](repeating: 0, count: w * h * 4)
         func step(_ a: Float, _ b: Float, _ v: Float) -> Float { let t = min(max((v - a) / (b - a), 0), 1); return t * t * (3 - 2 * t) }
         let split = length(k.left - k.right) > 0.05
@@ -198,7 +214,7 @@ extension HUD {
             let o = (j * w + i) * 4; for n in 0..<3 { px[o + n] = UInt8(min(pow(min(max(c[n], 0), 1), 1 / 2.2), 1) * 255 * cover) }; px[o + 3] = UInt8(255 * cover)
         } }
         let cg = CGImage(width: w, height: h, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: w * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: CGDataProvider(data: Data(px) as CFData)!, decode: nil, shouldInterpolate: true, intent: .defaultIntent)!
-        let image = NSImage(cgImage: cg, size: NSSize(width: w, height: h)); skiPictures[key] = image; return image
+        return NSImage(cgImage: cg, size: NSSize(width: w, height: h))
     }
     /// Skis or snowboard, each shown lying down in the skin you wear.
     private func gearButton(_ r: CGRect, _ g: GameState) {
@@ -284,11 +300,26 @@ extension HUD {
             text(name, CGPoint(x: r.minX + 14, y: r.midY - 8), 14, .bold)
             text(i < Skin.yours ? "\(Skin.shelves[i].skins.filter { p.owned.contains($0) }.count)/\(Skin.shelves[i].skins.count)" : "\(p.made.count)", CGPoint(x: r.maxX - 12, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1)
         }
-        let list = yours ? p.made.indices.map { Skin.custom + $0 } + [Skin.draft] : Skin.shelves[g.shelf].skins
-        let rows = max(3, min((list.count + 6) / 7, 5)), cols = max(7, (list.count + rows - 1) / rows), gap: CGFloat = 12, cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), ch = min((a.height - 96) / CGFloat(rows) - gap, 158)
+        let own = p.made.indices.map { Skin.custom + $0 } + [Skin.draft], all = g.shelf == 0, list = yours ? own : Skin.shelves[g.shelf].skins + (all ? own : [])
+        // "All" scrolls. A little of the next row always shows, so you can tell that there is more.
+        let gap: CGFloat = 12, view = CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - 96), rows = max(3, min((list.count + 6) / 7, 5)), cols = all ? 7 : max(7, (list.count + rows - 1) / rows)
+        let cw = min((a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), 270), ch = min(view.height / (all ? 3.25 : CGFloat(rows)) - gap, 158), step = ch + gap
+        scrollEnd = all ? max(CGFloat((list.count + cols - 1) / cols) * step - gap - view.height, 0) : 0
+        if focus != scrolledTo {       // the arrow keys bring their row into view
+            scrolledTo = focus; if mouse == nil, let n = list.firstIndex(where: { "skin\($0)" == focus }) { let top = CGFloat(n / cols) * step; scroll = min(max(scroll, top + ch + 26 - view.height), max(top - 26, 0)) }
+        }
+        scroll = min(max(scroll, 0), scrollEnd)
+        NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+        if scrollEnd > 0 {
+            let bar = CGRect(x: a.maxX + 14, y: view.minY, width: 6, height: view.height), h = bar.height * view.height / (view.height + scrollEnd)
+            NSColor(white: 1, alpha: 0.16).setFill(); NSBezierPath(roundedRect: bar, xRadius: 3, yRadius: 3).fill()
+            NSColor(white: 1, alpha: 0.80).setFill(); NSBezierPath(roundedRect: CGRect(x: bar.minX, y: bar.maxY - h - (bar.height - h) * scroll / scrollEnd, width: 6, height: h), xRadius: 3, yRadius: 3).fill()
+            NSBezierPath(rect: view).addClip()
+        }
         for (n, id) in list.enumerated() {
-            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: a.maxY - 96 - CGFloat(n / cols + 1) * (ch + gap) + gap, width: cw, height: ch), k = p.design(id), new = id == Skin.draft
-            option(r, "skin\(id)", new ? .make(true) : .skin(id), Page.skis.color, selected: id == p.skin, radius: 12)
+            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: view.maxY + scroll - CGFloat(n / cols) * step - ch, width: cw, height: ch); if all && !r.intersects(view) { continue }
+            let k = p.design(id), new = id == Skin.draft
+            option(r, "skin\(id)", new ? .make(true) : .skin(id), Page.skis.color, selected: id == p.skin, radius: 12); if all { hits[hits.count - 1].rect = r.intersection(view) }
             // The front of the skis, or most of the board, close enough to see the design.
             let room = r.height - 52, long = r.width - 20, part: CGFloat = board ? 0.66 : 0.52, w = min(long / part * (board ? 0.225 : 0.205), board ? room : room / 2 - 2)
             for side in (board ? [2] : [0, 1]) as [Int] {
