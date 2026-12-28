@@ -116,7 +116,7 @@ public final class TrickEngine {
     private var fell = false        // already wiped out in the air, so the landing scores nothing
     /// Skied into something solid.
     public func hitTree(_ m: SkiMotion) { crash(m, "Hit a tree") { m.hitTree() } }
-    public func hitReindeer(_ m: SkiMotion) { crash(m, "Hit a reindeer") { m.knock() } }
+    public func hitPenguins(_ m: SkiMotion) { crash(m, "Hit the penguins") { m.knock() } }
     private func crash(_ m: SkiMotion, _ title: String, _ stop: () -> Void) {
         if let q = rot { unwind(q, to: q.done.rounded()) }
         rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; stop()

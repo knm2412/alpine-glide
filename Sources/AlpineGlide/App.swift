@@ -63,7 +63,7 @@ func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
 
 /// Two fingers for the training park, riding a jump and a rail in the lanes asked for. They keep still in the air, or they would do tricks.
 final class ParkBot {
-    var dodge = true, chosen = (k: -1, side: 1.0)       // which side of which reindeer
+    var dodge = true, chosen = (k: -1, side: 1.0)       // which side of which penguins
     private var hand = 0.0, id = 700, settled: Float = 0
     func fingers(_ w: World, jump: Int, rail: Int) -> [Finger] {
         let m = w.motion; if m.landed != nil { id += 10; hand = 0; settled = w.time + 0.45 }        // the game takes wherever the fingers come to rest as straight ahead
@@ -73,9 +73,11 @@ final class ParkBot {
     private func steer(_ w: World, _ m: SkiMotion, _ jump: Int, _ rail: Int) -> Double {
         if m.rail != nil && !m.onRamp { return railSteer(m) }
         let r = Snow.rampAt(m.z), s = r.k < 0 ? -20 : r.s, toRail = s > Snow.rampLength && s < Snow.railAt, look = m.z - 11; var x = Snow.pathCenter(look) + (toRail ? Double(rail) * Snow.railGap : Double(jump) * Snow.laneGap)
-        if dodge, let d = w.reindeer.near(m.z, 1).first(where: { $0.z < m.z && $0.z > m.z - 40 }) {
-            let there = d.x
-            if d.k != chosen.k { chosen = (d.k, m.x + sin(m.heading) * 8 > there ? 1 : -1) }; if (m.x - there) * chosen.side < 2.3 && m.heading * chosen.side < 0.35 { return 16 * chosen.side }; if (x - there) * chosen.side < 3 { x = there + 3 * chosen.side } }
+        let next = Int(max((Snow.start - m.z - Snow.rampFirst - Penguins.at) / Snow.rampEvery, -1).rounded(.down)) + 1
+        if dodge, m.z - Penguins.line(next) < 40, let p = w.penguins.strip(next) {      // around the penguins, clear of everywhere they waddle
+            if next != chosen.k { chosen = (next, m.x + sin(m.heading) * 8 > (p.from + p.to) / 2 ? 1 : -1) }; let edge = chosen.side > 0 ? p.to : p.from
+            if (m.x - edge) * chosen.side < 0.8 && m.heading * chosen.side < 0.40 { return 18 * chosen.side }; if (x - edge) * chosen.side < 1.4 { x = edge + 1.4 * chosen.side }
+        }
         return min(max((atan2(x - m.x, 11) - m.heading) * 90, -26), 26)
     }
 }

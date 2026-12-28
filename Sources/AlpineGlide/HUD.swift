@@ -273,7 +273,7 @@ final class HUD {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: break
                 case .jump, .wing: break
-                case .training: title(p, "Training", "Green flags are small jumps, orange medium, red big. Watch out for reindeer!")
+                case .training: title(p, "Training", "Green flags are small jumps, orange medium, red big. Watch out for the penguins!")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
                 }
             }

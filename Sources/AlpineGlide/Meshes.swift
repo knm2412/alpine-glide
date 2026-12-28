@@ -323,33 +323,25 @@ struct MeshBuilder {
         }
         for k in 1..<rows.count { for q in 0..<sides { tri(rows[k - 1][q], rows[k - 1][q + 1], rows[k][q + 1]); tri(rows[k - 1][q], rows[k][q + 1], rows[k][q]) } }
     }
-    /// A reindeer without its legs, facing +z with the snow at y = 0. Material 24: 0 is coat, 1 pale fur, 2 antler.
-    static func reindeer() -> [Vert] {
+    /// A penguin without flippers or feet, facing +z with the snow at y = 0. Material 24: 0 is the body, 1 orange, 2 plain dark feathers.
+    static func penguin() -> [Vert] {
         var m = MeshBuilder(); func w(_ a: Float, _ b: Float? = nil) -> SIMD2<Float> { SIMD2(a, b ?? a) }
-        m.sweep([F3(0, 1.00, -0.80), F3(0, 1.00, -0.74), F3(0, 1.00, -0.58), F3(0, 0.98, -0.25), F3(0, 0.96, 0.12), F3(0, 1.00, 0.42), F3(0, 1.06, 0.60), F3(0, 1.08, 0.66)], [w(0.02), w(0.13, 0.15), w(0.215, 0.245), w(0.235, 0.275), w(0.235, 0.295), w(0.190, 0.265), w(0.11, 0.17), w(0.02)], 24, steps: 6, sides: 26, tone: { max(0, 1 - $0 * 7) })
-        // A thick pale mane down the front of the neck.
-        m.sweep([F3(0, 0.98, 0.34), F3(0, 1.10, 0.58), F3(0, 1.26, 0.76), F3(0, 1.42, 0.90), F3(0, 1.50, 0.97)], [w(0.13, 0.20), w(0.125, 0.19), w(0.095, 0.135), w(0.080, 0.100), w(0.05)], 24, steps: 6, sides: 22, tone: { min(0.25 + $0 * 1.6, 0.85) })
-        m.blob(F3(0, 1.02, 0.60), F3(0.085, 0.17, 0.10), 24, param: 1)
-        m.sweep([F3(0, 1.52, 0.88), F3(0, 1.525, 0.92), F3(0, 1.515, 1.02), F3(0, 1.465, 1.16), F3(0, 1.415, 1.29), F3(0, 1.400, 1.35), F3(0, 1.398, 1.37)], [w(0.02), w(0.075, 0.080), w(0.088, 0.098), w(0.064, 0.074), w(0.050, 0.054), w(0.036, 0.040), w(0.01)], 24, steps: 5, sides: 20, tone: { $0 > 0.40 ? 0.7 : 0.1 })
-        m.blob(F3(0, 1.415, 1.355), F3(0.030, 0.022, 0.022), 5); m.blob(F3(0, 1.05, -0.83), F3(0.05, 0.10, 0.05), 24, param: 1)
-        for s: Float in [-1, 1] {
-            func p(_ x: Float, _ y: Float, _ z: Float) -> F3 { F3(s * x, y, z) }
-            m.blob(p(0.074, 1.530, 1.055), F3(0.014, 0.017, 0.018), 5); m.sweep([p(0.06, 1.565, 0.93), p(0.12, 1.60, 0.91), p(0.19, 1.605, 0.89), p(0.215, 1.60, 0.885)], [w(0.022, 0.030), w(0.020, 0.042), w(0.014, 0.030), w(0.003)], 24, steps: 5, sides: 12, tone: { _ in 0.35 })
-            func horn(_ q: [F3], _ a: Float, _ b: Float) { m.sweep(q, q.indices.map { w(a + (b - a) * Float($0) / Float(q.count - 1)) }, 24, steps: 6, sides: 9, tone: { _ in 2 }); m.blob(q.last!, F3(repeating: b), 24, rows: 5, sides: 9, param: 2) }
-            horn([p(0.040, 1.58, 0.96), p(0.10, 1.74, 0.88), p(0.22, 1.94, 0.74), p(0.31, 2.16, 0.72), p(0.30, 2.36, 0.84), p(0.24, 2.48, 0.98)], 0.024, 0.009)
-            horn([p(0.055, 1.63, 0.94), p(0.075, 1.68, 1.06), p(0.060, 1.76, 1.18)], 0.016, 0.008); horn([p(0.14, 1.80, 0.84), p(0.19, 1.86, 0.98), p(0.20, 1.98, 1.09)], 0.015, 0.007)
-            horn([p(0.30, 2.12, 0.72), p(0.35, 2.20, 0.62), p(0.37, 2.31, 0.56)], 0.014, 0.007); horn([p(0.31, 2.30, 0.80), p(0.37, 2.40, 0.80), p(0.39, 2.50, 0.84)], 0.012, 0.006); horn([p(0.27, 2.42, 0.91), p(0.31, 2.52, 0.97), p(0.31, 2.61, 1.04)], 0.011, 0.006)
-        }
+        m.sweep([F3(0, 0.03, -0.02), F3(0, 0.06, -0.015), F3(0, 0.16, 0), F3(0, 0.38, 0.015), F3(0, 0.60, 0.01), F3(0, 0.78, 0), F3(0, 0.89, 0.005), F3(0, 0.97, 0.012), F3(0, 1.05, 0.012), F3(0, 1.11, 0.008), F3(0, 1.135, 0.005)],
+                [w(0.03), w(0.13, 0.12), w(0.200, 0.185), w(0.235, 0.225), w(0.222, 0.205), w(0.172, 0.155), w(0.118, 0.112), w(0.102, 0.108), w(0.098, 0.106), w(0.066, 0.072), w(0.008)], 24, steps: 7, sides: 30, tone: { _ in 0 })
+        m.sweep([F3(0, 1.030, 0.09), F3(0, 1.030, 0.13), F3(0, 1.015, 0.20), F3(0, 0.990, 0.255)], [w(0.034, 0.030), w(0.027, 0.023), w(0.015, 0.013), w(0.004)], 24, steps: 5, sides: 14, tone: { $0 > 0.045 ? 1 : 2 })
+        m.sweep([F3(0, 0.12, -0.15), F3(0, 0.06, -0.23), F3(0, 0.02, -0.29)], [w(0.08, 0.05), w(0.05, 0.022), w(0.02, 0.006)], 24, steps: 5, sides: 14, tone: { _ in 2 })
+        for s: Float in [-1, 1] { m.blob(F3(s * 0.072, 1.062, 0.078), F3(0.017, 0.019, 0.017), 8); m.blob(F3(s * 0.078, 1.063, 0.090), F3(0.010, 0.012, 0.010), 5) }
         return m.v
     }
-    /// Half a leg, hanging from the joint at the origin.
-    static func reindeerLeg(upper: Bool) -> [Vert] {
-        var m = MeshBuilder(); func w(_ a: Float, _ b: Float? = nil) -> SIMD2<Float> { SIMD2(a, b ?? a) }
-        if upper { m.sweep([F3(0, 0.12, 0), F3(0, 0.05, 0), F3(0, -0.14, 0), F3(0, -0.34, -0.005), F3(0, -0.47, 0)], [w(0.03), w(0.080, 0.125), w(0.068, 0.095), w(0.044, 0.056), w(0.040, 0.044)], 24, steps: 5, sides: 14, tone: { _ in 0 }); m.blob(F3(0, -0.46, 0), F3(repeating: 0.042), 24) }
-        else {
-            m.sweep([F3(0, 0, 0), F3(0, -0.12, 0), F3(0, -0.34, -0.005), F3(0, -0.42, 0.01)], [w(0.038, 0.042), w(0.029, 0.033), w(0.027, 0.030), w(0.036, 0.040)], 24, steps: 5, sides: 12, tone: { min($0 * 1.6, 0.6) })
-            m.sweep([F3(0, -0.41, 0.01), F3(0, -0.45, 0.025), F3(0, -0.495, 0.04)], [w(0.036, 0.040), w(0.042, 0.052), w(0.048, 0.064)], 5, steps: 3, sides: 12)
-        }
+    /// Hangs from the shoulder at the origin, on the +x side.
+    static func flipper() -> [Vert] {
+        var m = MeshBuilder(); func w(_ a: Float, _ b: Float) -> SIMD2<Float> { SIMD2(a, b) }
+        m.sweep([F3(-0.02, 0.05, 0), F3(0, 0, 0), F3(0.022, -0.16, 0), F3(0.030, -0.34, -0.015), F3(0.030, -0.47, -0.045), F3(0.028, -0.50, -0.052)], [w(0.012, 0.020), w(0.026, 0.055), w(0.022, 0.070), w(0.015, 0.056), w(0.009, 0.026), w(0.002, 0.004)], 24, steps: 6, sides: 16, tone: { _ in 2 })
+        return m.v
+    }
+    static func webbedFoot() -> [Vert] {
+        var m = MeshBuilder(); m.blob(F3(0, 0.02, 0), F3(0.055, 0.032, 0.075), 24, param: 1)
+        for t: Float in [-1, 0, 1] { m.blob(F3(t * 0.042, 0.012, 0.085 - abs(t) * 0.012), F3(0.022, 0.018, 0.050), 24, param: 1) }
         return m.v
     }
     // Clothes and skin: 13 quilted jacket (10 is added to the parameter for the dark panels), 14 skin, 15 hair, 16 goggle lens, 17 trousers.

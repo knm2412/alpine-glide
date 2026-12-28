@@ -376,10 +376,14 @@ fragment GB meshF(VO i [[stage_in]], constant U &u [[buffer(0)]]) {
     } else if (m == 14) {                                                            // skin, warmer on the nose and cheeks
         a = mix(float3(0.66, 0.38, 0.27), float3(0.13, 0.055, 0.032), i.color.w); float warm = smoothstep(0.055, 0.015, abs(i.local.y - 0.055)) * smoothstep(0.06, 0.11, i.local.z);
         a = mix(a, a * float3(1.12, 0.74, 0.70), 0.65 * warm); a = mix(a, a * float3(0.72, 0.36, 0.36), saturate(i.param)); rough = 0.50;
-    } else if (m == 24) {                                                            // reindeer: coat, pale fur, then antlers as the parameter goes from 0 to 2
-        float3 l = i.local; float hair = vn(float2(l.z * 46 + l.x * 18, l.y * 60 - l.z * 22)) * 0.6 + 0.4 * vn(float2(l.z * 130, l.y * 150 + l.x * 90)), under = smoothstep(-0.25, -0.75, n.y);
-        float3 pale = float3(0.60, 0.54, 0.46); a = mix(i.color.rgb, pale, max(saturate(i.param), under * 0.6)) * (0.62 + 0.75 * hair);
-        a = mix(a, float3(0.34, 0.23, 0.14) * (0.7 + 0.5 * hair), saturate(i.param - 1)); rough = 0.88;
+    } else if (m == 24) {                                                            // penguin: 0 is the body, 1 orange, 2 plain dark feathers
+        float3 l = i.local; float down = vn(float2(l.x * 90 + l.z * 70, l.y * 55)); rough = 0.55;
+        float3 dark = float3(0.020, 0.023, 0.032) * (0.7 + 0.7 * down), white = float3(0.86, 0.86, 0.83) * (0.90 + 0.14 * down); a = dark;
+        if (i.param < 0.5) {
+            float front = smoothstep(0.0, 0.025, l.z + 0.03 - 0.30 * abs(l.x) - 0.10 * smoothstep(0.20, 0.05, l.y)), chest = smoothstep(0.915, 0.885, l.y - 0.10 * abs(l.x)); a = mix(dark, white, front * chest);
+            float2 c = float2(l.z - 0.012, (l.y - 0.955) * 0.55); float patch = smoothstep(0.050, 0.034, length(c)) * smoothstep(0.045, 0.070, abs(l.x)); a = mix(a, float3(0.95, 0.50, 0.03), patch);      // golden patches behind the cheeks
+            a = mix(a, float3(0.93, 0.70, 0.25), front * chest * smoothstep(0.74, 0.90, l.y) * 0.75);
+        } else if (i.param < 1.5) { a = float3(0.90, 0.34, 0.03); rough = 0.4; }
     } else if (m == 15) {                                                            // hair
         float s = vn(float2(i.local.x * 420 + i.local.z * 300, i.local.y * 24)); a = mix(float3(0.24, 0.12, 0.045), float3(0.012, 0.009, 0.008), saturate(i.color.w * 1.6)) * (0.55 + 0.9 * s); rough = 0.45;
     } else if (m == 16) { a = mix(float3(1.0, 0.42, 0.10), float3(0.25, 0.42, 1.0), smoothstep(0.085, 0.155, i.local.y + 0.25 * i.local.x)); rough = 0.05; id = 3; }      // mirrored lens

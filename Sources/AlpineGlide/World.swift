@@ -323,7 +323,7 @@ final class World {
         Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; rollOff = 0; stuntRest = 0; stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0)); sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
-        treeSafe = 0; knocked = [:]; reindeer.restart(); moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
+        treeSafe = 0; knocked = [:]; penguins.restart(); moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
         if sport != nil { startSport() }
     }
     /// The camera rises about half as much as the mounds, like knees soaking up part of each one.
@@ -356,7 +356,7 @@ final class World {
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
         runTrail(dt); knockFlags(from); treeSafe = max(treeSafe - dt, 0)
         if skyCycle && offAt == nil && treeSafe == 0 && !motion.returning && motion.crash == 0 && hitsTree(from) { tricks.hitTree(motion); treeSafe = 2.5 }
-        if skyCycle { meetReindeer(from.y, dt) }
+        if skyCycle { meetPenguins(from.y, dt) }
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
@@ -607,12 +607,12 @@ final class World {
             for n in -1...3 {
                 let k = Snow.rampAt(motion.z).k + Double(n); if k < 0 { continue }
                 let z = Snow.lip(k); if Snow.rampAt(z + 1).k != k { continue }
-                for l in Snow.laneList { for side in [-1.0, 1.0] {
+                for (l, side) in Snow.flagList {
                     let px = Float(Snow.pathCenter(z) + Snow.rampSide(k) + Double(l) * Snow.laneGap + side * 3.7 - origin.x), pz = Float(z - origin.y)
                     var m = bend(Self.rampFlag(k, side, l)) * basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero)
                     m.columns.3 = F4(px, height(px, pz) - 0.1, pz, 1)
                     out[2].append(Inst(m: m, color: l == 0 ? F4(1, 0.36, 0.02, 0) : l < 0 ? F4(0.02, 0.50, 0.16, 0) : F4(0.75, 0.02, 0.04, 0)))       // green for small, orange, red for big
-                } }
+                }
             }
         }
         return out
@@ -641,7 +641,7 @@ final class World {
         let k = Int((motion.z / 10).rounded()) * 2, z = Double(k) * 5
         for side in [-1.0, 1.0] where Self.flagged(k) { test(Snow.pathCenter(z) + side * (Snow.edge(z) - 0.8), z, k * 2 + (side > 0 ? 1 : 0)) }
         let r = Snow.rampAt(motion.z), lip = Snow.lip(r.k)
-        if Snow.ramp > 0 && r.k >= 0 { for l in Snow.laneList { for side in [-1.0, 1.0] { test(Snow.pathCenter(lip) + Snow.rampSide(r.k) + Double(l) * Snow.laneGap + side * 3.7, lip, Self.rampFlag(r.k, side, l)) } } }
+        if Snow.ramp > 0 && r.k >= 0 { for (l, side) in Snow.flagList { test(Snow.pathCenter(lip) + Snow.rampSide(r.k) + Double(l) * Snow.laneGap + side * 3.7, lip, Self.rampFlag(r.k, side, l)) } }
     }
     func row(_ k: Int) -> [Prop] { if let r = rows[k] { return r }; let r = makeRow(k); rows[k] = r; return r }
     var treeSafe: Float = 0         // seconds before a tree can stop the skis again, so one crash never becomes several
@@ -650,26 +650,30 @@ final class World {
     /// Keeps trees out of the way of people skiing off, as far as you can see them.
     func onLane(_ x: Double, _ z: Double) -> Bool { (ride != nil || liftShown) && z > -42 && z < 16 && x < -18 && Self.away.contains { abs($0.p.y - z) < 2.6 && abs($0.p.x - x) < 2.8 } }
     /// Did the last step go through a tree? Trees narrow with height, so a big enough jump clears them.
-    let reindeer = Reindeer()
-    func meetReindeer(_ from: Double, _ dt: Float) {
+    let penguins = Penguins()
+    func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes else { return }
-        reindeer.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)
-        guard let n = reindeer.news else { return }
-        if n == .hit { tricks.hitReindeer(motion); treeSafe = 2.5; return }
-        let p = n == .over ? 500 : 150; tricks.addScore(p); lastTrick = (TrickResult.bonus(n == .over ? "Over the reindeer!" : "Close call!", p), time)
+        penguins.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)
+        guard let n = penguins.news else { return }
+        if n == .hit { tricks.hitPenguins(motion); treeSafe = 2.5; return }
+        let p = n == .over ? 500 : 150; tricks.addScore(p); lastTrick = (TrickResult.bonus(n == .over ? "Over the penguins!" : "Close call!", p), time)
     }
-    /// Bodies, then the upper and lower halves of their legs, which bend as they walk.
-    func drawReindeer() -> [[Inst]] {
+    /// Bodies, then flippers, then feet.
+    func drawPenguins() -> [[Inst]] {
         var out: [[Inst]] = [[], [], []]; guard Snow.lanes, skyCycle else { return out }
-        for r in reindeer.near(motion.z + 12, 260) {
-            let x = Float(r.x - origin.x), z = Float(r.z - origin.y), a = Float(r.facing), d = F3(cos(a), 0, sin(a)), up = F3(0, 1, 0), big: Float = 1.12
-            let f = normalize(F3(d.x, (height(x + d.x * 0.5, z + d.z * 0.5) - height(x - d.x * 0.5, z - d.z * 0.5)), d.z)), R = normalize(cross(up, f)), u = cross(f, R), g = Float(r.gait) * 2 * .pi, s = Float(r.stride)
-            let tone = F4(mix(F3(0.30, 0.165, 0.085), F3(0.40, 0.29, 0.20), t: Float(r.k * 5 % 7) / 6), 1), bob = 0.015 * s * sin(g * 2) + (s > 1 ? 0.10 * abs(sin(g)) : 0)
-            let body = basis(R * big, u * big, f * big, F3(x, height(x, z), z) + up * (bob - 0.03)); out[0].append(Inst(m: body, color: tone))
-            for (n, (side, along, late)) in [(Float(-1), Float(0.42), Float(0.25)), (1, 0.42, 0.75), (-1, -0.55, 0), (1, -0.55, 0.5)].enumerated() {
-                let q = g + late * 2 * .pi, swing = 0.36 * s * sin(q), knee = 0.75 * min(s, 1.2) * max(cos(q), 0) * (n < 2 ? 1 : 0.8)      // the foot lifts as the leg comes forward
-                let hip = body * basis(F3(1, 0, 0), up, F3(0, 0, 1), F3(side * 0.13, 0.95, along)) * float4x4(simd_quatf(angle: -swing, axis: F3(1, 0, 0))); out[1].append(Inst(m: hip, color: tone))
-                out[2].append(Inst(m: hip * basis(F3(1, 0, 0), up, F3(0, 0, 1), F3(0, -0.46, 0)) * float4x4(simd_quatf(angle: knee, axis: F3(1, 0, 0))), color: tone))
+        func turn(_ a: Float, _ x: Float, _ y: Float, _ z: Float) -> float4x4 { float4x4(simd_quatf(angle: a, axis: F3(x, y, z))) }
+        func move(_ x: Float, _ y: Float, _ z: Float) -> float4x4 { basis(F3(1, 0, 0), F3(0, 1, 0), F3(0, 0, 1), F3(x, y, z)) }
+        for q in penguins.near(motion.z + 12, 260) {
+            let x = Float(q.x - origin.x), z = Float(q.z - origin.y), a = Float(q.facing), d = F3(cos(a), 0, sin(a)), up = F3(0, 1, 0), big = Float(q.size), s = Float(q.stride), g = Float(q.gait) * .pi, belly = Float(q.slide * q.slide * (3 - 2 * q.slide))
+            let f = normalize(F3(d.x, height(x + d.x * 0.3, z + d.z * 0.3) - height(x - d.x * 0.3, z - d.z * 0.3) + 0, d.z) * F3(1, 1 / 0.6, 1)), R = normalize(cross(up, f)), u = cross(f, R), w = F4(1, 1, 1, 1)
+            let ground = basis(R * big, u * big, f * big, F3(x, height(x, z) - 0.02, z)), rock = 0.17 * s * sin(g) * (1 - belly)      // tips from foot to foot
+            let body = ground * move(0, 0.22 * belly + 0.025 * s * abs(sin(g)) * (1 - belly), -0.45 * belly) * turn(rock, 0, 0, 1) * turn(1.45 * belly + 0.05, 1, 0, 0) * turn(0.10 * s * cos(g) * (1 - belly), 0, 1, 0)
+            out[0].append(Inst(m: body, color: w))
+            for side: Float in [-1, 1] {
+                let flap = 0.28 + 0.16 * s * sin(g * 2 + side) + 0.75 * belly
+                out[1].append(Inst(m: body * move(side * 0.185, 0.78, -0.01) * turn(side * flap, 0, 0, 1) * basis(F3(side, 0, 0), up, F3(0, 0, 1), .zero), color: w))
+                let step = sin(g + (side > 0 ? 0 : .pi)), foot = belly > 0.3 ? body * move(side * 0.09, 0.02, -0.06) * turn(1.3, 1, 0, 0) : ground * move(side * 0.10, 0.02 + 0.07 * s * max(-step, 0), 0.05 + 0.09 * s * cos(g + (side > 0 ? 0 : .pi)))
+                out[2].append(Inst(m: foot, color: w))
             }
         }
         return out
