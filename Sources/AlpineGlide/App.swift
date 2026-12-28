@@ -333,15 +333,17 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
         let auto = CommandLine.arguments.contains("--autoplay"), windowed = auto || CommandLine.arguments.contains("--windowed"), slot = opt("--from").flatMap { Double($0) }.map { $0 > 9 ? 2.0 : 1.0 } ?? 0.0
-        window = GameWindow(contentRect: auto ? NSRect(x: 20 + slot * 470, y: 60, width: 460, height: 300) : windowed ? NSScreen.main!.visibleFrame : NSScreen.main!.frame,
+        window = GameWindow(contentRect: auto ? NSRect(x: 20 + slot * 470, y: 60, width: 460, height: 300) : windowed ? Self.screen.visibleFrame : Self.screen.frame,
                             styleMask: windowed ? [.titled, .closable, .miniaturizable, .resizable] : [.borderless], backing: .buffered, defer: false)
         window.title = "Alpine Glide"; window.delegate = self; window.isReleasedWhenClosed = false
-        view = MTKView(frame: .zero, device: renderer.device); view.colorPixelFormat = .bgra8Unorm; view.preferredFramesPerSecond = NSScreen.main!.maximumFramesPerSecond
+        view = MTKView(frame: .zero, device: renderer.device); view.colorPixelFormat = .bgra8Unorm; view.preferredFramesPerSecond = Self.screenRate
         if let p = opt("--pixels")?.split(separator: "x").compactMap({ Double($0) }), p.count == 2 { view.autoResizeDrawable = false; view.drawableSize = CGSize(width: p[0], height: p[1]) }      // test the full-screen load in a small window
         (view.layer as? CAMetalLayer)?.maximumDrawableCount = 3
         pad = TrackpadView(self); window.contentView = NSView()
         for v in [view!, pad!] as [NSView] { v.frame = window.contentView!.bounds; v.autoresizingMask = [.width, .height]; window.contentView!.addSubview(v) }
         view.delegate = self; hud.openTitle()
+        if let n = opt("--stuck").flatMap({ Int($0) }) { deaf = n; view.isPaused = true }      // test: drawing that never starts, and ignores the first n tries to start it
+        let watch = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.keepDrawing() }; RunLoop.main.add(watch, forMode: .common)
         if auto { window.ignoresMouseEvents = true; window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
         if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay = Autoplay(self) } }
         if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.choose(.page(.ski)) } } }
@@ -517,6 +519,23 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
 
     func mtkView(_ v: MTKView, drawableSizeWillChange s: CGSize) {}
+    private static var screen: NSScreen { NSScreen.main ?? NSScreen.screens[0] }
+    /// macOS can say 0 when the Mac is locked.
+    private static var screenRate: Int { let n = screen.maximumFramesPerSecond; return n > 0 ? n : 60 }
+    private var stuck = 0, deaf = 0, pulse: Timer?
+    /// A game started while the Mac is locked can end up with a window that never draws. If it is in view and nothing has been drawn for a second, start it again, trying harder each time.
+    private func keepDrawing() {
+        guard window.occlusionState.contains(.visible), CACurrentMediaTime() - last > 1 else { if stuck > 0 { print("Drawing again after \(stuck) tries"); fflush(stdout) }; stuck = 0; return }
+        stuck += 1; view.preferredFramesPerSecond = Self.screenRate
+        if stuck <= deaf && stuck < 3 { return }
+        switch stuck {
+        case 1: view.isPaused = true; view.isPaused = false
+        case 2: view.removeFromSuperview(); view.frame = window.contentView!.bounds; window.contentView!.addSubview(view, positioned: .below, relativeTo: pad); view.isPaused = true; view.isPaused = false
+        default:
+            if pulse != nil { return }; view.isPaused = true
+            pulse = Timer(timeInterval: 1 / Double(view.preferredFramesPerSecond), repeats: true) { [weak self] _ in self?.view.draw() }; RunLoop.main.add(pulse!, forMode: .common)
+        }
+    }
     func draw(in v: MTKView) {
         let now = CACurrentMediaTime(), dt = min(now - last, 0.05); last = now
         if dt > 0 { metrics.fps += (1 / dt - metrics.fps) * 0.05 }
