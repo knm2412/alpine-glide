@@ -187,14 +187,14 @@ final class Autoplay {
         pad.frame = frame; s.profile = was; hud.leaveScreen(); app.choose(.home)
     }
     /// Every coin pack, a full purse, and both sports pages from top to bottom, by clicking and scrolling.
-    private func freeCoins() {
+    private func coinShop() {
         let s = app.state, hud = app.hud, pad = app.pad!, was = s.profile, frame = pad.frame; pad.frame = CGRect(x: 0, y: 0, width: 1470, height: 956); app.choose(.enter); s.profile.coins = 0; hud.mouse = nil; hud.focus = nil
         func draw() { let b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b) }
         func press(_ id: String) -> Bool { draw(); guard let h = hud.hits.first(where: { $0.id == id }) else { return false }; app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true); return true }
         let opened = press("purse") && s.page == .coins; var sum = 0, right = true
         for i in Profile.packs.indices { right = press("pack\(i)") && right; sum += Profile.packs[i].coins; right = right && s.profile.coins == sum }
         s.profile.coins = Profile.mostCoins - 5; right = press("pack5") && right && s.profile.coins == Profile.mostCoins; draw()
-        say(opened && right, "Coin shop: \(Profile.packs.count) free packs, \(sum.formatted()) coins, and a full purse stays full")
+        say(opened && right, "Coin shop: \(Profile.packs.count) packs, \(sum.formatted()) coins, and a full purse stays full")
         for (p, n) in [(Page.jumping, JumpSite.all.count), (.flying, WingSite.all.count)] {
             app.choose(.page(p)); var seen = Set<String>(), steps = 0; draw(); let top = hud.scroll == 0 && hud.scrollEnd > 0
             while steps < 200 { for h in hud.hits where h.id.hasPrefix("sport") { seen.insert(h.id) }; if hud.scroll >= hud.scrollEnd { break }; pad.scrollWheel(with: NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -60, wheel2: 0, wheel3: 0)!)!); draw(); steps += 1 }
@@ -205,7 +205,7 @@ final class Autoplay {
     }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     func shop() {
-        scrolling(); freeCoins()
+        scrolling(); coinShop()
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
         app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); s.profile.made = []; s.profile.coins = 9999; app.choose(.save)

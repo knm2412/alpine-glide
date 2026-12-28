@@ -41,7 +41,7 @@ Throw your fingers off to jump, then put them back down in the air and move them
 
 The speedometer climbs faster than the skis really move, so it feels quick but stays steerable.
 
-**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 25 points banked earns a coin, and coins buy skis. The Coin Shop gives them away free too.
+**Points stack up** in gold at the top left. Go 5 seconds without a trick and they are banked as score. Crash first and they are gone. Every 25 points banked earns a coin, and coins buy skis. There is a Coin Shop too.
 
 **You have to catch every air trick before you land, or you wipe out.** The colour drains away, time slows down, and you are WASTED.
 
@@ -145,7 +145,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
 - **Skis:** 300 designs to buy with coins, all together in one tab you scroll with two fingers, or sorted into Classic, Animals, Nature, Fun and Wild, and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
-- **Coin Shop:** free coins. Click a pack, from 1,000 to 1,000,000, and they are yours. Nothing costs money
+- **Coin Shop:** packs of 25 to 1,000 coins
 - **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound

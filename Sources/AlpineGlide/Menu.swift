@@ -50,7 +50,7 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .coins ? "Free" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
@@ -317,18 +317,16 @@ extension HUD {
         NSColor(white: 1, alpha: 0.80).setFill(); NSBezierPath(roundedRect: CGRect(x: bar.minX, y: bar.maxY - h - (bar.height - h) * scroll / scrollEnd, width: 6, height: h), xRadius: 3, yRadius: 3).fill()
         NSBezierPath(rect: view).addClip()
     }
-    /// Free coins. There is nothing to pay: a click adds them.
+    /// Packs of coins. A click adds one.
     private func coinPage(_ a: CGRect, _ g: GameState) {
         heading(a, a.maxY - 28, "Coin Shop")
-        text("Every pack is free. Click one and the coins are yours, as often as you like.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
+        text("Pick a pack to add it to your coins, then spend them on skis and snowboards.", CGPoint(x: a.minX, y: a.maxY - 54), 14, .medium, HUD.grey)
         let gap: CGFloat = 14, cw = min((a.width - gap * 2) / 3, 340), ch = min((a.height - 76) / 2 - gap, 250)
         for (i, q) in Profile.packs.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + gap), y: a.maxY - 76 - CGFloat(i / 3 + 1) * (ch + gap) + gap, width: cw, height: ch)
             option(r, "pack\(i)", .pack(i), Page.coins.color, selected: false, radius: 12)
             pile(CGRect(x: r.minX + 20, y: r.minY + 74, width: r.width - 40, height: r.height - 92), rows: i + 1)
             text(q.name, CGPoint(x: r.minX + 16, y: r.minY + 40), 14, .semibold, NSColor(white: 1, alpha: 0.85)); text(q.coins.formatted(), CGPoint(x: r.minX + 16, y: r.minY + 12), 22, .heavy)
-            let tag = CGRect(x: r.maxX - 82, y: r.minY + 16, width: 66, height: 28); HUD.green.setFill(); NSBezierPath(roundedRect: tag, xRadius: 14, yRadius: 14).fill()
-            text("FREE", CGPoint(x: tag.midX, y: tag.midY - 8), 14, .heavy, NSColor(srgbRed: 0.02, green: 0.16, blue: 0.08, alpha: 1), align: 0.5)
         }
     }
     /// Coins lying in a heap, with one more row for each bigger pack.
@@ -344,7 +342,7 @@ extension HUD {
     /// The shop: a tab for each shelf of designs, and one for your own. Skis and snowboard share them all.
     private func shopPage(_ a: CGRect, _ g: GameState) {
         let p = g.profile, yours = g.shelf >= Skin.yours, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin", tabs = Skin.shelves.map(\.name) + ["Your own"], tw = min((a.width - 8 * CGFloat(tabs.count - 1)) / CGFloat(tabs.count), 190)
-        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. They are free in the Coin Shop" : "\(gear("Your skis", "Your snowboards")). \(rate)")
+        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. Visit the Coin Shop" : "\(gear("Your skis", "Your snowboards")). \(rate)")
         for (i, name) in tabs.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i) * (tw + 8), y: a.maxY - 82, width: tw, height: 40)
             option(r, "shelf\(i)", .shelf(i), Page.skis.color, selected: g.shelf == i, radius: 9)
@@ -455,7 +453,7 @@ extension HUD {
         let b = CGRect(x: r.maxX + 8, y: r.minY, width: w, height: 46)
         option(b, "unmade", .make(false), color, selected: false); text("Back", CGPoint(x: b.midX, y: b.midY - 12), 19, .bold, align: 0.5)
         let short = Skin.makePrice - p.coins
-        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it. They are free in the Coin Shop" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
+        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it. Visit the Coin Shop" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
     }
     private func flagArt(_ p: CGPoint, _ c: F3, _ style: Float, _ k: CGFloat) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74 * k).fill()
