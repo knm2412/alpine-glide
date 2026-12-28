@@ -119,6 +119,7 @@ public final class TrickEngine {
         guard stack > 0, !m.airborne, m.rail == nil, rot == nil, hold == nil else { return }
         idle += dt; if idle >= Self.patience { bank() }
     }
+    private var carried = false     // the fingers have been down, steering, since before the skis left the snow
     private var quiet = false       // dropping off a rail is not a jump of its own
     private var fell = false        // already wiped out in the air, so the landing scores nothing
     /// Skied into something solid.
@@ -143,6 +144,7 @@ public final class TrickEngine {
         defer { wait(m, dt) }
         guard enabled else { rot = nil; pose = nil; relax(dt); press *= exp(-14 * dt); slide = 0; m.slide = 0; hold = nil; let k = 1 - exp(-14 * dt); spin += settle * k; settle -= settle * k; flip -= flip * k; roll -= roll * k; shove -= shove * k; cork -= cork * k; return }
         let both = c.down[0] && c.down[1]
+        if !both { carried = false } else if !m.airborne { carried = true }
         let fresh = c.session != session && both            // both fingers have just come down
         if c.session != session { session = c.session; base = nil; twist = [] }
         if both && base == nil { base = c.offset; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
@@ -207,7 +209,7 @@ public final class TrickEngine {
         // Riding off a ramp with fingers still down: slow steering is not a trick, only a real flick is.
         if quiet && swipeSpeed < 220 {      // coming off a rail: untwisting is not a trick either
             let k = 1 - exp(-25 * dt); base = [b[0] + l * k, b[1] + r * k]; relax(dt); return
-        } else if (m.offRamp || Snow.moguls(m.z) > 0) && swipeSpeed < 220 {      // the same among mounds, where the fingers are still swinging from side to side
+        } else if (m.offRamp || carried || Snow.moguls(m.z) > 0) && swipeSpeed < 220 {      // the same among mounds, where the fingers are still swinging from side to side
             let k = 1 - exp(-8 * dt); base = [b[0] + mean * k, b[1] + mean * k]
         } else if together > Self.swipe && together > apart * 1.3 && roomy(m) {
             closePose()

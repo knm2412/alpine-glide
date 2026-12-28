@@ -4,7 +4,7 @@ A skiing game for the MacBook trackpad. Each finger is a ski
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** early. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, weave through snow mounds, launch off ski jumps, and learn tricks in Ski School. Slalom and the other modes are still to come. See [PLAN.md](PLAN.md) for what comes next.
+**Status:** finished. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, launch off ski jumps, fly a small parachute through rings, and learn tricks in Ski School.
 
 ![Skiing down to Zermatt, with two fingers steering the two skis](docs/skiing.jpg)
 
@@ -14,7 +14,7 @@ Alpine Glide is a fun game for all ages where you can ski different mountains an
 
 ## Download and play
 
-**[Download Alpine Glide](https://github.com/knm2412/alpine-glide/releases/latest/download/Alpine-Glide.zip)** (free, under 1 MB)
+**[Download Alpine Glide](https://github.com/knm2412/alpine-glide/releases/latest/download/Alpine-Glide.zip)** (free, about 2 MB)
 
 You need a Mac with Apple silicon (M1 or newer), macOS 14 or later, and a trackpad.
 
@@ -50,11 +50,9 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 **Ski jumps:** Free Ski and Trails have a snow ramp every 190 m, marked with blue lines and orange flags. Ride off the end to launch, or throw your fingers while you are on the ramp to go higher. Going faster also sends you further. Tricks off a ramp score 1.5 times the points.
 
-**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. There is one after most jumps, with room to land and line it up. Steer up its snow ramp and be near the middle at the top, or you go past the rail. Once on, your skis turn sideways. Slip off the side and they roll on down the snow. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
+**Rails:** rounded rails, boxes, logs, rainbow and kinked rails. There is one after every jump, with room to land and line it up. Steer up its snow ramp and be near the middle at the top, or you go past the rail. Once on, your skis turn sideways. Slip off the side and they roll on down the snow. **Keep your balance:** watch the dot and slide your fingers the other way when you tip. Big rails are blue and steady. Small ones are red, much tippier, and score double. White bumps lift you and knock you to one side, so be ready to lean back.
 
 **Focus:** press E to slow time, and E again to stop. It lasts about 5 seconds and takes about 40 to recharge. You can use whatever charge you have. It switches off by itself when you leave a rail.
-
-**Moguls:** Free Ski and every mountain above Green Circle have stretches of snow mounds between the jumps. Hills has them all the way down.
 
 **Trees and flags:** lean hard to leave the trail, but hit a tree and you are WASTED. A big enough jump clears them. Flags bend flat when you ski over them, then spring back up.
 
@@ -143,7 +141,6 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Training:** an endless park where the aim is to get as far as you can. The first crash ends the run and shows your metres, and your best distance is kept. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
-- **Hills:** a full mogul run, a very steep slope (about 28°) covered in tall, round mounds of snow. Every row blocks the gaps in the row before, so you have to weave left and right. Hit one and you feel it: a thud, a burst of snow, and it knocks you off to whichever side is closer while you keep your speed. Clip its side and you get a smaller bump. Hills never knock you over. Link turns for points
 - **Skis:** 300 designs to buy with coins, all together in one tab you scroll with two fingers, or sorted into Classic, Animals, Nature, Fun and Wild, and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
 - **Coin Shop:** packs of 25 to 1,000 coins
 - **Flags:** 24 designs, including country flags
@@ -151,7 +148,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
 - **Quit:** saves and closes the game
 
-In Free Ski, Trails, Hills and Training, the sky changes colour every 250 m.
+In Free Ski, Trails and Training, the sky changes colour every 250 m.
 
 ## Keys
 
@@ -183,7 +180,7 @@ Needs a Mac with Apple silicon, macOS 14 or later, a trackpad, and the Xcode Com
 ./build.sh          # builds build/Alpine Glide.app
 open "build/Alpine Glide.app"
 swift run SelfTest  # checks the finger tracking and control logic
-"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Hills, a ski jump, a tree crash, a flag and every trick itself
+"build/Alpine Glide.app/Contents/MacOS/AlpineGlide" --autoplay  # the live game plays sample trails, Free Ski, a ski jump, a tree crash, a flag and every trick itself
 ```
 
 The trackpad test saves its measurements to `TestResults/latest.json`, and the speed of your throws goes to `TestResults/throws.json`.

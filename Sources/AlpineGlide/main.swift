@@ -13,7 +13,7 @@ func snapshot(_ path: String) throws {
     else if let n = opt("--jump").flatMap({ Int($0) }) { g.run = .jump(n); w.setJump(n); w.restart() }
     else if let n = opt("--wing").flatMap({ Int($0) }) { g.run = .wing(n); w.setWing(n); w.restart() }
     else if args.contains("--training") { g.run = .training; w.setTerrain(.training); w.restart() }
-    else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
+    else if args.contains("--moguls") { w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
     if let m = opt("--mood") { w.setMood(Int(m)!) }
     w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot(), parkBot = ParkBot()
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
@@ -107,9 +107,10 @@ func targets() {
     let part = opt("--part").flatMap { Int($0) }      // one of four, to share the work
     for (n, q) in Mountain.all.enumerated() where part.map({ n % 4 == $0 }) ?? true {
         let w = World(); w.setTrail(n); w.skyCycle = true; w.restart(); let m = w.motion
-        var t = 0.0, seen = [Double](repeating: 0, count: 12), falls = 0, down = false; w.tracker.doubleClicked(); let dt = 1 / 60.0
+        var t = 0.0, seen = [Double](repeating: 0, count: 12), falls = 0, down = false, hand = 0.0; w.tracker.doubleClicked(); let dt = 1 / 60.0
         while !w.finished && t < 600 {
-            t += dt; seen.append(trailSteer(m)); let v = min(max(seen.removeFirst() * 0.9 + 2.2 * sin(t * 1.9 + Double(n)) + 1.4 * sin(t * 4.3), -28), 28)
+            t += dt; seen.append(trailSteer(m)); let want = min(max(seen.removeFirst() * 0.9 + 2.2 * sin(t * 1.9 + Double(n)) + 1.4 * sin(t * 4.3), -28), 28)
+            hand += min(max(want - hand, -3), 3); let v = hand      // no faster than a hand can slide, or it reads as a flick
             var f = [Finger(id: 1, pos: .init(46 + v, 37)), Finger(id: 2, pos: .init(76 + v, 37))]
             if t < 7 {
                 let i = Int(t * 60), p = Double(i % 50) / 50
@@ -192,6 +193,13 @@ func ends() {
             w.restart(); go(2); say(!w.finished && w.reached > 3 && w.reached < at, String(format: "Training: starting again counts from zero, %.0f m after 2 s", w.reached))
         } else { say(!w.finished && ended == 0, "\(name): a crash does not end it") }
     }
+    // Drifting off the side of a rail's ramp while still steering is not a trick.
+    var turned = 0, flown = 0; for i in 0..<24 {
+        let w = World(), m = w.motion; w.setTerrain(.freeSki); w.skyCycle = true; w.restart(); var t = 0.0, hand = 0.0, was = false
+        while t < 24 { t += 1 / 60.0; hand += min(max((m.rail != nil || m.airborne ? 24 * sin(t * 2 + Double(i)) : trailSteer(m)) - hand, -2), 2)
+            w.tracker.update([Finger(id: 1, pos: .init(46 + hand, 37)), Finger(id: 2, pos: .init(76 + hand, 37))], at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60); if m.airborne && !was { flown += 1 }; was = m.airborne; if w.tricks.busy { turned += 1; break } }
+    }
+    say(turned == 0 && flown > 24, "Rails: steering never turns into a trick by itself, \(turned) of 24 runs, \(flown) times in the air")
     // Penguins: only touching one counts.
     func pass(_ off: Double) -> Bool? {
         let w = World(), b = ParkBot(), m = w.motion; w.setTerrain(.training); w.skyCycle = true; w.restart(); var t = 0.0, met = false

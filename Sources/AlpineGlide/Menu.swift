@@ -4,8 +4,8 @@ import SkiInput
 
 enum Page: Int, CaseIterable {
     // Learn, play, your own things, then the rest.
-    case school, training, ski, trails, hills, jumping, flying, skis, coins, flags, stats, settings, quit
-    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    case school, training, ski, trails, jumping, flying, skis, coins, flags, stats, settings, quit
+    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
     static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
         let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
@@ -50,14 +50,14 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? g.profile.bestTraining > 0 ? "Best \(g.profile.bestTraining.formatted()) m" : "How far?" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .training ? g.profile.bestTraining > 0 ? "Best \(g.profile.bestTraining.formatted()) m" : "How far?" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
-        case .ski, .hills, .training, .quit: break
+        case .ski, .training, .quit: break
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .jumping, .flying: sportPage(a, g, page)
@@ -497,7 +497,7 @@ extension HUD {
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
         let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
-                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Hills", p.bestHills.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
+                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)

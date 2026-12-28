@@ -9,7 +9,7 @@ final class GameState {
     var mode = Mode.free, running = false, showPanels = true
     var pauseSettings = false            // settings opened from the pause screen
     var paused = false                   // stopped partway down, with the world held still
-    enum Run { case free, hills, training, trail(Int), jump(Int), wing(Int) }
+    enum Run { case free, training, trail(Int), jump(Int), wing(Int) }
     var run = Run.free, grade = Grade.medium
     var editing = false                  // the ski maker is open
     var shelf = 0                        // the open tab in the ski shop
@@ -249,7 +249,7 @@ final class HUD {
         }
         let x = s.width / 2, y = s.height / 2 + 185
         text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
-        var under = gear("Free Ski", "Free Ride"); if case .hills = g.run { under = "Hills" } else if case .training = g.run { under = "Training" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
+        var under = gear("Free Ski", "Free Ride"); if case .training = g.run { under = "Training" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
         text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
         let list: [(String, MenuHit, NSColor)] = [(gear("Keep skiing", "Keep riding"), .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
         for (n, (name, hit, c)) in list.enumerated() {
@@ -277,7 +277,6 @@ final class HUD {
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
-                case .hills: title(p, "Hills", "Weave left and right between the mounds. Every linked turn scores")
                 case .jump, .wing: break
                 case .training: title(p, "Training", "See how far you get. One crash and it is over, so watch out for the penguins!")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))

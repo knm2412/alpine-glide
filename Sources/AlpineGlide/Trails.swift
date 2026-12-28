@@ -8,9 +8,10 @@ struct Terrain {
     var trees: Float = 0.78
     var peak = F4(1, 0, 0, 0)       // height, seed, landmark peak size, 0 sharp pyramid or 1 volcano
     static let school = Terrain(slope: 0.27)          // plain snow, for lessons and the menu
-    static let freeSki = Terrain(mogul: 1.25, ramp: 1.4, patches: true)
+    static let freeSki = Terrain(ramp: 1.4)
     /// Endless, wide and nearly straight, with smooth snow between the jumps and the rails.
     static let training = Terrain(mood: 0, slope: 0.40, bump: 0.35, ramp: 1.3, lanes: true, shape: TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0), trees: 0.6, peak: F4(1.2, 17, 0, 0))
+    /// A slope of snow mounds. Not in the game; the tests still use it.
     static let hills = Terrain(mood: 0, slope: 0.54, curve: 0.45, bump: 0.5, mogul: 1.5, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 
@@ -29,23 +30,23 @@ struct Mountain {
         // Harder trails wind more tightly, are narrower, and go on for longer.
         let k = Double(seed) / 99.7, w = 0.8 + 0.2 * curve, size = 0.9 + 0.25 * k, base = g == .easy ? (18.0, 78.0, 5.0, 42.0, 7.5, 1200.0) : g == .medium ? (24.0, 75.0, 6.5, 40.0, 6.3, 1700.0) : g == .hard ? (27.0, 72.0, 8.0, 38.0, 5.3, 2200.0) : (29.0, 71.0, 9.0, 37.0, 4.8, 2500.0)
         let shape = TrailShape(amp1: base.0 * w * size, len1: base.1 * size, amp2: base.2 * w, len2: base.3, width: base.4, length: base.5 + (k * 50).rounded() * 10, phase: k * 6.28)
-        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope * 1.45, curve: curve, bump: bump, mogul: g == .easy ? 0 : g == .medium ? 1.0 : g == .hard ? 1.25 : 1.45, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, patches: true, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
+        return Mountain(name: n, place: p, grade: g, terrain: Terrain(mood: mood, slope: slope * 1.45, curve: curve, bump: bump, ramp: g == .easy ? 1.0 : g == .medium ? 1.3 : g == .hard ? 1.6 : 1.75, shape: shape, trees: trees, peak: F4(height, seed, land, volcano ? 1 : 0)))
     }
     /// A real run or slope area on each mountain.
     /// Times to beat: one run each by a decent but imperfect computer skier. Run the app with --targets to make them again after changing the trails or the skiing.
     private static let targets: [String: Double] = [
-        "Buttermilk": 130.2, "Alpe di Siusi": 113.6, "Levi": 104.3, "Geilo": 135.2,
+        "Buttermilk": 130.2, "Alpe di Siusi": 113.6, "Levi": 104.4, "Geilo": 135.2,
         "Okemo": 125.8, "Sunshine Village": 125.5, "Cardrona": 107.0, "Yongpyong": 130.9,
-        "La Plagne": 95.1, "Hakuba": 116.9, "Bansko": 124.6, "Perisher": 128.4,
-        "Zermatt": 173.4, "Niseko": 174.8, "Vail": 165.3, "Park City": 152.2,
-        "Lake Louise": 137.5, "Cortina d'Ampezzo": 164.5, "Åre": 162.9, "Valle Nevado": 144.4,
-        "Val Thorens": 150.8, "Gudauri": 140.6, "Garmisch": 175.2, "Banff Norquay": 142.6,
-        "Chamonix": 200.1, "Kitzbühel": 195.9, "Whistler Blackcomb": 179.9, "St. Anton": 184.1,
-        "Big Sky": 178.4, "Whiteface": 186.7, "Val d'Isère": 173.4, "Wengen": 190.4,
-        "Sun Valley": 178.1, "Kvitfjell": 198.4, "Bormio": 197.4, "Beaver Creek": 196.5,
-        "Jackson Hole": 219.6, "Verbier": 204.9, "Palisades Tahoe": 200.0, "Alyeska": 217.8,
-        "Portillo": 190.9, "Mayrhofen": 212.2, "Snowbird": 194.1, "Crested Butte": 217.7,
-        "Taos": 190.6, "Stowe": 225.7, "Mad River Glen": 207.6, "Courchevel": 191.7,
+        "La Plagne": 95.1, "Hakuba": 117.2, "Bansko": 124.8, "Perisher": 125.5,
+        "Zermatt": 153.7, "Niseko": 155.8, "Vail": 149.0, "Park City": 138.8,
+        "Lake Louise": 126.5, "Cortina d'Ampezzo": 143.2, "Åre": 146.8, "Valle Nevado": 126.5,
+        "Val Thorens": 132.0, "Gudauri": 125.1, "Garmisch": 158.0, "Banff Norquay": 127.6,
+        "Chamonix": 178.1, "Kitzbühel": 175.2, "Whistler Blackcomb": 162.7, "St. Anton": 168.9,
+        "Big Sky": 158.0, "Whiteface": 169.0, "Val d'Isère": 156.0, "Wengen": 173.4,
+        "Sun Valley": 162.2, "Kvitfjell": 176.4, "Bormio": 176.9, "Beaver Creek": 176.4,
+        "Jackson Hole": 196.0, "Verbier": 189.1, "Palisades Tahoe": 178.1, "Alyeska": 198.1,
+        "Portillo": 173.7, "Mayrhofen": 193.5, "Snowbird": 170.8, "Crested Butte": 199.4,
+        "Taos": 172.9, "Stowe": 205.6, "Mad River Glen": 187.3, "Courchevel": 175.1,
     ]
     var target: Double { Self.targets[name] ?? 0 }
     static let all: [Mountain] = [

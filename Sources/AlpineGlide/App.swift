@@ -138,13 +138,13 @@ final class Autoplay {
         if CommandLine.arguments.contains("--training") { park(now); return }
         if stop == 0 { if clock > 1.6 && !CommandLine.arguments.contains("--shop") { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
         if stop <= trails.count {
-            if clock > 1.6 { say(slowest > 50 && app.world.runDistance > 5, "Trail: \(Mountain.all[trails[stop - 1]].name)"); stop += 1; reset(); app.choose(stop <= trails.count ? .trail(trails[stop - 1]) : .page(.hills)) }
+            if clock > 1.6 { say(slowest > 50 && app.world.runDistance > 5, "Trail: \(Mountain.all[trails[stop - 1]].name)"); stop += 1; reset(); app.choose(stop <= trails.count ? .trail(trails[stop - 1]) : .page(.ski)) }
             return
         }
-        if stop == trails.count + 1 {       // weave through the mounds until the sky has changed
-            let x = moundSteer(app.world.motion)
+        if stop == trails.count + 1 {       // Free Ski until the sky has changed
+            let x = trailSteer(app.world.motion)
             app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
-            if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1 && app.world.moguls.best >= 5, String(format: "Hills: %d linked turns, sky changed at %.0f m", app.world.moguls.best, app.world.runDistance)); stop += 1; reset(); app.choose(.trail(12)) }
+            if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1, String(format: "Free Ski: sky changed at %.0f m", app.world.runDistance)); stop += 1; reset(); app.choose(.trail(12)) }
             return
         }
         if stop == trails.count + 2 { ramp(now); return }
@@ -409,12 +409,11 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if case .free = m {} else { world.setTerrain(.school); world.skyCycle = false }
         setLock(true)
     }
-    /// Free Ski, Hills or a mountain, always from the top.
+    /// Free Ski, Training or a mountain, always from the top.
     private func ski(_ r: GameState.Run) {
         state.run = r
         switch r {
         case .free: world.setTerrain(.freeSki)
-        case .hills: world.setTerrain(.hills)
         case .training: world.setTerrain(.training)
         case .trail(let i): world.setTrail(i); state.grade = Mountain.all[i].grade
         case .jump(let i): world.setJump(i)
@@ -474,7 +473,6 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .pauseSettings(let on): state.pauseSettings = on; hud.leaveScreen(); return
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
-        case .page(.hills): state.page = nil; ski(.hills); return
         case .page(.training): state.page = nil; ski(.training); return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .home: goHome(); return
@@ -656,7 +654,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
                 if world.reached < 5 { state.lastMetres = state.profile.bestTraining }      // the record this run has to beat
                 state.profile.bestTraining = max(state.profile.bestTraining, Int(world.reached)); if world.finishedNow { saveProfile() }
             }
-            if case .hills = state.run { state.profile.bestHills = max(state.profile.bestHills, world.tricks.score) } else { state.profile.best = max(state.profile.best, world.tricks.score) }
+            state.profile.best = max(state.profile.best, world.tricks.score)
         }
     }
     private func record(_ s: Double) {

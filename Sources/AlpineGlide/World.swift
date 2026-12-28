@@ -40,7 +40,7 @@ final class World {
 
     var mood: Mood { let t = moodT; return Mood.blend(Mood.all[moodFrom], Mood.all[moodTo], t * t * (3 - 2 * t)) }
     var peak = Terrain.freeSki.peak, wasted: Float = 0
-    /// Free Ski, Trails and Hills change the sky every 250 m.
+    /// Free Ski, Trails and Training change the sky every 250 m.
     static let skyEvery = 250.0
     var skyCycle = false
     var skies = 0
