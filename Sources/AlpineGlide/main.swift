@@ -40,6 +40,7 @@ func snapshot(_ path: String) throws {
             case "trail": let v = i > 30 ? trailSteer(w.motion) : 0; f[0].pos.x += v; f[1].pos.x += v
             case "poles": if i == 30 { w.tracker.doubleClicked() }; let v = trailSteer(w.motion) * 0.6, q = Double(i % 50) / 50; if i > 60 { for n in 0..<2 { f[n].pos += .init(v, q < 0.6 ? 20 - q * 70 : 0) }; if q > 0.7 { f = [] } else { f = f.map { Finger(id: $0.id + i / 50 * 10, pos: $0.pos) } } }
             case "park": f = parkBot.fingers(w, jump: Int(opt("--jumplane") ?? "0")!, rail: Int(opt("--raillane") ?? "0")!)
+            case "deer": if i == frames - 110, let d = w.reindeer.one(0) { w.motion.place((d.x - 3.2, d.z + 6.5), heading: 0.36, speed: 0.01) }; if i > frames - 110 { w.motion.place((w.motion.x, w.motion.z), heading: 0.36, speed: 0.01) }
             case "rail":
                 let g = Snow.rails(near: w.motion.z).first { $0.local(w.motion.x, w.motion.z).t < 2 }.map { ($0, $0.local(w.motion.x, w.motion.z)) }
                 let v = w.motion.rail != nil ? railSteer(w.motion) : w.motion.airborne ? 0 : g.map { $0.1.t > -45 ? min(max((atan2(-$0.1.side, 9) + $0.0.bearing - w.motion.heading) * 110, -26), 26) : trailSteer(w.motion) } ?? trailSteer(w.motion)
@@ -140,13 +141,15 @@ func sports() {
 func parks() {
     for board in [args.contains("--board")] { for jump in -1...1 { for rail in -1...1 {
         let w = World(), b = ParkBot(), m = w.motion; w.board = board; w.setTerrain(.training); w.skyCycle = true; w.restart()
-        var t = 0.0, jumps = 0, onto = 0, slid = 0, falls = 0, missed = 0, far = 0.0, was = false
+        var t = 0.0, jumps = 0, onto = 0, slid = 0, falls = 0, missed = 0, far = 0.0, was = false, met: [Int] = [0, 0, 0]; b.dodge = !args.contains("--blind")
+        var trace: [String] = []
         while w.runDistance < 1700 && t < 300 {
             t += 1 / 60.0; w.tracker.update(b.fingers(w, jump: jump, rail: rail), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
             if m.tookOff != nil && m.offRamp { jumps += 1 }; let on = m.rail != nil && !m.onRamp; if on && !was { onto += 1 }; was = on
-            if let r = m.railed, r.metres > r.rail.kind.length - 1.5 { slid += 1 }; if m.missed { missed += 1 }; if w.tricks.result?.wipeout == true { falls += 1 }; far = max(far, abs(m.x - Snow.pathCenter(m.z)))
+            if let r = m.railed, r.metres > r.rail.kind.length - 1.5 { slid += 1 }; if args.contains("--trace"), Int(t * 60) % 8 == 0 { let d = w.reindeer.near(m.z, 1).first { $0.z < m.z + 3 }; trace.append(String(format: "%.1f to go %.1f, x %.1f head %.2f steer %.2f air %d roll %.1f | deer %.1f facing %.2f", t, m.z - (d?.z ?? 0), m.x - Snow.pathCenter(m.z), m.heading, w.tracker.control.steer, m.airborne ? 1 : 0, m.rolling, (d?.x ?? 0) - Snow.pathCenter(d?.z ?? 0), d?.facing ?? 0)); if trace.count > 20 { trace.removeFirst() } }
+            if m.missed { missed += 1 }; if w.reindeer.news == .hit { print(trace.joined(separator: "\n")) }; if let n = w.reindeer.news { met[n == .hit ? 0 : n == .over ? 1 : 2] += 1 }; if w.tricks.result?.wipeout == true { falls += 1 }; far = max(far, abs(m.x - Snow.pathCenter(m.z)))
         }
-        print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far))
+        print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most, reindeer hit %d, jumped %d, close %d", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far, met[0], met[1], met[2]))
     } } }
 }
 if args.contains("--parks") { parks(); exit(0) }

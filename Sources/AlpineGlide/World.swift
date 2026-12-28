@@ -323,7 +323,7 @@ final class World {
         Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; rollOff = 0; stuntRest = 0; stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0)); sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
-        treeSafe = 0; knocked = [:]; moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
+        treeSafe = 0; knocked = [:]; reindeer.restart(); moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time
         if sport != nil { startSport() }
     }
     /// The camera rises about half as much as the mounds, like knees soaking up part of each one.
@@ -356,6 +356,7 @@ final class World {
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
         runTrail(dt); knockFlags(from); treeSafe = max(treeSafe - dt, 0)
         if skyCycle && offAt == nil && treeSafe == 0 && !motion.returning && motion.crash == 0 && hitsTree(from) { tricks.hitTree(motion); treeSafe = 2.5 }
+        if skyCycle { meetReindeer(from.y, dt) }
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
@@ -649,6 +650,30 @@ final class World {
     /// Keeps trees out of the way of people skiing off, as far as you can see them.
     func onLane(_ x: Double, _ z: Double) -> Bool { (ride != nil || liftShown) && z > -42 && z < 16 && x < -18 && Self.away.contains { abs($0.p.y - z) < 2.6 && abs($0.p.x - x) < 2.8 } }
     /// Did the last step go through a tree? Trees narrow with height, so a big enough jump clears them.
+    let reindeer = Reindeer()
+    func meetReindeer(_ from: Double, _ dt: Float) {
+        guard Snow.lanes else { return }
+        reindeer.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)
+        guard let n = reindeer.news else { return }
+        if n == .hit { tricks.hitReindeer(motion); treeSafe = 2.5; return }
+        let p = n == .over ? 500 : 150; tricks.addScore(p); lastTrick = (TrickResult.bonus(n == .over ? "Over the reindeer!" : "Close call!", p), time)
+    }
+    /// Bodies, then the upper and lower halves of their legs, which bend as they walk.
+    func drawReindeer() -> [[Inst]] {
+        var out: [[Inst]] = [[], [], []]; guard Snow.lanes, skyCycle else { return out }
+        for r in reindeer.near(motion.z + 12, 260) {
+            let x = Float(r.x - origin.x), z = Float(r.z - origin.y), a = Float(r.facing), d = F3(cos(a), 0, sin(a)), up = F3(0, 1, 0), big: Float = 1.12
+            let f = normalize(F3(d.x, (height(x + d.x * 0.5, z + d.z * 0.5) - height(x - d.x * 0.5, z - d.z * 0.5)), d.z)), R = normalize(cross(up, f)), u = cross(f, R), g = Float(r.gait) * 2 * .pi, s = Float(r.stride)
+            let tone = F4(mix(F3(0.30, 0.165, 0.085), F3(0.40, 0.29, 0.20), t: Float(r.k * 5 % 7) / 6), 1), bob = 0.015 * s * sin(g * 2) + (s > 1 ? 0.10 * abs(sin(g)) : 0)
+            let body = basis(R * big, u * big, f * big, F3(x, height(x, z), z) + up * (bob - 0.03)); out[0].append(Inst(m: body, color: tone))
+            for (n, (side, along, late)) in [(Float(-1), Float(0.42), Float(0.25)), (1, 0.42, 0.75), (-1, -0.55, 0), (1, -0.55, 0.5)].enumerated() {
+                let q = g + late * 2 * .pi, swing = 0.36 * s * sin(q), knee = 0.75 * min(s, 1.2) * max(cos(q), 0) * (n < 2 ? 1 : 0.8)      // the foot lifts as the leg comes forward
+                let hip = body * basis(F3(1, 0, 0), up, F3(0, 0, 1), F3(side * 0.13, 0.95, along)) * float4x4(simd_quatf(angle: -swing, axis: F3(1, 0, 0))); out[1].append(Inst(m: hip, color: tone))
+                out[2].append(Inst(m: hip * basis(F3(1, 0, 0), up, F3(0, 0, 1), F3(0, -0.46, 0)) * float4x4(simd_quatf(angle: knee, axis: F3(1, 0, 0))), color: tone))
+            }
+        }
+        return out
+    }
     func hitsTree(_ from: SIMD2<Double>) -> Bool {
         guard abs(motion.x - Snow.pathCenter(motion.z)) > Snow.edge(motion.z) else { return false }
         let to = SIMD2(motion.x, motion.z), d = to - from, k = Int(floor(motion.z / 5))

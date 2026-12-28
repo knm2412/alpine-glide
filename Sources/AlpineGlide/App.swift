@@ -63,16 +63,20 @@ func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
 
 /// Two fingers for the training park, riding a jump and a rail in the lanes asked for. They keep still in the air, or they would do tricks.
 final class ParkBot {
-    private var hand = 0.0, id = 700
+    var dodge = true, chosen = (k: -1, side: 1.0)       // which side of which reindeer
+    private var hand = 0.0, id = 700, settled: Float = 0
     func fingers(_ w: World, jump: Int, rail: Int) -> [Finger] {
-        let m = w.motion; if m.landed != nil { id += 10; hand = 0 }        // the game takes wherever the fingers land as straight ahead
-        if !m.airborne { hand += min(max(steer(m, jump, rail) - hand, -3), 3) }
+        let m = w.motion; if m.landed != nil { id += 10; hand = 0; settled = w.time + 0.45 }        // the game takes wherever the fingers come to rest as straight ahead
+        if !m.airborne && w.time > settled { hand += min(max(steer(w, m, jump, rail) - hand, -3), 3) }
         return [Finger(id: id, pos: .init(46 + hand, 37)), Finger(id: id + 1, pos: .init(76 + hand, 37))]
     }
-    private func steer(_ m: SkiMotion, _ jump: Int, _ rail: Int) -> Double {
+    private func steer(_ w: World, _ m: SkiMotion, _ jump: Int, _ rail: Int) -> Double {
         if m.rail != nil && !m.onRamp { return railSteer(m) }
-        let r = Snow.rampAt(m.z), s = r.k < 0 ? -20 : r.s, toRail = s > Snow.rampLength && s < Snow.railAt, look = m.z - 11
-        return min(max((atan2(Snow.pathCenter(look) + (toRail ? Double(rail) * Snow.railGap : Double(jump) * Snow.laneGap) - m.x, 11) - m.heading) * 90, -26), 26)
+        let r = Snow.rampAt(m.z), s = r.k < 0 ? -20 : r.s, toRail = s > Snow.rampLength && s < Snow.railAt, look = m.z - 11; var x = Snow.pathCenter(look) + (toRail ? Double(rail) * Snow.railGap : Double(jump) * Snow.laneGap)
+        if dodge, let d = w.reindeer.near(m.z, 1).first(where: { $0.z < m.z && $0.z > m.z - 40 }) {
+            let there = d.x
+            if d.k != chosen.k { chosen = (d.k, m.x + sin(m.heading) * 8 > there ? 1 : -1) }; if (m.x - there) * chosen.side < 2.3 && m.heading * chosen.side < 0.35 { return 16 * chosen.side }; if (x - there) * chosen.side < 3 { x = there + 3 * chosen.side } }
+        return min(max((atan2(x - m.x, 11) - m.heading) * 90, -26), 26)
     }
 }
 

@@ -43,6 +43,8 @@ public enum Trick: String, Codable, CaseIterable {
 /// Something worth telling the player about.
 public struct TrickResult {
     public var tricks: [Trick], title: String, points: Int, wipeout = false, perfect = false
+    /// Points for something other than a trick.
+    public static func bonus(_ title: String, _ points: Int) -> TrickResult { TrickResult(tricks: [], title: title, points: points) }
 }
 
 /// What to draw while a trick is waiting to be caught.
@@ -113,10 +115,12 @@ public final class TrickEngine {
     private var quiet = false       // dropping off a rail is not a jump of its own
     private var fell = false        // already wiped out in the air, so the landing scores nothing
     /// Skied into something solid.
-    public func hitTree(_ m: SkiMotion) {
+    public func hitTree(_ m: SkiMotion) { crash(m, "Hit a tree") { m.hitTree() } }
+    public func hitReindeer(_ m: SkiMotion) { crash(m, "Hit a reindeer") { m.knock() } }
+    private func crash(_ m: SkiMotion, _ title: String, _ stop: () -> Void) {
         if let q = rot { unwind(q, to: q.done.rounded()) }
-        rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; m.hitTree()
-        score(TrickResult(tricks: [], title: "Hit a tree", points: 0, wipeout: true))
+        rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; stop()
+        score(TrickResult(tricks: [], title: title, points: 0, wipeout: true))
     }
     /// Drops whatever trick is under way and straightens the skis.
     public func restart() {

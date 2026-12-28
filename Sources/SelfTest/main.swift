@@ -470,6 +470,31 @@ do {
         }
         check(on[0] > (r.kind.length - 1.5) / 18 && on[1] < on[0], String(format: "%@: %.1f s to the end after steering onto it, %.1f s when leaning over", r.name, on[0], on[1]))
     }
+    // Reindeer.
+    do {
+        let herd = Reindeer(), still = SkiMotion(); still.place((0, 0), heading: 0, speed: 0); var x = [Double](), jump = 0.0, last = herd.one(0)!
+        for _ in 0..<2400 { herd.step(still, from: 0, dt: 1 / 60.0, safe: false); let r = herd.one(0)!; jump = max(jump, abs(r.x - last.x), abs(r.facing - last.facing)); last = r; x.append(r.x - Snow.pathCenter(r.z)) }
+        check(x.min()! < -4.2 && x.max()! > 4.2 && jump < 0.06, "a reindeer walks to and fro across the middle, with no jumps")
+        check(Reindeer.lives(0) && !Reindeer.lives(1) && Reindeer.lives(2), "one in every other round")
+        func meet(_ aside: Double, up: Double = 0) -> (news: [Reindeer.News], title: String?, crash: Bool, off: Double?) {
+            let h = Reindeer(), m = SkiMotion(), e = TrickEngine(); var c = SkiControl(), out: [Reindeer.News] = [], title: String?, crash = false; c.down = [true, true]; let z = Reindeer.line(0); for _ in 0..<90 { h.step(still, from: 0, dt: 1 / 60.0, safe: false) }
+            m.place((h.one(0)!.x + aside, z + 6), heading: 0, speed: 16); if up > 0 { c.jump = up }
+            for _ in 0..<60 { let from = m.z; m.step(c, dt: 1 / 60.0); c.jump = nil; h.step(m, from: from, dt: 1 / 60.0, safe: m.crash > 0); if let n = h.news { out.append(n); if n == .hit { e.hitReindeer(m); title = e.result?.title } }; if m.crash > 0 { crash = true } }
+            return (out, title, crash, h.one(0).map { $0.x })
+        }
+        let hit = meet(0), near = meet(1.7), wide = meet(4.5), over = meet(0, up: 1)
+        check(hit.news == [.hit] && hit.title == "Hit a reindeer" && hit.crash, "skiing into one is a crash, once")
+        check(near.news == [.close] && !near.crash && wide.news.isEmpty && !wide.crash, "just missing one is a close call, and going well around is nothing")
+        check(over.news == [.over] && !over.crash, "a throw clears it")
+        check(abs(hit.off! - Snow.pathCenter(Reindeer.line(0))) > 1.5, "and it runs away afterwards")
+        for lane in [-4.0, 0, 4] {      // skied straight at from a jump away
+            let h = Reindeer(), m = SkiMotion(), z = Reindeer.line(0); var gap = 99.0, moved = 0.0, was = 0.0; for _ in 0..<200 { h.step(still, from: 0, dt: 1 / 60.0, safe: false) }
+            for i in 0..<600 { let q = z + 110 - Double(i) * 17 / 60; m.place((Snow.pathCenter(q) + lane, q), heading: 0, speed: 17); if q - z < 30 { if was != 0 { moved += abs(h.one(0)!.x - was) }; was = h.one(0)!.x }; h.step(m, from: q + 17 / 60, dt: 1 / 60.0, safe: true); if q - z < 1 { gap = abs(h.one(0)!.x - Snow.pathCenter(z) - lane); break } }
+            check(gap < 1.2 && moved < 0.35, String(format: "it gets in your way %.0f m from the middle (%.1f m off your line), then stands still while you go around", lane, gap))
+        }
+        // Off a jump, even the longest flight lands before it.
+        check(flown.allSatisfy { $0 + Snow.rampLength < Reindeer.at - 15 }, "there is room to dodge after every landing")
+    }
     Snow.lanes = false; Snow.ramp = 0; Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
 }
 print("Rails")

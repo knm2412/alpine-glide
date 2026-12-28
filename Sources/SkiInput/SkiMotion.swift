@@ -186,6 +186,8 @@ public final class SkiMotion {
     public internal(set) var returning = false
     /// Knocked back towards the trail. In the air, the skis drop.
     func hitTree() { wipeout(); returning = true; heading = x > Snow.pathCenter(z) ? -0.8 : 0.8; edge = 0; vy = min(vy, 0); boost = nil; buffered = nil }
+    /// Stopped dead by something in the way.
+    func knock() { wipeout(); vy = min(vy, 0); boost = nil; buffered = nil }
     func wipeout() { speed *= 0.18; crash = 1.4; if rail != nil { rail = nil; clearance = 0 } }
     /// Follows the trail when the hill changes shape underneath.
     public func hillChanged(centerShift: Double) { x += centerShift; if airborne { y = ground + clearance } }
