@@ -455,7 +455,8 @@ final class World {
         posePoles(yaw, clear, dt)
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 90), 1.2 + Float(v) * 0.45, F, R); dipV -= Float(v) * 0.42 }
-        if let q = motion.thump { if motion.rail == nil { burst(50 + Int(130 * q), 1.0 + Float(q) * 1.6, F, R) }; dipV -= Float(q) * 2.6 }
+        if let q = motion.thump { if motion.rail == nil { burst(110 + Int(240 * q), 1.4 + Float(q) * 2.2, F, R) }; dipV -= Float(q) * (motion.rail == nil ? 5.0 : 2.6) }
+        if motion.brushed { burst(70, 1.5, F, R); dipV -= 1.6 }
         if motion.rolling > 0 && clear < 0.1 && rolled < 0.8 { burst(5, 1.6, F, R) }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
         updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
@@ -673,7 +674,7 @@ final class World {
         if motion.crash > 0 { mounds = (0, motion.z) }
         guard motion.thump != nil, motion.rail == nil else { return }
         mounds = (abs(mounds.z - motion.z) < Snow.moundRow * 2.6 ? mounds.hits + 1 : 1, motion.z)
-        if mounds.hits >= (Snow.patches ? 6 : 4) && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
+        if mounds.hits >= 8 && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
     }
     func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes, !finished else { return }

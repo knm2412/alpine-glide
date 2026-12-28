@@ -60,7 +60,7 @@ final class Renderer {
             (d.makeBuffer(bytes: $0, length: $0.count * MemoryLayout<Vert>.stride, options: .storageModeShared)!, $0.count)
         } }
         meshes = load(models); lightTrees = load([5, 23].map { MeshBuilder.tree(seed: $0, light: true) })
-        patch = Grid(d, 340, 340); far = Grid(d, 340, 340); mount = Grid(d, 901, 190)
+        patch = Grid(d, 340, 340); far = Grid(d, 385, 589); mount = Grid(d, 901, 190)
         func tex(_ f: MTLPixelFormat, _ w: Int, _ h: Int, _ u: MTLTextureUsage) -> MTLTexture {
             let x = MTLTextureDescriptor.texture2DDescriptor(pixelFormat: f, width: w, height: h, mipmapped: false)
             x.usage = u; x.storageMode = .private; return d.makeTexture(descriptor: x)!
@@ -256,7 +256,7 @@ final class Renderer {
         u.sunDir = F4(m.sun, m.night); u.sunCol = F4(m.sunCol, m.exposure); u.zenith = F4(m.zenith, m.cloud); u.horizon = F4(m.horizon, m.aurora)
         u.fog = F4(m.fog, m.fogDensity); u.misc = F4(m.snowfall, m.lamp, Float(Snow.slope), Float(w.motion.speed))
         // Snap the detailed patch to its own grid so the snow does not shimmer.
-        let cell: Float = 12.0 / 419
+        let cell = 12 / Float(patch.n.x - 1)
         u.origin = F4(Float(w.origin.x), Float(w.origin.y), (patchC.x / cell).rounded() * cell, (patchC.z / cell).rounded() * cell)
         let now = SIMD2(w.motion.x, w.motion.z), old = prevTrack ?? SIMD2(1e6, 1e6), o = w.origin; prevTrack = now
         u.track = F4(Float(now.x - o.x), Float(now.y - o.y), Float(old.x - o.x), Float(old.y - o.y))

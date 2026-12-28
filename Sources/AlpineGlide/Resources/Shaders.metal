@@ -785,17 +785,24 @@ vertex TO patchV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], consta
 vertex float4 patchShadowV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]], texture2d<float> tr [[texture(0)]]) {
     return u.shadowNear * float4(patchPos(vid, n, tr, u), 1);
 }
+// Rows of the wide mesh: `fine` rows an eighth of a metre apart, `even` rows a quarter apart, then further and further. Returns the distance and the spacing there.
+static float2 farRow(float k, float fine, float even, float a) {
+    float q = abs(k), m = max(q - fine - even, 0.0), e = exp(a * m);
+    return float2(sign(k) * (min(q, fine) * 0.125 + clamp(q - fine, 0.0, even) * 0.25 + 0.25 * (e - 1) / a), q <= fine ? 0.125 : 0.25 * exp2(ceil(log2(e) - 0.001)));
+}
 vertex TO farV(uint vid [[vertex_id]], constant uint2 &n [[buffer(0)]], constant U &u [[buffer(2)]]) {
-    float2 g = float2(vid % n.x, vid / n.x) / float2(n - 1) * 2 - 1;
-    float2 r = sign(g) * (abs(g) * 24 + pow(abs(g), 4.0) * 700) + u.origin.zw;
+    // Detailed to 20 m each side, 70 m downhill and 12 m behind. Every point sits on a grid fixed to the hill, never to the skier, or the mounds would change shape as you move.
+    float2 k = float2(float(vid % n.x) - float(n.x / 2), float(vid / n.x) - 450);
+    float2 fx = farRow(k.x, 64, 48, 0.0645), fz = farRow(k.y, k.y < 0 ? 160 : 0, k.y < 0 ? 200 : 48, 0.0553);
+    float2 cells = float2(fx.y, fz.y), r = round((float2(fx.x, fz.x) + u.origin.zw + u.origin.xy) / cells) * cells - u.origin.xy;
     float out = length(r - u.origin.zw);
-    float4 hh = u.hill.h; hh.z *= smoothstep(95.0, 55.0, out); hh.w *= smoothstep(230.0, 180.0, out);     // mesh is too coarse for mounds far away
+    float4 hh = u.hill.h; hh.z *= smoothstep(100.0, 72.0, out); hh.w *= smoothstep(230.0, 180.0, out);     // mesh is too coarse for mounds far away
     if (hh.w > 0) {     // the row nearest a jump's lip moves onto it, so the edge stays sharp and still from any distance
-        float gap = 9 - rampAt(spot(r.y + u.origin.y, u.hill, hh), u.hill, hh).y, cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+        float gap = 9 - rampAt(spot(r.y + u.origin.y, u.hill, hh), u.hill, hh).y, cell = cells.y;
         if (abs(gap) < cell * 0.5) r.y -= gap - 0.001;
     }
     if (u.hill.form.x > 0) {      // keeps the take-off edge sharp from far away, as for the ramps
-        float gap = u.hill.form.x - (u.hill.b[0].w - r.y - u.origin.y), cell = (24 + 2800 * pow(abs(g.y), 3.0)) * 2 / (n.y - 1);
+        float gap = u.hill.form.x - (u.hill.b[0].w - r.y - u.origin.y), cell = cells.y;
         if (abs(gap) < cell * 0.5) r.y -= gap - 0.001; else if (gap < 0 && gap > -cell * 1.5) r.y -= gap + 0.6;
     }
     TO o; o.p = float3(r.x, baseH(r + u.origin.xy, u.hill, hh) + u.misc.z * r.y, r.y);

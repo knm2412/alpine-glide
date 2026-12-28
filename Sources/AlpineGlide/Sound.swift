@@ -5,7 +5,8 @@ final class Sound {
     var enabled = true
     /// How loud the whole K.O. moment is, voice, punches and chords alike.
     static let koLevel = 0.85
-    private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
+    private let engine = AVAudioEngine(), player = AVAudioPlayerNode(), knocks = AVAudioPlayerNode()
+    private let thuds: [AVAudioPCMBuffer]
     private var wasted: AVAudioPCMBuffer
     private let announcer = AVSpeechSynthesizer()
     private var own: AVAudioPlayer?
@@ -14,10 +15,11 @@ final class Sound {
 
     init() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        wasted = Sound.buffer(Sound.knockout([], 22050), f)
+        wasted = Sound.buffer(Sound.knockout([], 22050), f); thuds = (0..<4).map { Sound.buffer(Sound.thud($0), f) }
         for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
         own?.volume = Float(Sound.koLevel); own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
+        engine.attach(knocks); engine.connect(knocks, to: engine.mainMixerNode, format: f)
         // The player's own voice saying "K.O.", if they have put a recording in the folder. It stays on their Mac.
         for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 0.91), f); return } }
         Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
@@ -27,6 +29,22 @@ final class Sound {
         if let o = own { o.currentTime = 0; o.play(); return }
         if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
         player.stop(); player.scheduleBuffer(wasted); player.play()
+    }
+    /// Skis hitting a mound of snow. `size` is how hard, 0 to 1.
+    func playThud(_ size: Double) {
+        guard enabled else { return }
+        if !engine.isRunning { do { try engine.start() } catch { NSLog("No sound: \(error)"); return } }
+        knocks.volume = Float(min(max(size, 0), 1)) * 0.7; knocks.stop(); knocks.scheduleBuffer(thuds.randomElement()!); knocks.play()
+    }
+    /// A soft, packed-snow thud: a short low knock under a puff of crunch. Each number sounds slightly different.
+    static func thud(_ k: Int) -> [(Float, Float)] {
+        let R = 44100.0, n = Int(0.32 * R), deep = 1 + 0.07 * Double(k - 1); var seed = UInt32(91 + k * 37), turn = 0.0, a = 0.0, b = 0.0, out: [(Double, Double)] = []
+        for i in 0..<n {
+            let t = Double(i) / R; seed = seed &* 1664525 &+ 1013904223; let white = Double(seed) / Double(UInt32.max) * 2 - 1
+            a += (white - a) * 0.22; b += (a - b) * 0.03; turn += 2 * .pi * (95 + 170 * exp(-t * 45)) * deep / R
+            let x = (sin(turn) * exp(-t * 20) * 0.9 + (a - b) * (exp(-t * 32) * 1.6 + exp(-t * 11) * 0.45)) * min(t / 0.002, 1) * min((0.32 - t) / 0.05, 1); out.append((x, x))
+        }
+        let top = max(out.reduce(0.0) { max($0, abs($1.0)) }, 0.001); return out.map { (Float($0.0 / top * 0.8), Float($0.1 / top * 0.8)) }
     }
     /// A recording as one channel, at most four seconds of it from the first loud moment.
     static func recording(_ url: URL) -> ([Float], Double)? {

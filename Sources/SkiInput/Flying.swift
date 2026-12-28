@@ -94,7 +94,7 @@ public final class JumpRun: Flier {
     static func spring(_ t: Double, power: Double) -> Double { golden.contains(t) ? 1.6 : max(timing(t, power: power), 0.8) }
 
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
-        m.tookOff = nil; m.landed = nil; m.thump = nil; time += dt; since += dt
+        m.tookOff = nil; m.landed = nil; m.thump = nil; m.brushed = false; time += dt; since += dt
         let s = Snow.start - m.z, fingers = (c.offset[0] + c.offset[1]) / 2, both = c.down[0] && c.down[1]
         switch phase {
         case .gate:
@@ -209,7 +209,7 @@ public final class WingRun: Flier {
     }
     public func hit(_ m: SkiMotion) { fallen = true; stunt = nil; m.crash = 1.4; streak = 0; skim = 0; m.speed *= 0.2; v = 0 }
     public func step(_ c: SkiControl, _ m: SkiMotion, dt: Double) {
-        m.tookOff = nil; m.landed = nil; m.thump = nil; news = nil
+        m.tookOff = nil; m.landed = nil; m.thump = nil; m.brushed = false; news = nil
         if !started { started = true; y = ground(m.x, m.z); v = max(m.speed, 14) }
         if fallen {
             m.crash = max(m.crash - dt, 0); y = max(y - 9 * dt, ground(m.x, m.z)); m.clearance = y - ground(m.x, m.z); m.speed *= exp(-4 * dt)

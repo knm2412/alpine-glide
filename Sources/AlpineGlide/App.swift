@@ -599,6 +599,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         } else { c = world.tracker.advance(to: now) }
         world.step(c, dt: Float(gdt), fingerDt: demoing ? gdt : dt)
         if state.running { if world.sport != nil { sportTally() } else { tally() } }
+        if world.motion.rail == nil, state.running, !isAutoplaying { if let q = world.motion.thump { sound.playThud(0.45 + 0.55 * q) } else if world.motion.brushed { sound.playThud(0.25) } }
         if world.sportFell, state.running, !isAutoplaying { sound.playWasted() }
         if state.running, world.finishedNow, let i = world.trail {
             let n = Mountain.all[i].name, old = state.profile.times[n], t = world.trailTime
@@ -612,7 +613,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             }
             if case .test = state.mode { state.guided.step(world.tracker, dt: dt); if state.guided.done && !saved { saved = true; save() } }
         }
-        if world.motion.landed != nil || world.flagHit || world.motion.thump != nil { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
+        if world.motion.landed != nil || world.flagHit || world.motion.thump != nil || world.motion.brushed { NSHapticFeedbackManager.defaultPerformer.perform(.levelChange, performanceTime: .now) }
         guard v.drawableSize.width > 0, let d = v.currentDrawable else { return }
         if let p = pending {
             pending = nil

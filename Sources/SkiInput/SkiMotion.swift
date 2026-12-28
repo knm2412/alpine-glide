@@ -209,7 +209,9 @@ public final class SkiMotion {
     private var level: Double { Snow.smooth(x, z) + Snow.slope * z + Snow.moguls(z) * 0.35 }
     /// Set for one step when the skis thump into a mound: how hard, 0 to 1.
     public internal(set) var thump: Double?
-    private var onMound = false
+    /// Set for one step when the skis ride over the shoulder of a mound without hitting it squarely.
+    public internal(set) var brushed = false
+    private var onMound = false, shoulder = 0.0
     /// How far up a mound the skis are, 0 to 1.
     public var crest: Double { Snow.moguls(z) > 0 ? Snow.mound(x, z) : 0 }
 
@@ -227,8 +229,9 @@ public final class SkiMotion {
         if airborne && !Snow.shape.isOpen { heading = clamp(heading + Snow.bearing(z) - Snow.bearing(from.z), -1.25, 1.25) }     // flights bend with a cut trail, not into its trees
         jump(c.jump, groundSpeed: (level - before) / dt, from, dt)
         if crash == 0 && !returning && rolling == 0 { mount() }
-        thump = nil; let up = crest
-        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 16, 0.2, 1); speed *= 0.78 } } else if up < 0.35 { onMound = false }
+        thump = nil; brushed = false; let up = crest
+        if !airborne && up > 0.6 && !onMound { onMound = true; if speed > 5 { thump = clamp(speed / 14, 0.3, 1); speed *= 0.90 } } else if up < 0.35 { onMound = false }     // the knees soak it up and you keep going
+        if up < 0.08 { shoulder = 0 } else if airborne || onMound { shoulder = -1 } else if shoulder >= 0 { if up > shoulder { shoulder = up } else if up < shoulder - 0.02 && shoulder > 0.22 { brushed = speed > 5; shoulder = -1 } }
     }
 
     // MARK: rails
@@ -248,7 +251,7 @@ public final class SkiMotion {
         }
     }
     private func ride(_ r: Rail, _ c: SkiControl, _ dt: Double) {
-        tookOff = nil; landed = nil; thump = nil
+        tookOff = nil; landed = nil; thump = nil; brushed = false
         if r.local(x, z).t < 0 && c.jump == nil { climbRamp(r, c, dt); return }
         // Like standing on a beam: the further over you are, the faster you tip, so small corrections win.
         if r.local(x, z).t > 0 {        // the ramp up is steady
