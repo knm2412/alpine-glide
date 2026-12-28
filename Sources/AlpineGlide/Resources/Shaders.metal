@@ -105,7 +105,7 @@ static float profile(float s, constant Hill &H, float4 h) {
     if (s <= 0) return 0; int i = 7; while (i > 0 && s < H.piece[i].x) i--;
     float4 p = H.piece[i]; float t = s - p.x; return p.y + t * (p.z + 0.5 * p.w * t);
 }
-static float mogulC(float cx, float z) { return 0.5 + 0.5 * cos(PI * cx / 4.6) * cos(PI * z / 14); }
+static float mogulC(float cx, float z) { return saturate((0.08 + 0.5 * cos(PI * cx / 4.6) * cos(PI * z / 11)) / 0.58); }     // must match Snow.mound
 static float swell(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vn(w / 38) - 0.5) + 0.7 * (vn(w / 11 + 17) - 0.5)); }
 static float3 swellD(float2 w, constant Hill &H, float4 h) { return h.y * (2.2 * (vnd(w / 38) - float3(0.5, 0, 0)) * float3(1, 1 / 38.0, 1 / 38.0) + 0.7 * (vnd(w / 11 + 17) - float3(0.5, 0, 0)) * float3(1, 1 / 11.0, 1 / 11.0)); }
 static float baseH(float2 w, constant Hill &H, float4 h, float n) { // must match Snow.bumps in Swift. `n` is the swell there
@@ -933,7 +933,7 @@ fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], textur
     }
     if (hillRough) {        // bluer, darker snow down in the dips, so the way through reads at a glance
         float c = mogulC(cx, w.y), dip = (1 - c * c * (3 - 2 * c)) * smoothstep(0.0, 1.0, (sp.w - 1.5 - abs(cx)) / 2);
-        o.a.rgb *= mix(float3(1), float3(0.62, 0.72, 0.86), dip * 0.75 * rough);
+        o.a.rgb *= mix(float3(1), float3(0.40, 0.56, 0.80), dip * 0.8 * rough);
     }
     if (u.hill.form.x > 0 && abs(cx) < sp.w + 1) {
         float s = sp.s, L = u.hill.form.x, soft = 0.02 + dist * 0.003, ax = abs(cx);

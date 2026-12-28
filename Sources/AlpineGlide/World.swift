@@ -563,7 +563,7 @@ final class World {
         var e3 = focus - F * (2.75 + speed * 0.5 - min(clear, 1) * 0.35) + F3(0, 1.62 + clear * 0.70 + dip * 0.6, 0)
         // Steeper than an easy slope: higher behind, so the snow there does not hide the hill. The view itself stays level, which is what makes the hill look steep.
         let steep = max(Float(Snow.slope) - 0.30, 0); e3.y += steep * 1.9
-        e3 = clearOfTrees(e3); e3.y = max(e3.y, height(e3.x, e3.z) + 0.6)
+        e3 = clearOfTrees(e3); e3.y = max(e3.y, height(e3.x, e3.z) + 0.6 + 0.45 * Float(Snow.moguls(motion.z)))      // clear over the top of a mound
         // Closer and to one side on a rail, to see the skis on the steel.
         let S = F3(cos(camYaw), 0, sin(camYaw)); e3 += (F * 0.75 + S * 0.62 + F3(0, -0.32, 0)) * railMix
         let l3 = focus + F * (3.4 - 1.2 * railMix) + F3(0, -0.02 + clear * 0.78 + dip * 0.4, 0)

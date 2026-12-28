@@ -352,7 +352,7 @@ do {
 
 print("Hills")
 do {
-    Snow.mogul = 0.8; Snow.slope = 0.54; Snow.curve = 0.45
+    Snow.mogul = 1.6; Snow.slope = 0.54; Snow.curve = 0.45
     func ride(_ weave: Double) -> (SkiMotion, MogulRun) {
         let m = SkiMotion(), g = MogulRun(); var c = SkiControl()
         for i in 0..<900 { c.steer = weave * sin(Double(i) / 60 * 2 * .pi / 1.7); m.step(c, dt: 1 / 60.0); g.step(m, dt: 1 / 60.0) }
@@ -404,7 +404,7 @@ do {
     Snow.ramp = 0; Snow.curve = 1; Snow.bump = 1; Snow.slope = 0.38; Snow.park = true
 }
 do {    // A player who can see the mounds should be able to get round nearly all of them.
-    Snow.mogul = 0.8; Snow.slope = 0.54; Snow.curve = 0.45
+    Snow.mogul = 1.6; Snow.slope = 0.54; Snow.curve = 0.45
     func hits(_ dodge: Bool, ahead: Double = 0) -> (n: Int, v: Double) {
         let m = SkiMotion(); m.restart(); var c = SkiControl(), n = 0, v = 0.0
         for i in 0..<1800 {
@@ -470,7 +470,7 @@ do {
         var s = 0.0; while (m.returning || m.crash > 0) && s < 20 { m.step(SkiControl(), dt: 1 / 60.0); s += 1 / 60.0 }; locked = max(locked, s)
     } } }
     check(locked < 5, String(format: "after hitting a tree on any trail, you steer again within %.1f s", locked))
-    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.27, 0.0, 1.0), ("hard", hard, 0.54, 0.6, 1.6), ("double black", double, 0.62, 0.75, 1.75)] {
+    for (name, t, slope, mogul, ramp) in [("easy", easy, 0.27, 0.0, 1.0), ("hard", hard, 0.54, 1.25, 1.6), ("double black", double, 0.62, 1.45, 1.75)] {
         Snow.shape = t; Snow.start = 0; Snow.slope = slope; Snow.mogul = mogul; Snow.ramp = ramp
         var jump = 0.0, last = Snow.pathCenter(0)
         for i in 1..<4000 { let c = Snow.pathCenter(-Double(i) * 0.5); jump = max(jump, abs(c - last)); last = c }
