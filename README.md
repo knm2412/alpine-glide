@@ -139,11 +139,11 @@ A small parachute, eight courses, and rings to fly through. Skimming close to th
 
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
 
+- **Ski School:** lessons for every trick
+- **Training:** an endless park just for fun. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side across your path without stopping. Go around, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
-- **Training:** an endless park just for fun. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side across your path without stopping. Go around, or throw your fingers to jump over them for bonus points
-- **Ski School:** lessons for every trick
 - **Skis:** 34 designs to buy with coins, and a maker for painting your own. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
 - **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more

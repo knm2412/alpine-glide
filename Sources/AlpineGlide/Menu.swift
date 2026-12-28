@@ -3,11 +3,12 @@ import simd
 import SkiInput
 
 enum Page: Int, CaseIterable {
-    case ski, trails, hills, training, jumping, flying, school, skis, flags, stats, settings, quit
-    var title: String { ["Free Ski", "Trails", "Hills", "Training", "Ski Jumping", "Speed Flying", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
-    static let open: [Page] = [.trails, .jumping, .flying, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
+    // Learn, play, your own things, then the rest.
+    case school, training, ski, trails, hills, jumping, flying, skis, flags, stats, settings, quit
+    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.95, 0.66, 0.04), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
