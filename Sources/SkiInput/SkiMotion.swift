@@ -174,6 +174,12 @@ public final class SkiMotion {
 
     /// Seconds until touchdown if the slope below stays as it is.
     public var airLeft: Double { airborne ? (climb + (climb * climb + 2 * Self.gravity * max(Snow.moguls(z) > 0 ? y - level : clearance, 0)).squareRoot()) / Self.gravity : 0 }
+    /// A little pop upwards, so that there are at least `t` seconds left before the snow.
+    func lift(_ t: Double) {
+        guard airborne, airLeft < t else { return }
+        if let w = flier as? WingRun { w.lift(t, self); return }
+        let h = max(Snow.moguls(z) > 0 ? y - level : clearance, 0), up = Self.gravity * t / 2 - h / t; vy += up - climb; climb = up
+    }
     /// Back to the top of the run: on the snow, pointing straight down, at an easy speed.
     public func restart() {
         z = 0; x = Snow.pathCenter(0); heading = 0; edge = 0; speed = 8

@@ -405,6 +405,7 @@ final class World {
         let noseUp = Float(tricks.noseGrab), tailUp = Float(tricks.tailGrab)
         let turnMore = bend * (1 - abs(slide)) + spread * 0.55 + daffy * 1.35 + laid * 0.18, edgeMore = laid * 0.80 + spread * 0.75 - cross_ * 0.60 + (noseUp - tailUp) * 0.22
         let up1 = board ? spread * 0.34 + (cross_ + noseUp + tailUp) * 0.26 + abs(laid) * 0.10 : 0, nose1 = board ? cross_ * 0.14 - spread * 0.42 + noseUp * 0.62 - tailUp * 0.62 : 0
+        var faces = F3()      // which way the tops of the skis face, before they turn about themselves
         for s in 0..<(board ? 1 : 2) {
             let side: Float = board ? 0 : s == 0 ? -1 : 1, off = board ? (c.offset[0] + c.offset[1] + blend[0] + blend[1]) / 2 : c.offset[s] + blend[s]
             if board { shown[1] = c.offset[1] + blend[1]; blend[1] *= Double(exp(-9 * dt)) }
@@ -430,7 +431,7 @@ final class World {
             // Skateboard tricks turn each ski about itself. One rides higher so they never pass through each other.
             let own = simd_quatf(angle: -shove, axis: uu) * simd_quatf(angle: roll, axis: f)
             p += n * (abs(sin(shove / 2)) * (s == 1 ? 0.26 : 0.02) + abs(sin(roll / 2)) * 0.05) + rr * side * abs(sin(roll / 2)) * 0.05
-            p = pivot + flip.act(p - pivot)
+            p = pivot + flip.act(p - pivot); faces += flip.act(uu)
             if offAt != nil { p.y += drop }
             if logs > 0 {
                 p = belly + tumble.act(p - belly) + F3(0, 0.14 * abs(sin(logs / 2)), 0); let q = tumble * flip
@@ -440,6 +441,7 @@ final class World {
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
+        if logs == 0 { keepApart(up: faces, flying: motion.airborne, dt) }
         oneBoard()
         posePoles(yaw, clear, dt)
         if let p = motion.tookOff { burst(90 + Int(160 * p), 1.2 + Float(p) * 1.2, F, R) }
@@ -650,6 +652,10 @@ final class World {
     /// Keeps trees out of the way of people skiing off, as far as you can see them.
     func onLane(_ x: Double, _ z: Double) -> Bool { (ride != nil || liftShown) && z > -42 && z < 16 && x < -18 && Self.away.contains { abs($0.p.y - z) < 2.6 && abs($0.p.x - x) < 2.8 } }
     /// Did the last step go through a tree? Trees narrow with height, so a big enough jump clears them.
+    var overWay: Int?             // how the skis are moving apart: sideways, the second one up, or the second one down
+    var telemark: Float = 0       // one ski ahead of the other, landing a ski jump
+    var overMix: Float = 0        // 1 when the skis move apart upwards, 0 when sideways
+    static var apart = true       // off only to compare
     let penguins = Penguins()
     func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes else { return }

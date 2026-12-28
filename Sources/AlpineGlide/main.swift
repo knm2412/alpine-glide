@@ -138,6 +138,32 @@ func sports() {
         print(String(format: "\"%@\": %d,   // %d of %d rings, %.0f s, %.0f%% in the air, up to %.0f m, %.0f s skimming, %d falls", s.name, w.wing!.score, w.wing!.hits, s.line.rings.count, w.trailTime, air / t * 100, high, w.wing!.skimmed, falls)); fflush(stdout)
     }
 }
+/// --apart: every ski trick there is, and hard steering, measuring how deep the skis get inside each other, first as posed and then kept apart.
+func skisApart() {
+    let v = MeshBuilder.ski().map { $0.pos.xyz }; print("a ski is", v.reduce(v[0]) { simd_min($0, $1) }, "to", v.reduce(v[0]) { simd_max($0, $1) })
+    var bad = 0; let dt = 1 / 60.0
+    func run(_ name: String, _ frames: Int, _ setup: (World) -> Void, _ fingers: @escaping (World, Int) -> [Finger]) {
+        var worst: [Float] = [0, 0], jump: [Float] = [0, 0]
+        for (k, on) in [false, true].enumerated() {
+            World.apart = on; let w = World(); w.setTerrain(.freeSki); w.restart(); setup(w); var last: F3?
+            for i in 0..<frames {
+                w.tracker.update(fingers(w, i), at: Double(i) * dt); w.step(w.tracker.advance(to: Double(i) * dt), dt: Float(dt)); if w.ride != nil { continue }
+                worst[k] = max(worst[k], Apart.depth(w.skiMat[0], w.skiMat[1])); let q = w.skiMat[1].columns.3.xyz - w.skiMat[0].columns.3.xyz; if let l = last { jump[k] = max(jump[k], length(q - l)) }; last = q
+            }
+        }
+        let ok = worst[1] < 0.004 && jump[1] < jump[0] + 0.09; if !ok { bad += 1 }
+        print(String(format: "%@ %@: %.1f cm inside each other before, %.1f cm now, most movement in a frame %.1f cm before, %.1f now", ok ? "ok  " : "FAIL", name, worst[0] * 100, max(worst[1], 0) * 100, jump[0] * 100, jump[1] * 100))
+    }
+    for l in Lesson.all { var s = School(l); run(l.trick.name, 700, { _ in s = School(l) }) { w, i in s.step(w.motion, w.tricks.cue, dt: dt); return s.phase == .demo ? s.demoFingers : [Finger(id: 900, pos: .init(46, 37)), Finger(id: 901, pos: .init(76, 37))] } }
+    func pair(_ l: SIMD2<Double>, _ r: SIMD2<Double>) -> [Finger] { [Finger(id: 1, pos: l), Finger(id: 2, pos: r)] }
+    let two = { pair(.init(46, 37), .init(76, 37)) }
+    run("Full snowplow", 300, { _ in }) { _, i in let k = min(Double(i) / 60, 1) * 14; return i < 20 ? two() : pair(.init(46 - k, 37), .init(76 + k, 37)) }
+    run("Fingers squeezed together", 300, { _ in }) { _, i in let k = min(Double(i) / 60, 1) * 12; return i < 20 ? two() : pair(.init(46 + k, 37), .init(76 - k, 37)) }
+    run("Hard turns", 600, { _ in }) { _, i in let k = sin(Double(i) / 25) * 28; return i < 20 ? two() : pair(.init(46 + k, 37 + k / 2), .init(76 + k, 37 - k / 2)) }
+    for (n, q) in [SIMD2(40.0, 0), .init(0, -40), .init(30, 30), .init(-30, 30), .init(30, -30)].enumerated() { var b = SportBot(); run("Parachute trick \(n + 1)", 700, { b = SportBot(); $0.setWing(2); $0.restart() }) { w, _ in b.stunt(w, at: 3, swipe: q) ?? b.fingers(w) } }
+    for h in [0, 18] { var b = SportBot(); run("Ski jump at \(JumpSite.all[h].name)", 900, { b = SportBot(); $0.setJump(h); $0.restart(); $0.jumper!.seed = 8.3 }) { w, _ in b.fingers(w) } }
+    print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
+}
 /// --parks: the computer player rides 1.7 km of the training park for every pair of lanes. Add --board for the snowboard.
 func parks() {
     for board in [args.contains("--board")] { for jump in -1...1 { for rail in -1...1 {
@@ -185,6 +211,7 @@ func paints() throws {
 }
 if args.contains("--paints") { try paints() }
 if args.contains("--parks") { parks(); exit(0) }
+if args.contains("--apart") { skisApart(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
 if let p = opt("--snapshot") {

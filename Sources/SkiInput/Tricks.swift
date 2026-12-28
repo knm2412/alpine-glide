@@ -90,6 +90,13 @@ public final class TrickEngine {
     public var window = 0.15                    // seconds either side of the perfect moment
 
     static let swipe = 13.0, minAir = 0.55, poseTime = 0.22
+    /// A trick started with less air than `room` left gets a little pop up to finish it, `pops` times in one jump.
+    static let room = 0.90, pops = 3
+    private var popped = 0
+    private func roomy(_ m: SkiMotion) -> Bool {
+        if m.airLeft < Self.room && popped < Self.pops { popped += 1; m.lift(Self.room) }
+        return m.airLeft > Self.minAir
+    }
 
     private struct Rotation { var trick: Trick, dir: Double, rate: Double, done = 0.0, loose = false }
     private struct Caught { var trick: Trick, turns = 1, perfect = false }
@@ -140,6 +147,7 @@ public final class TrickEngine {
         if c.session != session { session = c.session; base = nil; twist = [] }
         if both && base == nil { base = c.offset; lastMean = (c.offset[0] + c.offset[1]) / 2; swipeSpeed = 0 }
 
+        if m.tookOff != nil || !m.airborne { popped = 0 }
         if m.tookOff != nil {
             finishHold(); air = []; pose = nil; fell = false
             if let q = rot { settle += (1 - q.done) * q.dir; rot = nil }    // a butter cut short by a jump
@@ -181,7 +189,7 @@ public final class TrickEngine {
             return
         }
         // A twist that is let go straight away is a tre flip. Held longer, it is a daffy.
-        if !both, let p = pose, p.trick == (board ? .shifty : .daffy), p.time < Self.poseTime, m.airLeft > Self.minAir {
+        if !both, let p = pose, p.trick == (board ? .shifty : .daffy), p.time < Self.poseTime, roomy(m) {
             pose = nil; rot = Rotation(trick: board ? .cork : .treFlip, dir: daffy > 0 ? 1 : -1, rate: pace(m)); return
         }
         guard both, let b = base else {     // fingers off: an open pose stays open until it is caught
@@ -198,7 +206,7 @@ public final class TrickEngine {
             let k = 1 - exp(-25 * dt); base = [b[0] + l * k, b[1] + r * k]; relax(dt); return
         } else if m.offRamp && swipeSpeed < 220 {
             let k = 1 - exp(-8 * dt); base = [b[0] + mean * k, b[1] + mean * k]
-        } else if together > Self.swipe && together > apart * 1.3 && m.airLeft > Self.minAir {
+        } else if together > Self.swipe && together > apart * 1.3 && roomy(m) {
             closePose()
             let side = abs(mean.x) > abs(mean.y)
             if min(abs(mean.x), abs(mean.y)) > 0.55 * max(abs(mean.x), abs(mean.y)) {     // diagonal flicks are the skateboard tricks
@@ -224,7 +232,7 @@ public final class TrickEngine {
     }
     private func hang(_ m: SkiMotion, _ dt: Double) {
         if let s = shape {
-            if pose?.trick != s { closePose(); pose = (s, 0) }
+            if pose?.trick != s { closePose(); pose = (s, 0); _ = roomy(m) }
             pose!.time += dt; cue = poseCue(m, loose: false)
         } else if pose != nil { closePose() }
     }

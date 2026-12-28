@@ -219,6 +219,53 @@ extension Sim {
         }
     }
 }
+print("Tricks close to the snow")
+do {
+    /// The smallest hop there is, with the swipe made when only `left` seconds of air remain. Then a catch at the right moment.
+    func low(_ way: SIMD2<Double>, board: Bool, left: Double, again: Int = 1, scale: Double = 1) -> (titles: [String], wiped: Bool, high: Double, tricks: Int) {
+        let m = SkiMotion(), e = TrickEngine(), dt = 1 / 60.0; e.board = board; m.jumpScale = scale; m.restart(); var c = SkiControl(), out: [TrickResult] = [], high = 0.0, done = 0; c.down = [true, true]; c.session = 1
+        func go() { m.step(c, dt: dt); e.step(c, m, dt: dt); c.jump = nil; if let r = e.result { out.append(r) }; high = max(high, m.clearance) }
+        for _ in 0..<30 { go() }; c.jump = 0; go(); c.session = 2; while m.airborne && m.airLeft > left { go() }
+        for _ in 0..<again {
+            guard m.airborne else { break }
+            for i in 1...5 where m.airborne { c.offset = [way * (Double(i) * 6), way * (Double(i) * 6)]; go() }
+            c.down = [false, false]; var n = 0; while m.airborne && (e.cue?.closing ?? 0) < 0.97 && n < 200 { go(); n += 1 }
+            c.offset = [.zero, .zero]; c.down = [true, true]; c.session += 1; go(); if e.caught { done += 1 }; while again > 1 && m.airborne && m.airLeft > left { go() }
+        }
+        for _ in 0..<120 { go() }; return (out.map { $0.title }, out.contains { $0.wipeout }, high, done)
+    }
+    let ways: [SIMD2<Double>] = [.init(1, 0), .init(-1, 0), .init(0, 1), .init(0, -1), .init(0.8, 0.8), .init(-0.8, 0.8), .init(0.8, -0.8)]
+    for board in [false, true] {
+        let all = [0.5, 0.35, 0.2, 0.12].flatMap { l in ways.map { low($0, board: board, left: l) } }
+        check(all.allSatisfy { !$0.wiped && $0.tricks == 1 && $0.titles.count == 1 }, "\(board ? "board" : "skis"): \(all.count) flips and spins started just above the snow can all be finished")
+        check(all.allSatisfy { $0.high < 1.6 }, String(format: "  and the pop stays small: %.1f m at most", all.map { $0.high }.max()!))
+    }
+    // Grabs, and the parachute.
+    for board in [false, true] {
+        let m = SkiMotion(), e = TrickEngine(), dt = 1 / 60.0; e.board = board; m.restart(); var c = SkiControl(), out: [TrickResult] = []; c.down = [true, true]; c.session = 1
+        func go() { m.step(c, dt: dt); e.step(c, m, dt: dt); c.jump = nil; if let r = e.result { out.append(r) } }
+        for _ in 0..<30 { go() }; c.jump = 0; go(); c.session = 2; while m.airborne && m.airLeft > 0.25 { go() }
+        for i in 1...16 { let k = min(Double(i) / 5, 1) * 14; c.offset = [.init(-k, 0), .init(k, 0)]; go() }; for i in 1...4 { let k = 14 - Double(i) * 3.5; c.offset = [.init(-k, 0), .init(k, 0)]; go() }; for _ in 0..<90 { go() }
+        check(out.count == 1 && !out[0].wipeout && !out[0].tricks[0].isJump, "\(board ? "board" : "skis"): a grab started a quarter of a second above the snow: \(out.map { $0.title })")
+    }
+    do {
+        let was = (Snow.slope, Snow.shape, Snow.steps); Snow.slope = 0.48; Snow.shape = TrailShape(amp1: 0, len1: 90, amp2: 0, len2: 40, width: 30, length: 2000, phase: 0); defer { (Snow.slope, Snow.shape, Snow.steps) = was }
+        var good = 0, high = 0.0; let all = [0.5, 0.3, 0.15].flatMap { l in ways.map { (l, $0) } }
+        for (left, way) in all {
+            let m = SkiMotion(), e = TrickEngine(), w = WingRun(RingLine(length: 2000, width: 30, seed: 3)), dt = 1 / 60.0; m.restart(); m.flier = w; var c = SkiControl(), fell = false; c.down = [true, true]; c.session = 1
+            func go() { m.step(c, dt: dt); e.step(c, m, dt: dt); c.jump = nil; if e.result?.wipeout == true || w.fallen { fell = true } }
+            for _ in 0..<60 { go() }; c.jump = 0; go(); c.session = 2; c.offset = [.init(0, 12), .init(0, 12)]; e.enabled = false      // dives until it is just above the snow
+            var wait = 0; while wait < 900 && m.airborne && (m.climb > 0 || m.airLeft > left) { go(); wait += 1 }; e.enabled = true; c.offset = [.zero, .zero]; c.session = 3; let from = m.clearance
+            for i in 1...5 where m.airborne { c.offset = [way * (Double(i) * 6), way * (Double(i) * 6)]; go() }
+            c.down = [false, false]; var n = 0; while m.airborne && (e.cue?.closing ?? 0) < 0.97 && n < 200 { go(); high = max(high, m.clearance - from); n += 1 }
+            c.offset = [.zero, .zero]; c.down = [true, true]; c.session += 1; go(); if e.caught && !fell { good += 1 }
+        }
+        check(good == all.count && high < 3, String(format: "under the parachute: %d of %d low tricks finished, %.1f m up at most", good, all.count, high))
+    }
+    let tiny = low(.init(0, -1), board: false, left: 0.12, scale: 0.6), many = low(.init(1, 0), board: false, left: 0.3, again: 12)
+    check(!tiny.wiped && tiny.tricks == 1, "even from the lowest jump setting: \(tiny.titles)")
+    check(many.tricks <= 6, "but it doesn't let you hover for ever: \(many.tricks) tricks in one hop")
+}
 print("Catching")
 do {
     let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap)

@@ -193,6 +193,11 @@ public final class WingRun: Flier {
     public private(set) var wait = 0.0            // seconds until the next jump is ready
     public private(set) var tricked = 0           // points from tricks
     public static let rest = 1.2
+    /// A little pop upwards in the middle of a stunt.
+    func lift(_ t: Double, _ m: SkiMotion) {
+        let along = max(v * cos(path), 1), rise = v * sin(path) + max(9.81 * t / 2 - m.clearance / t - m.climb, 0)
+        m.climb += rise - v * sin(path); v = (along * along + rise * rise).squareRoot(); path = atan2(rise, along)
+    }
     public func endStunt() { stunt = nil }
     public func award(_ points: Int, _ name: String) { score += points; tricked += points; news = (name, points) }
 

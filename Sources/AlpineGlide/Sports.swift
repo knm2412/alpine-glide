@@ -114,7 +114,8 @@ extension World {
         let pitch = Float(jumper?.pitch ?? wing?.pitch ?? 0), bank = Float(jumper != nil ? (jumper!.lean.x * 0.5) : (wing?.bank ?? 0)), open = Float(jumper?.open ?? 0)
         let crash = Float(motion.crash / 1.4), wreck = crash * crash, tumble = jumper?.lost == true && air ? Float(motion.airTime) * 5 : 0
         let P = focus + F3(0, clear + 0.02, 0), long: Float = jumper != nil ? (board ? 1.12 : 1.38) : 1
-        let split = Float(jumper != nil && (jumper!.telemark || jumper!.phase == .landed) ? clamp(c.offset[0].y - c.offset[1].y, -30, 30) * 0.012 : 0)
+        let wanted = Float(jumper != nil && (jumper!.telemark || jumper!.phase == .landed) ? clamp(c.offset[0].y - c.offset[1].y, -30, 30) * 0.012 : 0)
+        telemark += (wanted - telemark) * easing(12, dt); let split = telemark
         let Y0 = F3(0, 1, 0), hub = P + Y0 * 2.6, turning = wing != nil && !wing!.fallen
         let whole = simd_quatf(angle: Float(tricks.flip) * 2 * .pi, axis: R) * simd_quatf(angle: Float(tricks.cork) * 2 * .pi, axis: normalize(F + F3(0, -1.1, 0))) * simd_quatf(angle: board ? Float(tricks.roll) * 2 * .pi : 0, axis: F)
         let rig: simd_quatf? = turning ? whole : nil; stuntTurn = rig ?? simd_quatf(angle: 0, axis: Y0)
@@ -122,6 +123,7 @@ extension World {
         func grabP(_ side: Float) -> Float { board ? Float(tricks.cross) * 0.14 - Float(tricks.spread) * 0.42 + Float(tricks.noseGrab - tricks.tailGrab) * 0.62 : -side * Float(tricks.daffy) * 0.75 }
         func grabE(_ side: Float) -> Float { board ? Float(tricks.spread) * 0.75 - Float(tricks.cross) * 0.60 : 0 }
         func y0(_ v: Float) -> Float { v }
+        var faces = F3()
         for s in 0..<(board ? 1 : 2) {
             let side: Float = board ? 0 : s == 0 ? -1 : 1, off = c.offset[s]
             let wide = jumper != nil ? 0.17 + open * 0.10 : 0.17 + (air ? 0 : Float(clamp(off.x, -30, 30)) * side * 0.003), y = yaw + (board ? open * 0.22 + wreck * 1.4 : side * (open * 0.24 + wreck * 1.4)) + (wing != nil ? bank * 0.15 : 0)
@@ -140,11 +142,11 @@ extension World {
                 let over: Float = s == 1 ? abs(sin(Float(tricks.shove) * .pi)) * 0.26 : 0
                 p.y += pulled * (board ? 1 : 0.3) + over
                 p = P + simd_quatf(angle: -Float(tricks.spin) * 2 * .pi, axis: Y0).act(p - P); p = hub + q.act(p - hub)
-                let t = q * y * own; skiMat[s] = basis(t.act(rr), t.act(uu), t.act(-f), p); skiGPU[s] = F4(p.x, p.z, y0(yaw), e); skiDown[s] = clear < 0.03 ? 1 : 0; continue
+                let t = q * y * own; faces += (q * y).act(uu); skiMat[s] = basis(t.act(rr), t.act(uu), t.act(-f), p); skiGPU[s] = F4(p.x, p.z, y0(yaw), e); skiDown[s] = clear < 0.03 ? 1 : 0; continue
             }
-            skiMat[s] = basis(rr, uu, -f * long, p); skiGPU[s] = F4(p.x, p.z, y, e); skiDown[s] = clear < 0.03 && (jumper?.phase == .landed || jumper?.phase == .done || wing != nil) ? 1 : 0
+            faces += uu; skiMat[s] = basis(rr, uu, -f * long, p); skiGPU[s] = F4(p.x, p.z, y, e); skiDown[s] = clear < 0.03 && (jumper?.phase == .landed || jumper?.phase == .done || wing != nil) ? 1 : 0
         }
-        oneBoard()
+        keepApart(up: faces, flying: air, dt); oneBoard()
         if let p = motion.tookOff, jumper != nil { burst(60 + Int(80 * p), 1.4, F, R) }
         if let v = motion.landed { burst(140 + Int(v * 70), 1.4 + Float(v) * 0.5, F, R); dipV -= Float(v) * 0.42 }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }

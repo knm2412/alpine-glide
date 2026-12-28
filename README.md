@@ -37,7 +37,7 @@ Wherever your two fingers land becomes "straight ahead". Gravity supplies the sp
 
 ## Tricks
 
-Throw your fingers off to jump, then put them back down in the air and move them. Tricks in one jump combine for more points.
+Throw your fingers off to jump, then put them back down in the air and move them. Tricks in one jump combine for more points. You can start one however low you are: a small pop upwards gives you time to finish it, up to three times in a jump.
 
 The speedometer climbs faster than the skis really move, so it feels quick but stays steerable.
 
