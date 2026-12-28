@@ -132,7 +132,7 @@ final class Autoplay {
         if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }
         if stop == -1 { ride(now); return }
         if CommandLine.arguments.contains("--training") { park(now); return }
-        if stop == 0 { if clock > 1.6 { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
+        if stop == 0 { if clock > 1.6 && !CommandLine.arguments.contains("--shop") { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
         if stop <= trails.count {
             if clock > 1.6 { say(slowest > 50 && app.world.runDistance > 5, "Trail: \(Mountain.all[trails[stop - 1]].name)"); stop += 1; reset(); app.choose(stop <= trails.count ? .trail(trails[stop - 1]) : .page(.hills)) }
             return

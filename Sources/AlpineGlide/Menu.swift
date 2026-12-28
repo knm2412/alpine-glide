@@ -327,6 +327,8 @@ extension HUD {
             option(r, "pack\(i)", .pack(i), Page.coins.color, selected: false, radius: 12)
             pile(CGRect(x: r.minX + 20, y: r.minY + 74, width: r.width - 40, height: r.height - 92), rows: i + 1)
             text(q.name, CGPoint(x: r.minX + 16, y: r.minY + 40), 14, .semibold, NSColor(white: 1, alpha: 0.85)); text(q.coins.formatted(), CGPoint(x: r.minX + 16, y: r.minY + 12), 22, .heavy)
+            let tag = CGRect(x: r.maxX - 90, y: r.minY + 15, width: 74, height: 30); HUD.green.setFill(); NSBezierPath(roundedRect: tag, xRadius: 15, yRadius: 15).fill()
+            text(q.price, CGPoint(x: tag.midX, y: tag.midY - 9), 15, .heavy, NSColor(srgbRed: 0.02, green: 0.16, blue: 0.08, alpha: 1), align: 0.5)
         }
     }
     /// Coins lying in a heap, with one more row for each bigger pack.

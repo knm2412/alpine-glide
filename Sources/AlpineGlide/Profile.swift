@@ -197,7 +197,8 @@ struct Profile: Codable {
     // Coins are earned with points, or come from the coin shop, and buy skis.
     var coins = 0, spare = 0, owned: Set<Int> = [0]
     static let pointsPerCoin = 25, mostCoins = 999_999_999
-    static let packs: [(name: String, coins: Int)] = [("Pocketful", 25), ("Handful", 50), ("Bag", 100), ("Chest", 250), ("Vault", 500), ("Mountain", 1_000)]
+    // The prices are pretend. The game has no way to pay, and a click just adds the coins.
+    static let packs: [(name: String, coins: Int, price: String)] = [("Pocketful", 25, "$0.99"), ("Handful", 50, "$1.99"), ("Bag", 100, "$2.99"), ("Chest", 250, "$4.99"), ("Vault", 500, "$9.99"), ("Mountain", 1_000, "$19.99")]
     /// Adds a pack. Returns how many coins went in.
     mutating func take(pack i: Int) -> Int { let was = coins; coins = min(coins + Self.packs[i].coins, Self.mostCoins); return coins - was }
     mutating func earn(_ points: Int) { spare += points; coins = min(coins + spare / Self.pointsPerCoin, Self.mostCoins); spare %= Self.pointsPerCoin }
