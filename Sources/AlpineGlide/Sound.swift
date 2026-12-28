@@ -3,6 +3,8 @@ import AVFoundation
 /// Sounds made from scratch in code, so there are no audio files to license.
 final class Sound {
     var enabled = true
+    /// How loud the whole K.O. moment is, voice, punches and chords alike.
+    static let koLevel = 0.85
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode()
     private var wasted: AVAudioPCMBuffer
     private let announcer = AVSpeechSynthesizer()
@@ -14,7 +16,7 @@ final class Sound {
         let f = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
         wasted = Sound.buffer(Sound.knockout([], 22050), f)
         for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
-        own?.prepareToPlay()
+        own?.volume = Float(Sound.koLevel); own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
         // The player's own voice saying "K.O.", if they have put a recording in the folder. It stays on their Mac.
         for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 0.91), f); return } }
@@ -114,6 +116,6 @@ final class Sound {
         // Two quick echoes that cross from side to side, then a clean fade.
         for (late, amount) in [(0.11, 0.22), (0.23, 0.13)] { let d = Int(late * R); let dry = out; for i in d..<n { out[i].0 += dry[i - d].1 * amount; out[i].1 += dry[i - d].0 * amount } }
         let peak = max(out.reduce(0.0) { max($0, abs($1.0), abs($1.1)) }, 0.001)
-        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.75 / tanh(1.8); return (Float(tanh(x.0 / peak * 1.8) * end), Float(tanh(x.1 / peak * 1.8) * end)) }      // rounds off the punches, so the voice stays loud too
+        return out.enumerated().map { i, x in let end = min(Double(n - i) / R / 0.35, 1) * 0.75 * koLevel / tanh(1.8); return (Float(tanh(x.0 / peak * 1.8) * end), Float(tanh(x.1 / peak * 1.8) * end)) }      // rounds off the punches, so the voice stays loud too
     }
 }
