@@ -192,6 +192,19 @@ func ends() {
             w.restart(); go(2); say(!w.finished && w.reached > 3 && w.reached < at, String(format: "Training: starting again counts from zero, %.0f m after 2 s", w.reached))
         } else { say(!w.finished && ended == 0, "\(name): a crash does not end it") }
     }
+    // Mounds: straight down must not work from any line, and weaving must.
+    func hills(_ x: Double, weave: Double?) -> (falls: Int, hits: Int, metres: Double, turns: Int) {
+        let w = World(), m = w.motion; w.setTerrain(.hills); w.skyCycle = true; w.restart(); m.hillChanged(centerShift: x); var t = 0.0, falls = 0, hits = 0, hand = 0.0
+        for _ in 0..<1800 {
+            t += 1 / 60.0; let line = (atan2(x + Snow.pathCenter(m.z - 8) - m.x, 8) - m.heading) * 80; let want: Double; if let q = weave { want = moundSteer(m, wide: q) } else { want = min(max(line, -26), 26) }; hand += min(max(want - hand, -4), 4)
+            w.tracker.update([Finger(id: 1, pos: .init(46 + hand, 37)), Finger(id: 2, pos: .init(76 + hand, 37))], at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
+            if m.thump != nil { hits += 1 }; if w.tricks.result?.wipeout == true { falls += 1 }
+        }
+        return (falls, hits, w.runDistance, w.moguls.best)
+    }
+    for x in stride(from: -2.6, through: 2.6, by: 0.65) { let r = hills(x, weave: nil); say(r.falls >= 2, String(format: "Hills: straight down %.1f m from the middle: %d falls, %d hits, %.0f m in 30 s", x, r.falls, r.hits, r.metres)) }
+    let tries = ([0.7, 0.9, 1.1, 1.4] as [Double]).map { ($0, hills(0, weave: $0)) }; for (a, r) in tries { print(String(format: "        weaving %.1f of the way over: %d falls, %d hits, %.0f m, %d turns linked", a, r.falls, r.hits, r.metres, r.turns)) }
+    say(tries.allSatisfy { $0.1.falls == 0 && $0.1.hits < 5 }, "Hills: weaving gets through")
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 /// Every ski design, worked out by the graphics chip and by the menu, must come out the same. --paints

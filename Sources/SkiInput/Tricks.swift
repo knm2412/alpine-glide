@@ -124,6 +124,7 @@ public final class TrickEngine {
     /// Skied into something solid.
     public func hitTree(_ m: SkiMotion) { crash(m, "Hit a tree") { m.hitTree() } }
     public func hitPenguins(_ m: SkiMotion) { crash(m, "Hit the penguins") { m.knock() } }
+    public func hitMounds(_ m: SkiMotion) { crash(m, "Weave around the mounds") { m.knock() } }
     private func crash(_ m: SkiMotion, _ title: String, _ stop: () -> Void) {
         if let q = rot { unwind(q, to: q.done.rounded()) }
         rot = nil; pose = nil; hold = nil; air = []; cue = nil; fell = m.airborne; stop()

@@ -46,6 +46,7 @@ final class World {
     var runStart = 0.0
     var runDistance: Double { motion.distance - runStart }
     let moguls = MogulRun()
+    private var mounds: (hits: Int, time: Float) = (0, 0)      // how many were hit in a row, and when the last one was
     var turn: (streak: Int, points: Int, time: Float)?
     func nextSky() {        // a scrambled order, so neighbours look very different
         let order = [0, 1, 6, 5, 4, 8, 7, 2, 3], i = order.firstIndex(of: moodTo) ?? 0
@@ -361,7 +362,7 @@ final class World {
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
         runTrail(dt); knockFlags(from); treeSafe = max(treeSafe - dt, 0)
         if skyCycle && offAt == nil && treeSafe == 0 && !motion.returning && motion.crash == 0 && hitsTree(from) { tricks.hitTree(motion); treeSafe = 2.5 }
-        if skyCycle { meetPenguins(from.y, dt) }
+        if skyCycle { meetPenguins(from.y, dt); meetMounds() }
         if let k = tricks.mark { lastMark = (k, time) }
         if motion.landed != nil { tracker.recenter() }
         let hurt: Float = motion.crash > 0.25 ? 1 : 0; wasted += (hurt - wasted) * easing(hurt > 0 ? 9 : 5, dt)
@@ -426,7 +427,7 @@ final class World {
             var p = F3(x, 0, z) + apart * (lat + side * (spread * 0.16 - cross_ * 0.04 + wreck * 0.45)) + SF * (fore + side * wreck * 0.4)
             let a = p + f0 * 0.65, b = p - f0 * 0.65, l = p - r0 * 0.12, r = p + r0 * 0.12
             let ha = under(a.x, a.z), hb = under(b.x, b.z)
-            p.y = (ha + hb) / 2 - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0) + up1
+            p.y = max((ha + hb) / 2, air ? -.infinity : under(p.x, p.z)) - sink + lift[s] * 0.16 + lifted + abs(press) * 0.15 + (s == 1 ? cross_ * 0.09 : 0) + up1
             var f = normalize(F3(f0.x, (ha - hb) / 1.3 + lift[s] * 0.10 + airPitch + (air ? 0 : 0.015) + press * 0.24 - side * daffy * 0.85 + nose1 - dot(f0, SR) * tipped * 0.42, f0.z))
             if board && onto == nil { ride(&p, &f) }
             let g = normalize(F3(r0.x, (under(r.x, r.z) - under(l.x, l.z)) / 0.24, r0.z))
@@ -664,6 +665,13 @@ final class World {
     var overMix: Float = 0        // 1 when the skis move apart upwards, 0 when sideways
     static var apart = true       // off only to compare
     let penguins = Penguins()
+    /// One mound slows you down. Four in a row, with no weaving in between, knock you over.
+    private func meetMounds() {
+        if motion.crash > 0 { mounds = (0, time) }
+        guard motion.thump != nil, motion.rail == nil else { return }
+        mounds = (time - mounds.time < 1.6 ? mounds.hits + 1 : 1, time)
+        if mounds.hits >= 4 && treeSafe == 0 { tricks.hitMounds(motion); treeSafe = 2.5 }
+    }
     func meetPenguins(_ from: Double, _ dt: Float) {
         guard Snow.lanes, !finished else { return }
         penguins.step(motion, from: from, dt: Double(dt), safe: treeSafe > 0 || motion.crash > 0)

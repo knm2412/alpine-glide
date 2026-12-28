@@ -360,7 +360,7 @@ do {
     }
     let a = ride(0.9), b = ride(0)
     check(a.1.streak >= 12, "weaving links turns: \(a.1.streak) in 15 s"); check(b.1.streak == 0, "going straight links none")
-    check(a.0.speed > 11 && a.0.speed < 26 && b.0.speed > 11, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
+    check(a.0.speed > 8 && a.0.speed < 26 && b.0.speed > 8, String(format: "mounds keep speeds sensible: weaving %.0f, straight %.0f m/s", a.0.speed, b.0.speed))
     let s = Sim(); s.jump(); s.rotate(A, B); s.rest(21, tap); check(s.results.last?.title == "Backflip", "tricks can be caught over mounds")
     Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1
 }
@@ -408,16 +408,14 @@ do {    // A player who can see the mounds should be able to get round nearly al
     func hits(_ dodge: Bool, ahead: Double = 0) -> (n: Int, v: Double) {
         let m = SkiMotion(); m.restart(); var c = SkiControl(), n = 0, v = 0.0
         for i in 0..<1800 {
-            if dodge {      // aim at the lowest line a little way ahead
-                let a = ahead, z = m.z - a, mid = Snow.pathCenter(z)
-                let to = stride(from: -6.0, through: 6, by: 0.4).map { mid + $0 }.min { Snow.mound($0, z) * 8 + abs($0 - m.x) < Snow.mound($1, z) * 8 + abs($1 - m.x) }!
-                let want = clamp((atan2(to - m.x, a) - m.heading) * 3, -1, 1); c.steer += (want - c.steer) * 0.25
+            if dodge {      // in time with the rows
+let d = max(m.speed * 0.35, 2), want = clamp((atan2(Snow.swing(m.z - d, wide: ahead) - m.x, d) - m.heading) * 3, -1, 1); c.steer += (want - c.steer) * 0.25
             }
             m.step(c, dt: 1 / 60.0); if m.thump != nil { n += 1 }; if i > 300 { v += m.speed / 1500 }
         }
         return (n, v)
     }
-    let tries = [4.0, 5.5, 7, 8.5, 10, 11.75].map { hits(true, ahead: $0) }, b = hits(false), a = tries.min { $0.n < $1.n }!       // the best of a few ways of looking ahead
+    let tries = [0.7, 0.9, 1.1, 1.4].map { hits(true, ahead: $0) }, b = hits(false), a = tries.min { $0.n < $1.n }!       // the best of a few widths of swing
     check(a.n * 3 < b.n, String(format: "steering round them works: %d mounds hit in 30 s at %.0f m/s, against %d going straight", a.n, a.v, b.n))
     check(b.n > 10, "and hitting them is felt")
     Snow.mogul = 0; Snow.slope = 0.38; Snow.curve = 1

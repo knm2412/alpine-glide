@@ -83,7 +83,11 @@ final class ParkBot {
 }
 
 /// Finger offset that follows the middle of the trail.
-func trailSteer(_ m: SkiMotion) -> Double { if m.rail != nil { return railSteer(m) }; let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
+/// Weaves between the mounds in time with the rows.
+func moundSteer(_ m: SkiMotion, wide: Double = 1.1) -> Double {
+    let d = max(m.speed * 0.5, 2); return min(max((atan2(Snow.swing(m.z - d, wide: wide) - m.x, d) - m.heading) * 100, -26), 26)
+}
+func trailSteer(_ m: SkiMotion) -> Double { if m.rail != nil { return railSteer(m) }; if !m.airborne && Snow.moguls(m.z - 6) > 0 { return moundSteer(m) }; let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
 
 /// Plays the live game by itself (--autoplay): every hill, every lesson, then combos and a wipeout in Free Ski.
 /// Fingers enter exactly where real ones do.
@@ -138,7 +142,7 @@ final class Autoplay {
             return
         }
         if stop == trails.count + 1 {       // weave through the mounds until the sky has changed
-            let x = sin(clock * 2 * .pi / 1.7) * 24
+            let x = moundSteer(app.world.motion)
             app.touched([Finger(id: 700, pos: .init(46 + x, 37)), Finger(id: 701, pos: .init(76 + x, 37))], at: now)
             if app.world.skies >= 1 || clock > 40 { say(app.world.skies >= 1 && app.world.moguls.best >= 5, String(format: "Hills: %d linked turns, sky changed at %.0f m", app.world.moguls.best, app.world.runDistance)); stop += 1; reset(); app.choose(.trail(12)) }
             return
@@ -581,8 +585,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         autoplay?.step(now: now, dt: dt)
         if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
-        // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it.
-        let slow = world.motion.crash == 0 && state.running && world.sport != nil ? sportPace : world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
+        // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it. Never over mounds, where the rhythm matters.
+        let slow = world.motion.crash == 0 && state.running && world.sport != nil ? sportPace : world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne || world.skyCycle && Snow.moguls(world.motion.z) > 0 ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
         let wanted = world.focusing ? min(slow, 0.4) : slow
         pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))

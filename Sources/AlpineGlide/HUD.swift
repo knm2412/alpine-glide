@@ -33,7 +33,6 @@ final class HUD {
     var forceHover: String?, forceHeat: CGFloat = 1       // for screenshots
     var titleAt = CACurrentMediaTime(), forceTitle: Double?      // when the title appeared
     var skiPictures: [String: NSImage] = [:]
-    var coachWay = 0
     var board = false        // wording and pictures for a snowboard
     func gear(_ skis: String, _ snowboard: String) -> String { board ? snowboard : skis }
     private var airShown: Float = -10
@@ -82,7 +81,7 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: T - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil || Snow.lanes ? "P  restart     " : "") + "E  focus     " + gear("R  poles     ", "") + "C  view     T  next sky     H  panels     Esc  pause"
+            popup(top, w, g); keys = (w.trail != nil || Snow.lanes ? "P  restart     " : "") + "E  focus     " + gear("R  poles     ", "") + "C  view     T  next sky     H  panels     Esc  pause"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil && !w.motion.onRamp { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
@@ -93,19 +92,6 @@ final class HUD {
         text(keys, CGPoint(x: W - 24, y: T - 28), 11, .medium, dim, align: 1)
         if g.showPanels || g.school != nil { pad(CGPoint(x: 24, y: 24), t, g.school, Double(w.time)) }
         if g.showPanels && g.school == nil { stats(CGPoint(x: W - 24, y: 24), w, m, numbers: g.profile.numbers == 1) }
-    }
-
-    /// Hills: which way the next gap between the mounds is, until a few turns have been linked.
-    private func coach(_ s: CGSize, _ w: World) {
-        guard w.moguls.best < 6, !w.motion.airborne, w.motion.crash == 0 else { return }
-        let m = w.motion, x = s.width / 2, y = s.height * 0.40
-        if w.time - w.restartedAt < 4 { title(CGPoint(x: x, y: y + 90), "Turn left, then right, then left", "Slide both fingers sideways and follow the arrows between the mounds. Every linked turn scores"); return }
-        func high(_ side: Double) -> Double { [5.0, 7, 9].reduce(0) { $0 + Snow.mound(m.x + sin(m.heading) * $1 + side * 2.3, m.z - cos(m.heading) * $1) } }
-        let l = high(-1), r = high(1); if abs(l - r) > 0.25 { coachWay = l < r ? -1 : 1 }; guard coachWay != 0 else { return }
-        let c = coachWay < 0 ? color(0) : color(1), k = CGFloat(coachWay), b = NSBezierPath(), o = CGPoint(x: x + k * 90, y: y + 16)
-        b.move(to: CGPoint(x: o.x + k * 46, y: o.y)); b.line(to: CGPoint(x: o.x, y: o.y + 30)); b.line(to: CGPoint(x: o.x, y: o.y + 12)); b.line(to: CGPoint(x: o.x - k * 40, y: o.y + 12)); b.line(to: CGPoint(x: o.x - k * 40, y: o.y - 12)); b.line(to: CGPoint(x: o.x, y: o.y - 12)); b.line(to: CGPoint(x: o.x, y: o.y - 30)); b.close()
-        c.setFill(); b.fill(); NSColor.white.setStroke(); b.lineWidth = 3; b.stroke()
-        text(coachWay < 0 ? "Left" : "Right", CGPoint(x: x - k * 30, y: y), 28, .black, align: 0.5)
     }
 
     // MARK: finger guide
@@ -291,7 +277,7 @@ final class HUD {
             else if w.time - w.restartedAt < 5 {
                 switch g.run {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
-                case .hills: break
+                case .hills: title(p, "Hills", "Weave left and right between the mounds. Every linked turn scores")
                 case .jump, .wing: break
                 case .training: title(p, "Training", "See how far you get. One crash and it is over, so watch out for the penguins!")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
