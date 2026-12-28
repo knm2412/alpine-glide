@@ -142,6 +142,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
 - **Hills:** a full mogul run, a steep slope covered in little mounds of snow. Weave side to side around them and link turns for points
+- **Training:** an endless park just for fun. Three jumps side by side, small (green flags), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here
 - **Ski School:** lessons for every trick
 - **Skis:** 34 designs to buy with coins, and a maker for painting your own. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, tiger and galaxy, are only in the shop
 - **Flags:** 24 designs, including country flags
@@ -149,7 +150,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Settings:** steering, jump height, catch timing, slow motion, camera, graphics and sound
 - **Quit:** saves and closes the game
 
-In Free Ski, Trails and Hills, the sky changes colour every 250 m.
+In Free Ski, Trails, Hills and Training, the sky changes colour every 250 m.
 
 ## Keys
 
@@ -163,7 +164,7 @@ In Free Ski, Trails and Hills, the sky changes colour every 250 m.
 | C | Switch between third person and first person |
 | T | Change the sky now |
 | H | Hide or show the panels |
-| P | Ski the trail again from the top |
+| P | On a trail or in Training: start again from the top |
 | Esc | Pause while skiing, with choices to keep skiing, start again, change settings or go to the menu. Goes back a screen everywhere else |
 | Command-Q | Quit |
 

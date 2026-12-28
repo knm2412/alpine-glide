@@ -7,7 +7,7 @@ struct Hill {
     float4 a[2];     // this trail and the next: sway, its length, second sway, its length
     float4 b[2];     // width, length, phase, start
     float4 form;     // ski jumping: metres to the lip (0 for none); cliff height; where the hill rolls off
-    float4 marks;    // ski jumping: metres to the K point and the hill size
+    float4 marks;    // ski jumping: metres to the K point and the hill size. Then 1 for three jumps side by side, and metres from one jump to the next
     float4 piece[8]; // ski jumping: start, drop, slope, bend. Must match JumpHill.Piece
 };
 struct U {
@@ -89,15 +89,17 @@ static Spot spot(float z, constant Hill &H, float4 h) {             // must matc
     o.c = o.k * (a.x * sin(o.s / a.y + b.z) + a.z * sin(o.s / a.w + 2 * b.z)); o.w = H.form.x > 0 ? mix(4.0, b.x, smoothstep(0.0, 1.0, (o.s - H.form.x + 2) / 17)) : mix(13.0, b.x, o.k); return o;
 }
 static float2 rampAt(Spot q, constant Hill &H, float4 h) {          // which ski jump, and metres along it
-    float t = q.s - 80, k = floor(t / 190); return float2(80 + k * 190 + 135 < H.b[q.i].y ? k : -1, t - k * 190);
+    float t = q.s - 80, gap = H.marks.w, k = floor(t / gap); return float2(80 + k * gap + 135 < H.b[q.i].y ? k : -1, t - k * gap);
 }
 static float mogulH(Spot q, constant Hill &H, float4 h) {
     if (h.z >= 0) return h.z;
     float2 r = rampAt(q, H, h); if (r.x < 0 || fmod(r.x, 2.0) > 0.5) return 0;
     return -h.z * smoothstep(0.0, 1.0, saturate((r.y - 65) / 6) * saturate((118 - r.y) / 6));
 }
-static float2 rampUV(float x, Spot q, constant Hill &H, float4 h) { // across and along the nearest ski jump, in metres
-    float2 r = rampAt(q, H, h); return r.x < 0 ? float2(99) : float2(x - q.c - min(5.0, max(H.b[q.i].x - 5, 0.0)) * sin(2.4 * r.x + 0.7), r.y);
+static float3 rampUV(float x, Spot q, constant Hill &H, float4 h) { // across and along the nearest ski jump, in metres, and its size
+    float2 r = rampAt(q, H, h); if (r.x < 0) return float3(99);
+    if (H.marks.z > 0) { float c = x - q.c, l = clamp(round(c / 8.5), -1.0, 1.0); return float3(c - l * 8.5, r.y, 1 + 0.5 * l); }     // must match Snow.rampAcross
+    return float3(x - q.c - min(5.0, max(H.b[q.i].x - 5, 0.0)) * sin(2.4 * r.x + 0.7), r.y, 1);
 }
 static float profile(float s, constant Hill &H, float4 h) {
     if (s <= 0) return 0; int i = 7; while (i > 0 && s < H.piece[i].x) i--;
@@ -116,7 +118,7 @@ static float baseH(float2 w, constant Hill &H, float4 h, float n) { // must matc
     if (mh > 0) { float c = mogulC(cx, w.y); n += mh * c * c * (3 - 2 * c) * smoothstep(0.0, 1.0, (q.w - 1.5 - abs(cx)) / 2); }
     if (h.w > 0) {
         float2 r = rampAt(q, H, h); float v = r.y / 9;
-        if (r.x >= 0 && r.y < 9.9) r = rampUV(w.x, q, H, h), n += h.w * smoothstep(0.0, 1.0, 3.6 - abs(r.x)) * (v < 1 ? v * v : 1 - (r.y - 9) / 0.9);
+        if (r.x >= 0 && r.y < 9.9) { float3 j = rampUV(w.x, q, H, h); n += h.w * j.z * smoothstep(0.0, 1.0, 3.6 - abs(j.x)) * (v < 1 ? v * v : 1 - (r.y - 9) / 0.9); }
     }
     return n;
 }
@@ -522,7 +524,7 @@ fragment GB snowF(FS f [[stage_in]], GB was, constant U &u [[buffer(0)]], textur
     if (dist < 60) g += (vn2(w * 9, nz) - 0.5) * 0.16 * smoothstep(60.0, 5.0, dist) * (1.4 - piste);
     o.a = float4(0.90, 0.93, 0.97, 0.82);
     if (u.hill.h.w > 0) {     // blue dye along the lip and edges, as on real jumps
-        float2 q = rampUV(w.x, sp, u.hill, u.hill.h); float soft = 0.02 + dist * 0.004;
+        float2 q = rampUV(w.x, sp, u.hill, u.hill.h).xy; float soft = 0.02 + dist * 0.004;
         float lip = smoothstep(0.22 + soft, 0.22, abs(q.y - 8.65)) * step(abs(q.x), 2.9);
         float side = smoothstep(0.09 + soft, 0.09, abs(abs(q.x) - 2.7)) * step(1.0, q.y) * step(q.y, 8.9);
         o.a.rgb = mix(o.a.rgb, float3(0.05, 0.22, 0.85), 0.85 * max(lip, side));

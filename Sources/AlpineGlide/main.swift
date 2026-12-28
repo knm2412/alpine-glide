@@ -11,9 +11,10 @@ func snapshot(_ path: String) throws {
     if let n = opt("--trail").flatMap({ Int($0) }) { g.run = .trail(n); w.setTrail(n); g.grade = Mountain.all[n].grade }
     else if let n = opt("--jump").flatMap({ Int($0) }) { g.run = .jump(n); w.setJump(n); w.restart() }
     else if let n = opt("--wing").flatMap({ Int($0) }) { g.run = .wing(n); w.setWing(n); w.restart() }
+    else if args.contains("--training") { g.run = .training; w.setTerrain(.training); w.restart() }
     else if args.contains("--moguls") { g.run = .hills; w.setTerrain(.hills) } else { w.setTerrain(.freeSki) }
     if let m = opt("--mood") { w.setMood(Int(m)!) }
-    w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot()
+    w.skyCycle = opt("--lesson") == nil && w.sport == nil; let bot = SportBot(), parkBot = ParkBot()
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki", "board-ollie", "board-tailPress"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if args.contains("--numbers") { g.profile.numbers = 1 }; g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
@@ -38,6 +39,7 @@ func snapshot(_ path: String) throws {
             case "flag": let r = Snow.rampAt(w.motion.z), v = flagSteer(w.motion, max(r.s > Snow.rampLength ? r.k + 1 : r.k, 0)); f[0].pos.x += v; f[1].pos.x += v
             case "trail": let v = i > 30 ? trailSteer(w.motion) : 0; f[0].pos.x += v; f[1].pos.x += v
             case "poles": if i == 30 { w.tracker.doubleClicked() }; let v = trailSteer(w.motion) * 0.6, q = Double(i % 50) / 50; if i > 60 { for n in 0..<2 { f[n].pos += .init(v, q < 0.6 ? 20 - q * 70 : 0) }; if q > 0.7 { f = [] } else { f = f.map { Finger(id: $0.id + i / 50 * 10, pos: $0.pos) } } }
+            case "park": f = parkBot.fingers(w, jump: Int(opt("--jumplane") ?? "0")!, rail: Int(opt("--raillane") ?? "0")!)
             case "rail":
                 let g = Snow.rails(near: w.motion.z).first { $0.local(w.motion.x, w.motion.z).t < 2 }.map { ($0, $0.local(w.motion.x, w.motion.z)) }
                 let v = w.motion.rail != nil ? railSteer(w.motion) : w.motion.airborne ? 0 : g.map { $0.1.t > -45 ? min(max((atan2(-$0.1.side, 9) + $0.0.bearing - w.motion.heading) * 110, -26), 26) : trailSteer(w.motion) } ?? trailSteer(w.motion)
@@ -134,6 +136,20 @@ func sports() {
         print(String(format: "\"%@\": %d,   // %d of %d rings, %.0f s, %.0f%% in the air, up to %.0f m, %.0f s skimming, %d falls", s.name, w.wing!.score, w.wing!.hits, s.line.rings.count, w.trailTime, air / t * 100, high, w.wing!.skimmed, falls)); fflush(stdout)
     }
 }
+/// --parks: the computer player rides 1.7 km of the training park for every pair of lanes. Add --board for the snowboard.
+func parks() {
+    for board in [args.contains("--board")] { for jump in -1...1 { for rail in -1...1 {
+        let w = World(), b = ParkBot(), m = w.motion; w.board = board; w.setTerrain(.training); w.skyCycle = true; w.restart()
+        var t = 0.0, jumps = 0, onto = 0, slid = 0, falls = 0, missed = 0, far = 0.0, was = false
+        while w.runDistance < 1700 && t < 300 {
+            t += 1 / 60.0; w.tracker.update(b.fingers(w, jump: jump, rail: rail), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
+            if m.tookOff != nil && m.offRamp { jumps += 1 }; let on = m.rail != nil && !m.onRamp; if on && !was { onto += 1 }; was = on
+            if let r = m.railed, r.metres > r.rail.kind.length - 1.5 { slid += 1 }; if m.missed { missed += 1 }; if w.tricks.result?.wipeout == true { falls += 1 }; far = max(far, abs(m.x - Snow.pathCenter(m.z)))
+        }
+        print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far))
+    } } }
+}
+if args.contains("--parks") { parks(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
 if let p = opt("--snapshot") {

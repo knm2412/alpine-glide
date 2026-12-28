@@ -29,7 +29,7 @@ public struct Rail {
     /// Half the width of the top.
     public static func width(_ k: Kind, small: Bool) -> Double { k == .box ? small ? 0.22 : 0.60 : small ? 0.075 : 0.30 }
     /// How near the middle of the ramp the skis have to be at the top to get on.
-    public var reach: Double { small ? 0.50 : 0.80 }
+    public var reach: Double { (small ? 0.50 : 0.80) + (Snow.lanes ? 0.35 : 0) }
     var topple: Double { small ? 10 : 4 }
     var jolt: Double { small ? 0.8 : 0.7 }       // how hard a bump knocks you sideways
     var sway: Double { small ? 1.4 : 0.8 }
@@ -50,19 +50,24 @@ extension Snow {
     public static func rails(near z: Double) -> [Rail] {
         guard park, ramp > 0.5 else { return [] }
         let here = floor((start - z - rampFirst) / rampEvery); var out: [Rail] = []
-        for k in stride(from: max(here - 1, 0), through: here + 2, by: 1) where rampAt(lip(k) + 1).k == k && (mogul < 0.05 || k.truncatingRemainder(dividingBy: 2) == 1) {
-            do {
-                let n = mogul < 0.05 ? Int(k) : Int(k) / 2, kind = Rail.Kind(rawValue: n % 5)!
-                let rz = start - rampFirst - k * rampEvery - 100, b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length)
-                let rx = pathCenter(rz) + min(4, max(shape.width - 5.5, 0)) * sin(1.9 * Double(n) + 2), ex = rx + kind.length * sin(b), ez = rz - kind.length * cos(b)
-                let from = smooth(rx, rz) + slope * rz, to = smooth(ex, ez) + slope * ez
-                // Stand on legs tall enough for any hump of snow underneath.
-                let hump = (1..<8).map { i -> Double in let q = Double(i) / 8, z = rz + (ez - rz) * q; return smooth(rx + (ex - rx) * q, z) + slope * z - (from + (to - from) * q) }.max()!, lift = max(hump - 0.12, 0)
-                let fx = rx - Rail.wedge * sin(b), fz = rz + Rail.wedge * cos(b)       // the ramp starts on the real snow, however tall the legs are
-                out.append(Rail(small: n % 2 == 1, id: Int(k), kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift, foot: smooth(fx, fz) + slope * fz))
+        for k in stride(from: max(here - 1, 0), through: here + 2, by: 1) where rampAt(lip(k) + 1).k == k && (lanes || mogul < 0.05 || k.truncatingRemainder(dividingBy: 2) == 1) {
+            if lanes {      // one in every lane, of three different kinds. The middle one is always big and steady
+                let rz = start - rampFirst - k * rampEvery - railAt
+                for l in laneList { let n = Int(k) * 3 + l + 1; out.append(rail(id: n, kind: Rail.Kind(rawValue: (Int(k) * 2 + l + 1) % 5)!, small: l != 0 && (Int(k) + l + 1) / 2 % 2 == 0, x: pathCenter(rz) + Double(l) * railGap, z: rz)) }
+            } else {
+                let n = mogul < 0.05 ? Int(k) : Int(k) / 2, rz = start - rampFirst - k * rampEvery - 100
+                out.append(rail(id: Int(k), kind: Rail.Kind(rawValue: n % 5)!, small: n % 2 == 1, x: pathCenter(rz) + min(4, max(shape.width - 5.5, 0)) * sin(1.9 * Double(n) + 2), z: rz))
             }
         }
         return out
+    }
+    private static func rail(id: Int, kind: Rail.Kind, small: Bool, x rx: Double, z rz: Double) -> Rail {
+        let b = atan2(pathCenter(rz - kind.length) - pathCenter(rz), kind.length), ex = rx + kind.length * sin(b), ez = rz - kind.length * cos(b)
+        let from = smooth(rx, rz) + slope * rz, to = smooth(ex, ez) + slope * ez
+        // Stand on legs tall enough for any hump of snow underneath.
+        let hump = (1..<8).map { i -> Double in let q = Double(i) / 8, z = rz + (ez - rz) * q; return smooth(rx + (ex - rx) * q, z) + slope * z - (from + (to - from) * q) }.max()!, lift = max(hump - 0.12, 0)
+        let fx = rx - Rail.wedge * sin(b), fz = rz + Rail.wedge * cos(b)       // the ramp starts on the real snow, however tall the legs are
+        return Rail(small: small, id: id, kind: kind, x: rx, z: rz, bearing: b, from: from + lift, to: to + lift, foot: smooth(fx, fz) + slope * fz)
     }
 }
 

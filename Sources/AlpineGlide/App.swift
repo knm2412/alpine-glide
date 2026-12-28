@@ -61,6 +61,21 @@ func flagSteer(_ m: SkiMotion, _ k: Double) -> Double {
     return min(max((atan2(off, max(m.z - to, 3)) - m.heading) * 70, -26), 26)
 }
 
+/// Two fingers for the training park, riding a jump and a rail in the lanes asked for. They keep still in the air, or they would do tricks.
+final class ParkBot {
+    private var hand = 0.0, id = 700
+    func fingers(_ w: World, jump: Int, rail: Int) -> [Finger] {
+        let m = w.motion; if m.landed != nil { id += 10; hand = 0 }        // the game takes wherever the fingers land as straight ahead
+        if !m.airborne { hand += min(max(steer(m, jump, rail) - hand, -3), 3) }
+        return [Finger(id: id, pos: .init(46 + hand, 37)), Finger(id: id + 1, pos: .init(76 + hand, 37))]
+    }
+    private func steer(_ m: SkiMotion, _ jump: Int, _ rail: Int) -> Double {
+        if m.rail != nil && !m.onRamp { return railSteer(m) }
+        let r = Snow.rampAt(m.z), s = r.k < 0 ? -20 : r.s, toRail = s > Snow.rampLength && s < Snow.railAt, look = m.z - 11
+        return min(max((atan2(Snow.pathCenter(look) + (toRail ? Double(rail) * Snow.railGap : Double(jump) * Snow.laneGap) - m.x, 11) - m.heading) * 90, -26), 26)
+    }
+}
+
 /// Finger offset that follows the middle of the trail.
 func trailSteer(_ m: SkiMotion) -> Double { if m.rail != nil { return railSteer(m) }; let look = max(8, m.speed * 0.5); return min(max((atan2(Snow.pathCenter(m.z - look) - m.x, look) - m.heading) * 120, -26), 26) }
 
@@ -110,6 +125,7 @@ final class Autoplay {
         clock += dt; if CommandLine.arguments.contains("--sport") { if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }; sports(now, dt); return }
         if clock > 0.7 { slowest = min(slowest, app.metrics.fps) }
         if stop == -1 { ride(now); return }
+        if CommandLine.arguments.contains("--training") { park(now); return }
         if stop == 0 { if clock > 1.6 { say(slowest > 50, "Start screen"); stop = 1; reset(); app.choose(.trail(trails[0])) }; return }
         if stop <= trails.count {
             if clock > 1.6 { say(slowest > 50 && app.world.runDistance > 5, "Trail: \(Mountain.all[trails[stop - 1]].name)"); stop += 1; reset(); app.choose(stop <= trails.count ? .trail(trails[stop - 1]) : .page(.hills)) }
@@ -139,7 +155,15 @@ final class Autoplay {
         if s.wins >= 1 { say(true, "\(s.lesson.trick.name): demo played, then performed"); next() }
         else if clock > 20 { say(false, "\(s.lesson.trick.name): \(app.world.lastTrick?.result.title ?? "nothing") \(s.message)"); next() }
     }
-    private var first = 0, turned = 0.0
+    private var first = 0, turned = 0.0, parkJumps = 0, parkRails = 0, parkFalls = 0, parkBot = ParkBot()
+    /// --autoplay --training: a minute in the training park, taking a different jump and rail each round.
+    private func park(_ now: Double) {
+        let w = app.world, m = w.motion
+        if phase == 0 { if clock > 1 { app.choose(.enter); app.choose(.page(.training)); reset(); phase = 1 }; return }
+        let k = Int(max(Snow.rampAt(m.z).k, 0)); app.touched(parkBot.fingers(w, jump: k % 3 - 1, rail: (k + 1) % 3 - 1), at: now)
+        if m.tookOff != nil && m.offRamp { parkJumps += 1 }; if m.railed != nil { parkRails += 1 }; if w.tricks.result?.wipeout == true { parkFalls += 1; print(String(format: "fell at %.0f m, %.0f m from the middle: %@", w.runDistance, m.x - Snow.pathCenter(m.z), w.lastTrick?.result.title ?? "")) }
+        if clock > 60 { say(parkJumps > 4 && parkRails > 4 && parkFalls == 0 && slowest > 50, String(format: "Training: %d jumps, %d rails, %d falls in %.0f m, score %d", parkJumps, parkRails, parkFalls, w.runDistance, w.tricks.score + w.tricks.stack)); finish() }
+    }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     private func shop() {
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
@@ -335,6 +359,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         switch r {
         case .free: world.setTerrain(.freeSki)
         case .hills: world.setTerrain(.hills)
+        case .training: world.setTerrain(.training)
         case .trail(let i): world.setTrail(i); state.grade = Mountain.all[i].grade
         case .jump(let i): world.setJump(i)
         case .wing(let i): world.setWing(i)
@@ -394,6 +419,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.hills): state.page = nil; ski(.hills); return
+        case .page(.training): state.page = nil; ski(.training); return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .home: goHome(); return
         case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0
@@ -454,7 +480,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if k == "h" { state.showPanels.toggle() }
         switch state.mode {
         case .free:
-            if world.ride != nil || world.offAt != nil { if go || k == "p" { restart() } } else if world.trail != nil && k == "p" { restart() } else if world.finished && go { keepGoing() }
+            if world.ride != nil || world.offAt != nil { if go || k == "p" { restart() } } else if (world.trail != nil || Snow.lanes) && k == "p" { restart() } else if world.finished && go { keepGoing() }
         case .test: if k == "n" { state.guided.skip() } else if k == "r" { start(.test) }
         case .lesson(let s):
             if k == "n" || (go && s.phase == .done) { nextLesson() }

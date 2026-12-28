@@ -261,8 +261,9 @@ final class Renderer {
         u.ta0 = sway(now0); u.ta1 = sway(then)
         u.tb0 = F4(Float(now0.width), Float(now0.length), Float(now0.phase), Float(Snow.start)); u.tb1 = F4(Float(then.width), Snow.next == nil && !now0.isOpen ? 0 : Float(then.length), Float(then.phase), 0)
         u.form = F4(Float(Snow.jump?.lip ?? 0), Float(Snow.steps), w.sport == nil ? 260 : 560, 0)
+        u.marks = F4(0, 0, Snow.lanes ? 1 : 0, Float(Snow.rampEvery))
         if let j = Snow.jump {
-            u.marks = F4(Float(j.kAt), Float(j.sizeAt), 0, 0); let p = j.pieces.map { F4(Float($0.s), Float($0.drop), Float($0.slope), Float($0.bend)) }
+            u.marks.x = Float(j.kAt); u.marks.y = Float(j.sizeAt); let p = j.pieces.map { F4(Float($0.s), Float($0.drop), Float($0.slope), Float($0.bend)) }
             u.pieces = (p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7])
         }
         u.hill = F4(Float(Snow.curve), Float(Snow.bump), Float(Snow.patches ? -Snow.mogul : Snow.mogul), Float(Snow.ramp)); u.peak = w.peak; u.second = w.skiColors[1]; u.skiDown.z = w.wasted

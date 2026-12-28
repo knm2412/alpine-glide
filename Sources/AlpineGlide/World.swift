@@ -57,7 +57,7 @@ final class World {
         sport = nil; jumper = nil; wing = nil; motion.flier = nil; Snow.jump = nil; Snow.steps = 0; sportParts = [[], []]; chairs = [[Inst]](repeating: [], count: 17)
         trail = nil; Snow.shape = t.shape; Snow.next = nil; Snow.start = 0; finished = false; trailTime = 0
         terrain = t; setMood(t.mood); trees = t.trees; peak = t.peak
-        Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; Snow.ramp = t.ramp; Snow.patches = t.patches; motion.hillChanged(centerShift: 0)
+        Snow.slope = t.slope; Snow.curve = t.curve; Snow.bump = t.bump; Snow.mogul = t.mogul; Snow.ramp = t.ramp; Snow.patches = t.patches; Snow.lanes = t.lanes; motion.hillChanged(centerShift: 0)
     }
     /// Ski jumping or speed flying, when not simply skiing. See Sports.swift.
     var sport: Sport?, jumper: JumpRun?, wing: WingRun?, sportParts: [[Inst]] = [[], []], sportFell = false
@@ -388,7 +388,7 @@ final class World {
             if let r = onto { return Float(r.top(r.local(X, Z).t) - motion.settle - Snow.slope * origin.y) }        // flat on the steel, not following the snow below
             return height(x, z) - Float(Snow.kicker(X, Z)) + (air ? 0 : Float(Snow.kicker(X, Z, held: onRamp)))
         }
-        if motion.tookOff != nil && motion.offRamp { airPitch = Float(2 * Snow.ramp / Snow.rampLength) }
+        if motion.tookOff != nil && motion.offRamp { airPitch = Float(Snow.rampPitch(from.x, from.y)) }
         // Tips rise on the way up and drop to meet the snow on the way down.
         airPitch += ((air ? onRail ? 0 : max(min(Float(motion.climb) * 0.055, 0.30), -0.16) : 0) - airPitch) * easing(air ? 9 : 22, dt)
         if c.session != session { session = c.session; for s in 0..<2 { blend[s] = shown[s] - c.offset[s] } }
@@ -606,12 +606,12 @@ final class World {
             for n in -1...3 {
                 let k = Snow.rampAt(motion.z).k + Double(n); if k < 0 { continue }
                 let z = Snow.lip(k); if Snow.rampAt(z + 1).k != k { continue }
-                for side in [-1.0, 1.0] {
-                    let px = Float(Snow.pathCenter(z) + Snow.rampSide(k) + side * 3.7 - origin.x), pz = Float(z - origin.y)
-                    var m = bend(Self.rampFlag(k, side)) * basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero)
+                for l in Snow.laneList { for side in [-1.0, 1.0] {
+                    let px = Float(Snow.pathCenter(z) + Snow.rampSide(k) + Double(l) * Snow.laneGap + side * 3.7 - origin.x), pz = Float(z - origin.y)
+                    var m = bend(Self.rampFlag(k, side, l)) * basis(F3(Float(side), 0, 0), F3(0, 1, 0), F3(0, 0, Float(side)), .zero)
                     m.columns.3 = F4(px, height(px, pz) - 0.1, pz, 1)
-                    out[2].append(Inst(m: m, color: F4(1, 0.36, 0.02, 0)))
-                }
+                    out[2].append(Inst(m: m, color: l == 0 ? F4(1, 0.36, 0.02, 0) : l < 0 ? F4(0.02, 0.50, 0.16, 0) : F4(0.75, 0.02, 0.04, 0)))       // green for small, orange, red for big
+                } }
             }
         }
         return out
@@ -619,7 +619,7 @@ final class World {
     // MARK: bendy flags
     var knocked: [Int: (at: Float, yaw: Float)] = [:]
     var flagHit = false, flagHits = 0      // flagHit is set for one step
-    static func rampFlag(_ k: Double, _ side: Double) -> Int { 1_000_000_000 + Int(k) * 2 + (side > 0 ? 1 : 0) }
+    static func rampFlag(_ k: Double, _ side: Double, _ lane: Int) -> Int { 1_000_000_000 + (Int(k) * 3 + lane + 1) * 2 + (side > 0 ? 1 : 0) }
     /// How far any flag is bent over right now, in radians.
     var flagBend: Double { knocked.values.map { abs(BendyPole.angle(Double(time - $0.at))) }.max() ?? 0 }
     /// Leans a flag over in the direction it was hit, down to the slope.
@@ -640,7 +640,7 @@ final class World {
         let k = Int((motion.z / 10).rounded()) * 2, z = Double(k) * 5
         for side in [-1.0, 1.0] where Self.flagged(k) { test(Snow.pathCenter(z) + side * (Snow.edge(z) - 0.8), z, k * 2 + (side > 0 ? 1 : 0)) }
         let r = Snow.rampAt(motion.z), lip = Snow.lip(r.k)
-        if Snow.ramp > 0 && r.k >= 0 { for side in [-1.0, 1.0] { test(Snow.pathCenter(lip) + Snow.rampSide(r.k) + side * 3.7, lip, Self.rampFlag(r.k, side)) } }
+        if Snow.ramp > 0 && r.k >= 0 { for l in Snow.laneList { for side in [-1.0, 1.0] { test(Snow.pathCenter(lip) + Snow.rampSide(r.k) + Double(l) * Snow.laneGap + side * 3.7, lip, Self.rampFlag(r.k, side, l)) } } }
     }
     func row(_ k: Int) -> [Prop] { if let r = rows[k] { return r }; let r = makeRow(k); rows[k] = r; return r }
     var treeSafe: Float = 0         // seconds before a tree can stop the skis again, so one crash never becomes several

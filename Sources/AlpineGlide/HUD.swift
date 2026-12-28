@@ -9,7 +9,7 @@ final class GameState {
     var mode = Mode.free, running = false, showPanels = true
     var pauseSettings = false            // settings opened from the pause screen
     var paused = false                   // stopped partway down, with the world held still
-    enum Run { case free, hills, trail(Int), jump(Int), wing(Int) }
+    enum Run { case free, hills, training, trail(Int), jump(Int), wing(Int) }
     var run = Run.free, grade = Grade.medium
     var editing = false                  // the ski maker is open
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
@@ -78,7 +78,7 @@ final class HUD {
             if g.showPanels { steps(CGPoint(x: 24, y: T - 24), g.guided) }
             prompt(top, g.guided); keys = "N  skip     R  restart     C  view     T  next sky     Esc  menu"
         case .free:
-            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil ? "P  restart     " : "") + "E  focus     " + gear("R  poles     ", "") + "C  view     T  next sky     H  panels     Esc  pause"
+            popup(top, w, g); if case .hills = g.run { coach(size, w) }; keys = (w.trail != nil || Snow.lanes ? "P  restart     " : "") + "E  focus     " + gear("R  poles     ", "") + "C  view     T  next sky     H  panels     Esc  pause"
             if w.tricks.score > 0 { text("Score", CGPoint(x: 24, y: T - 42), 13, .medium, dim); text("\(w.tricks.score.formatted())", CGPoint(x: 24, y: T - 80), 32, .bold) }
             coins(g.profile.coins, CGPoint(x: 24, y: w.tricks.score > 0 ? T - 108 : T - 44), 16)
             focusBar(CGPoint(x: W / 2, y: 34), w); if w.motion.rail != nil && !w.motion.onRamp { balanceBar(CGPoint(x: W / 2, y: H * 0.24), w.motion.balance) }
@@ -246,7 +246,7 @@ final class HUD {
         }
         let x = s.width / 2, y = s.height / 2 + 185
         text("Paused", CGPoint(x: x, y: y), 58, .black, align: 0.5)
-        var under = gear("Free Ski", "Free Ride"); if case .hills = g.run { under = "Hills" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
+        var under = gear("Free Ski", "Free Ride"); if case .hills = g.run { under = "Hills" } else if case .training = g.run { under = "Training" } else if let s = w.jumpSite { under = s.name } else if let s = w.wingSite { under = s.name } else if case .trail(let i) = g.run { under = Mountain.all[i].name + (w.ride == nil ? "     " + HUD.clock(w.trailTime) : "") }
         text(under, CGPoint(x: x, y: y - 30), 20, .semibold, HUD.grey, align: 0.5)
         let list: [(String, MenuHit, NSColor)] = [(gear("Keep skiing", "Keep riding"), .resume, NSColor(srgbRed: 0.05, green: 0.62, blue: 0.36, alpha: 1)), (w.ride == nil ? "Start again" : "Skip the lift", .again, NSColor(srgbRed: 0.10, green: 0.36, blue: 0.90, alpha: 1)), ("Settings", .pauseSettings(true), Page.settings.color), ("Main menu", .leave, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1))]
         for (n, (name, hit, c)) in list.enumerated() {
@@ -273,6 +273,7 @@ final class HUD {
                 case .trail(let i): let m = Mountain.all[i]; text(m.name, CGPoint(x: p.x, y: p.y - 62), 32, .bold, align: 0.5); text(m.country, CGPoint(x: p.x, y: p.y - 86), 16, .semibold, HUD.grey, align: 0.5)
                 case .hills: break
                 case .jump, .wing: break
+                case .training: title(p, "Training", "Jumps, then rails, forever. Green flags are small jumps, orange medium, red big")
                 case .free: title(p, gear("Free Ski", "Free Ride"), gear("Throw your fingers on a ramp for bigger air", "One finger above the other: front is the nose, back is the tail. Twist them to brake"))
                 }
             }

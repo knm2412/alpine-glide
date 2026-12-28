@@ -3,12 +3,14 @@ import SkiInput
 
 /// The shape of a slope and the peaks around it.
 struct Terrain {
-    var mood = 1, slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0, ramp = 0.0, patches = false
+    var mood = 1, slope = 0.27, curve = 1.0, bump = 1.0, mogul = 0.0, ramp = 0.0, patches = false, lanes = false
     var shape = TrailShape.open
     var trees: Float = 0.78
     var peak = F4(1, 0, 0, 0)       // height, seed, landmark peak size, 0 sharp pyramid or 1 volcano
     static let school = Terrain()          // plain snow, for lessons and the menu
     static let freeSki = Terrain(mogul: 0.6, ramp: 1.4, patches: true)
+    /// Endless, wide and nearly straight, with smooth snow between the jumps and the rails.
+    static let training = Terrain(mood: 0, slope: 0.29, bump: 0.35, ramp: 1.3, lanes: true, shape: TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0), trees: 0.6, peak: F4(1.2, 17, 0, 0))
     static let hills = Terrain(mood: 0, slope: 0.36, curve: 0.45, bump: 0.5, mogul: 0.8, trees: 0.5, peak: F4(0.8, 9, 0, 0))
 }
 

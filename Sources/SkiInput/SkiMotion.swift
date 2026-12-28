@@ -69,7 +69,19 @@ public enum Snow {
         return c * c * (3 - 2 * c) * e * e * (3 - 2 * e)
     }
     /// Ski jumps: one every 190 m, each a little left or right of the middle so they can be ridden or skipped. The narrowest trails leave no way round.
-    public static let rampEvery = 190.0, rampFirst = 80.0, rampLength = 9.0
+    public static var rampEvery: Double { lanes ? 162 : 190 }
+    public static let rampFirst = 80.0, rampLength = 9.0
+    /// The training park: small, medium and big jumps side by side, then three rails side by side, over and over.
+    public static var lanes = false
+    public static let laneGap = 8.5, railGap = 7.0, railAt = 102.0, laneSizes = [0.5, 1.0, 1.5]
+    public static var laneList: [Int] { lanes ? [-1, 0, 1] : [0] }
+    /// Metres from the middle of the nearest jump, and how tall that one is.
+    static func rampAcross(_ x: Double, _ z: Double) -> (off: Double, tall: Double) {
+        let c = x - pathCenter(z) - rampSide(rampAt(z).k, place(z).t); guard lanes else { return (c, ramp) }
+        let l = clamp((c / laneGap).rounded(), -1, 1); return (c - l * laneGap, ramp * laneSizes[Int(l) + 1])
+    }
+    /// How steeply a jump throws you up at its lip.
+    public static func rampPitch(_ x: Double, _ z: Double) -> Double { 2 * rampAcross(x, z).tall / rampLength }
     /// Which jump this is, and how far along it, in metres. The lip is at `rampLength`.
     public static func rampAt(_ z: Double) -> (k: Double, s: Double) { 
         let (q, s) = place(z), t = s - rampFirst, k = floor(t / rampEvery)
@@ -77,13 +89,13 @@ public enum Snow {
     }
     /// Where the lip of jump `k` is on this trail.
     public static func lip(_ k: Double) -> Double { start - rampFirst - k * rampEvery - rampLength }
-    public static func rampSide(_ k: Double, _ t: TrailShape = shape) -> Double { min(5, max(t.width - 5, 0)) * sin(2.4 * k + 0.7) }
+    public static func rampSide(_ k: Double, _ t: TrailShape = shape) -> Double { lanes ? 0 : min(5, max(t.width - 5, 0)) * sin(2.4 * k + 0.7) }
     /// Height added by a jump. `held` carries the slope on past the lip, for skis that hang over it.
     public static func kicker(_ x: Double, _ z: Double, held: Bool = false) -> Double {
         guard ramp > 0 else { return 0 }
         let (k, s) = rampAt(z); guard k >= 0, s < rampLength + (held ? 2 : 0.9) else { return 0 }
-        let e = clamp(3.6 - abs(x - pathCenter(z) - rampSide(k, place(z).t)), 0, 1), u = s / rampLength
-        return ramp * e * e * (3 - 2 * e) * (held || u < 1 ? u * u : 1 - (s - rampLength) / 0.9)
+        let q = rampAcross(x, z), e = clamp(3.6 - abs(q.off), 0, 1), u = s / rampLength
+        return q.tall * e * e * (3 - 2 * e) * (held || u < 1 ? u * u : 1 - (s - rampLength) / 0.9)
     }
     public static func bumps(_ x: Double, _ z: Double) -> Double { smooth(x, z) + (mogul > 0 ? moguls(z) * mound(x, z) : 0) + kicker(x, z) }
     /// The surface without mounds or jumps, for the camera.
@@ -226,7 +238,8 @@ public final class SkiMotion {
         // Like standing on a beam: the further over you are, the faster you tip, so small corrections win.
         if r.local(x, z).t > 0 {        // the ramp up is steady
             railStats.time += dt; let sway = r.sway * sin(railStats.time * 2.6 + Double(r.id) * 1.7)
-            tipping += (r.topple * balance + sway + 11 * c.steer - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
+            let ease = Snow.lanes ? 0.55 : 1, settled = Snow.lanes ? clamp(railStats.time / 0.6, 0, 1) : 1       // training: slower to tip, and time to straighten up after steering onto it
+            tipping += ((r.topple * balance + sway) * ease + 11 * c.steer * settled - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
         }
         edge += (balance * 0.45 - edge) * (1 - exp(-dt * 12)); heading += (r.bearing - heading) * (1 - exp(-dt * 12))
         speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
@@ -245,6 +258,7 @@ public final class SkiMotion {
         edge += (c.steer - edge) * (1 - exp(-dt * 24)); heading = clamp(heading + (edge * 1.6 - (heading - r.bearing) * 0.5) * dt, -1.25, 1.25)
         speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
         let before = r.top(r.local(x, z).t); x += sin(heading) * speed * dt; z -= cos(heading) * speed * dt; distance += speed * dt
+        if Snow.lanes { let q = r.local(x, z); (x, z) = r.world(q.t, q.side * exp(-3.5 * dt)) }       // training is forgiving: the ramp guides you to the middle
         let (t, side) = r.local(x, z), rate = (r.top(min(t, 0)) - before) / dt
         settle *= exp(-10 * dt); clearance = max(r.top(t) - settle - ground, 0)
         balance = clamp(side * 0.7, -1, 1); tipping = (heading - r.bearing) * 4
@@ -287,8 +301,8 @@ public final class SkiMotion {
             return true
         }
         let throwPower = boost; boost = nil
-        guard a.k == b.k, a.s < L, b.s >= L, high > Snow.ramp * 0.25 else { return false }
-        let rise = min(2 * Snow.ramp / L * speed * 1.4 * cos(heading), 7.5)
+        guard a.k == b.k, a.s < L, b.s >= L, high > Snow.rampAcross(from.x, from.z).tall * 0.25 else { return false }
+        let rise = min(Snow.rampPitch(from.x, from.z) * speed * 1.4 * cos(heading), Snow.lanes ? 9 : 7.5)
         climb = rise + (throwPower.map { (Self.hop + (Self.leap - Self.hop) * $0) * 0.5 * jumpScale } ?? 0)
         y = Snow.smooth(x, z) + Snow.slope * z + high; vy = groundSpeed + climb
         airborne = true; offRamp = true; airTime = 0; clearance = max(y - ground, 0.01); peak = clearance

@@ -3,11 +3,11 @@ import simd
 import SkiInput
 
 enum Page: Int, CaseIterable {
-    case ski, trails, hills, jumping, flying, school, skis, flags, stats, settings, quit
-    var title: String { ["Free Ski", "Trails", "Hills", "Ski Jumping", "Speed Flying", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    case ski, trails, hills, training, jumping, flying, school, skis, flags, stats, settings, quit
+    var title: String { ["Free Ski", "Trails", "Hills", "Training", "Ski Jumping", "Speed Flying", "Ski School", "Skis", "Flags", "Stats", "Settings", "Quit"][rawValue] }
     static let open: [Page] = [.trails, .jumping, .flying, .school, .skis, .flags, .stats, .settings]     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.95, 0.66, 0.04), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.13, 0.40, 0.92), (0.80, 0.12, 0.42), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
@@ -29,7 +29,7 @@ extension HUD {
 
         warm()
         gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
-        let oh: CGFloat = min(58, (H - 240) / 11 - 8)
+        let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.allCases.count) - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
         option(x, "home", .home, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: false, radius: 21)
         let cross = NSBezierPath(); for k in [CGFloat(-1), 1] { cross.move(to: CGPoint(x: x.minX + 19, y: x.midY - 6 * k)); cross.line(to: CGPoint(x: x.minX + 31, y: x.midY + 6 * k)) }
@@ -41,14 +41,14 @@ extension HUD {
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
-            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
+            let side = p == .trails ? "\(Mountain.all.count) runs" : p == .hills ? g.profile.bestHills > 0 ? "Best \(g.profile.bestHills.formatted())" : "Mogul run" : p == .training ? "Jumps + rails" : p == .jumping ? "\(JumpSite.all.count) hills" : p == .flying ? "\(WingSite.all.count) courses" : p == .school ? "\(g.profile.lessons.filter { g.profile.learned.contains($0.key) }.count)/\(g.profile.lessons.count)" : ""
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.", CGPoint(x: 60, y: 26), 12, .medium, dim)
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
-        case .ski, .hills, .quit: break
+        case .ski, .hills, .training, .quit: break
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .jumping, .flying: sportPage(a, g, page)

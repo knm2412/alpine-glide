@@ -445,6 +445,33 @@ do {
     }
     Snow.shape = .open; Snow.next = nil; Snow.patches = false; Snow.mogul = 0; Snow.ramp = 0; Snow.slope = 0.27
 }
+print("Training park")
+do {
+    Snow.lanes = true; Snow.ramp = 1.3; Snow.slope = 0.29; Snow.bump = 0.35; Snow.start = 0; Snow.shape = TrailShape(amp1: 5, len1: 130, amp2: 0, len2: 40, width: 17, length: 1e7, phase: 0)
+    let every = (0..<40).map { k in Snow.rails(near: Snow.lip(Double(k)) - 60).filter { $0.id / 3 == k } }
+    check(every.allSatisfy { $0.count == 3 && Set($0.map { $0.kind }).count == 3 && !$0[1].small }, "three different rails in every round, the middle one big")
+    check(Set(every.joined().map { $0.name }).count == 10, "all ten rails turn up")
+    check(Set(every.joined().map { $0.id }).count == 120, "every rail has its own number")
+    var flown = [Double]()
+    for lane in Snow.laneList { for thrown in [false, true] {
+        let m = SkiMotion(); var c = SkiControl(), from = 0.0, to = 0.0, used = false; c.down = [true, true]; c.session = 1
+        let z = Snow.lip(1) + 24; m.place((Snow.pathCenter(z) + Double(lane) * Snow.laneGap, z), heading: Snow.bearing(z), speed: 17)
+        for _ in 0..<600 where to == 0 { c.jump = nil; if thrown && !used && Snow.rampAt(m.z).s > 4 && Snow.rampAt(m.z).s < 9 { c.jump = 1; used = true }; let air = m.airborne; m.step(c, dt: 1 / 60.0); if m.airborne && !air { from = m.z }; if m.landed != nil || m.rail != nil && air { to = m.z } }
+        flown.append(from - to)
+    } }
+    check(flown[0] > 8 && flown[2] > flown[0] + 8 && flown[4] > flown[2] + 5, "bigger jumps fly further: \(flown.map { Int($0) }) m, each without and with a throw")
+    check(flown.allSatisfy { $0 < 70 }, "and all of them land before the rails")
+    // Steering hard right up to the rail must not throw you straight off it, but leaning on it for good still does.
+    for r in every[1] {
+        var on = [0.0, 0.0]
+        for forever in [0, 1] {
+            let m = SkiMotion(); var c = SkiControl(); c.down = [true, true]; c.session = 1; m.place(r.world(-7, -0.8), heading: r.bearing + 0.15, speed: 16)
+            for _ in 0..<240 { if m.rail != nil && !m.onRamp { on[forever] += 1 / 60.0; c.steer = forever == 1 || on[0] < 0.25 ? 0.8 : clamp(-(m.balance * 0.9 + m.tipping * 0.35), -1, 1) } else { c.steer = on[forever] == 0 ? 0.4 : 0 }; m.step(c, dt: 1 / 60.0) }
+        }
+        check(on[0] > (r.kind.length - 1.5) / 18 && on[1] < on[0], String(format: "%@: %.1f s to the end after steering onto it, %.1f s when leaning over", r.name, on[0], on[1]))
+    }
+    Snow.lanes = false; Snow.ramp = 0; Snow.slope = 0.27; Snow.bump = 1; Snow.shape = .open
+}
 print("Rails")
 do {
     Snow.ramp = 1.0; Snow.curve = 0.3; Snow.slope = 0.22
