@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 
 /// Sounds made from scratch in code, so there are no audio files to license.
@@ -6,7 +7,8 @@ final class Sound {
     /// How loud the whole K.O. moment is, voice, punches and chords alike.
     static let koLevel = 0.85
     private let engine = AVAudioEngine(), player = AVAudioPlayerNode(), knocks = AVAudioPlayerNode()
-    private let thuds: [AVAudioPCMBuffer]
+    private let thuds: [AVAudioPCMBuffer], riding: RideSound
+    private var idle = 0.0, tried = -10.0
     private var wasted: AVAudioPCMBuffer
     private let announcer = AVSpeechSynthesizer()
     private var own: AVAudioPlayer?
@@ -15,14 +17,21 @@ final class Sound {
 
     init() {
         let f = AVAudioFormat(standardFormatWithSampleRate: 44100, channels: 2)!
-        wasted = Sound.buffer(Sound.knockout([], 22050), f); thuds = (0..<4).map { Sound.buffer(Sound.thud($0), f) }
+        wasted = Sound.buffer(Sound.knockout([], 22050), f); thuds = (0..<4).map { Sound.buffer(Sound.thud($0), f) }; riding = RideSound(f)
         for e in ["mp3", "m4a", "wav", "aiff"] where own == nil { own = try? AVAudioPlayer(contentsOf: Sound.folder.appendingPathComponent("wasted.\(e)")) }
         own?.volume = Float(Sound.koLevel); own?.prepareToPlay()
         engine.attach(player); engine.connect(player, to: engine.mainMixerNode, format: f)
+        engine.attach(riding.node); engine.connect(riding.node, to: engine.mainMixerNode, format: f)
         engine.attach(knocks); engine.connect(knocks, to: engine.mainMixerNode, format: f)
         // The player's own voice saying "K.O.", if they have put a recording in the folder. It stays on their Mac.
         for e in ["m4a", "mp3", "wav", "aiff", "caf"] { if let (voice, rate) = Sound.recording(Sound.folder.appendingPathComponent("ko.\(e)")) { wasted = Sound.buffer(Sound.knockout(voice, rate, slow: 0.91), f); return } }
         Sound.sayKO(announcer) { [weak self] voice, rate in self?.wasted = Sound.buffer(Sound.knockout(voice, rate), f) }      // until it is ready the rest plays without the voice
+    }
+    /// The sound of riding and of the mountain around you, called every frame. It never goes silent while the game is in front, and sleeps when you switch to another app.
+    func ride(_ w: World, running: Bool, pace: Double) {
+        let on = enabled && NSApp.isActive, now = CACurrentMediaTime(); riding.update(w, running: running, pace: pace, on: on)
+        if on { idle = now; if !engine.isRunning && now - tried > 2 { tried = now; do { try engine.start() } catch { NSLog("No sound: \(error)") } } }
+        else if engine.isRunning && now - idle > 4 { engine.pause() }
     }
     func playWasted() {
         guard enabled else { return }

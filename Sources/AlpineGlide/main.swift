@@ -290,6 +290,7 @@ if args.contains("--parks") { parks(); exit(0) }
 if args.contains("--apart") { skisApart(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
+if args.contains("--sounds") { rideSounds(); exit(0) }
 if args.contains("--ends") { ends(); exit(0) }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }

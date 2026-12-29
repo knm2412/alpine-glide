@@ -610,7 +610,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         // Rate while fingers are moving; the trackpad goes quiet when they are still.
         if eventTimes.count > 20, let a = eventTimes.first, let b = eventTimes.last, b - a > 0.3 { metrics.hz = Double(eventTimes.count - 1) / (b - a); rates.append(metrics.hz) }
         autoplay?.step(now: now, dt: dt)
-        if state.paused { if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
+        if state.paused { if !isAutoplaying { sound.ride(world, running: false, pace: 1) }; if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it. Never over mounds, where the rhythm matters.
         let slow = world.motion.crash == 0 && state.running && world.sport != nil ? sportPace : world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne || world.skyCycle && Snow.moguls(world.motion.z) > 0 ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
         if state.running { world.runFocus(dt) }
@@ -625,6 +625,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         } else { c = world.tracker.advance(to: now) }
         world.step(c, dt: Float(gdt), fingerDt: demoing ? gdt : dt)
         if state.running { if world.sport != nil { sportTally() } else { tally() } }
+        if !isAutoplaying { sound.ride(world, running: state.running, pace: timeScale) }
         if world.motion.rail == nil, state.running, !isAutoplaying { if let q = world.motion.thump { sound.playThud(0.45 + 0.55 * q) } else if world.motion.brushed { sound.playThud(0.25) } }
         if world.sportFell, state.running, !isAutoplaying { sound.playWasted() }
         if state.running, world.finishedNow, let i = world.trail {

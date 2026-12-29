@@ -167,6 +167,17 @@ In Free Ski, Trails and Training, the sky changes colour every 250 m.
 
 While you ski, the game is set up to block the system swipes that switch screens or open Mission Control and Notification Center. They return when you press Esc or quit. Your Mac's trackpad settings are never changed.
 
+## Sound
+
+Everything you hear is made live from how you ride, with no recordings:
+
+- **Snow:** a hiss that grows with speed, a cutting edge in turns, and a rough scrape when you brake. A snowboard sounds deeper than skis
+- **Rails:** steel rings, boxes and logs rumble
+- **Air:** wind that rises with speed, a pop at take-off and a thump when you land
+- **Around you:** a mountain breeze in every mode and in the menu, the lift motor, a crowd at the ski jumps and the flutter of the parachute
+
+Turn it off with **Sound** in Settings. `--sounds` checks it all without playing anything.
+
 ## Your own Wasted sound
 
 The built-in sound is original. To use another one, put a file named `wasted.mp3` (or .m4a, .wav, .aiff) in `~/Library/Application Support/Alpine Glide/` and restart the game. It stays on your Mac.

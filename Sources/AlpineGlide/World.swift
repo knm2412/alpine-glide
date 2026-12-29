@@ -29,7 +29,7 @@ final class World {
     var parts: [Part] = []
 
     struct P { var p: F3, v: F3, age: Float, life: Float, size: Float }
-    var spray: [P] = [], emit: Float = 0, rng = RNG(77)
+    var spray: [P] = [], emit: Float = 0, scrub: Float = 0, rng = RNG(77)
     var shown = [SIMD2<Double>](repeating: .zero, count: 2), blend = [SIMD2<Double>](repeating: .zero, count: 2), session = 0
     var dip: Float = 0, dipV: Float = 0, airPitch: Float = 0
     var lift = [Float](repeating: 0, count: 2), camYaw: Float = 0, camRoll: Float = 0, view: Float = 0
@@ -458,7 +458,7 @@ final class World {
         if motion.brushed { burst(70, 1.5, F, R); dipV -= 1.6 }
         if motion.rolling > 0 && clear < 0.1 && rolled < 0.8 { burst(5, 1.6, F, R) }
         if motion.crash > 1.3 { burst(260, 3.4, F, R) }
-        updateSpray(edge: edge, wedge: max(wedge, abs(slide)), R: R, F: F, dt: dt)
+        scrub = max(wedge, abs(slide)); updateSpray(edge: edge, wedge: scrub, R: R, F: F, dt: dt)
         updateCamera(edge: edge, yaw: yaw, dt: dt)
     }
 
