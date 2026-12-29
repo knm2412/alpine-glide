@@ -639,9 +639,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if state.paused { if !isAutoplaying { sound.ride(world, running: false, pace: 1) }; if let d = v.currentDrawable, v.drawableSize.width > 0 { renderer.draw(world, to: d.texture, prepare: { $0.present(d) }) }; pad.needsDisplay = true; return }
         // Time slows in the air, more so in Ski School, so there is room to do the trick and catch it. Never over mounds, where the rhythm matters.
         let slow = world.motion.crash == 0 && state.running && world.sport != nil ? sportPace : world.motion.crash > 0 ? 0.68 : !state.running || !world.motion.airborne || world.skyCycle && Snow.moguls(world.motion.z) > 0 ? world.motion.rail != nil ? 0.88 : 1 : world.offRail || world.sport != nil ? 1 : state.school != nil ? 0.5 : state.profile.airTime
-        let racing = state.online.racing && state.running       // everyone's clock runs the same in a race
+        let racing = state.online.racing && state.running       // everyone gets the same slow motion in a race, whatever their settings
         if state.running && !racing { world.runFocus(dt) }
-        let wanted = racing ? 1 : world.focusing ? min(slow, 0.4) : slow; if racing { timeScale = 1 }
+        let wanted = racing ? Online.pace(world) : world.focusing ? min(slow, 0.4) : slow
         pace = wanted; timeScale += (pace - timeScale) * (1 - exp(-dt * 10))
         let gdt = dt * timeScale
         let c: SkiControl, demoing = state.school?.phase == .demo

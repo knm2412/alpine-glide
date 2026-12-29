@@ -23,7 +23,7 @@ func rideTypes() {
             var sum = 0.0
             for wobble in 0..<3 {
                 let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); var t = 0.0; b.hand = Double(wobble) * 4 - 4
-                while !w.finished && t < 400 { b.step(1 / 60); t += 1 / 60 }; sum += t
+                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60 }; sum += t
             }
             times.append(sum / 3)
         }
@@ -48,7 +48,7 @@ extension OnlineBot {
         if o.racing && o.room?.race?.n != o.raceN { o.racing = false }
         if !o.racing, let r = o.waiting { o.begin(r, now); if w.trail != r.trail { w.setTrail(r.trail) }; start(r.runs.firstIndex { $0.id == o.me } ?? 0, of: r.runs.count) }
         guard o.racing, now >= o.goAt, o.finishedAt == nil else { return }
-        step(dt); o.tell(w, now); if w.finishedNow { o.done(now - o.goAt, w.tricks.score, now) }
+        step(dt * Online.pace(w)); o.tell(w, now); if w.finishedNow { o.done(now - o.goAt, w.tricks.score, now) }
     }
 }
 
@@ -89,7 +89,7 @@ final class OnlineDemo {
 /// --autoplay --online: the real app hosts a room on the server and nine pretend players come in. Clicks go through the real buttons.
 final class OnlineFlow {
     private unowned let app: App
-    private var at = 0, since = 0.0, bots: [OnlineBot] = [], extra: OnlineBot?, bad = 0, last = 0.0, heldZ = 0.0, moved = false, seen = 0, before = Profile(), points = 0, clicked = false, over = false, count = 0
+    private var at = 0, since = 0.0, bots: [OnlineBot] = [], extra: OnlineBot?, bad = 0, last = 0.0, heldZ = 0.0, moved = false, seen = 0, paces: [Bool: Set<Double>] = [:], flew = false, before = Profile(), points = 0, clicked = false, over = false, count = 0
     private let paper = NSGraphicsContext(bitmapImageRep: NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 1280, pixelsHigh: 800, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!)!
     init(_ a: App) { app = a }
     private func say(_ ok: Bool, _ s: String) { if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", s); fflush(stdout) }
@@ -121,8 +121,9 @@ final class OnlineFlow {
             if !clicked { let was = app.state.profile; app.state.profile.owned = [0, 3]; app.choose(.online(.closet(true))); let open = o.choosing; app.choose(.online(.design(3))); let wore = app.state.profile.skin == 3; app.choose(.online(.design(9))); say(open && wore && app.state.profile.skin == 3, "All your designs on one page, and only yours can be worn"); app.choose(.online(.closet(false))); app.state.profile.owned = was.owned; app.state.profile.skin = was.skin
                 app.choose(.gear(1)); app.choose(.online(.type(1))); clicked = true; since = now } else if o.mine?.type == 4 { say(true, "Everyone sees the board you picked"); app.choose(.gear(0)); app.choose(.online(.type(0))); on(now) }
         case 6: guard o.mine?.type == 0, t > 0.4 else { return }; if !clicked { clicked = press("olStart") } else if o.racing { heldZ = w.motion.z; say(w.trail == r!.race!.trail && w.motion.feel != nil, "The race loads \(Mountain.all[w.trail ?? 0].name) for you"); on(now) }
-        case 7: if now < o.goAt - 0.1 { if w.motion.z != heldZ { moved = true } } else if now > o.goAt + 3 { say(!moved, "Everyone is held until Go"); say(w.motion.z < heldZ - 3, String(format: "Then you ski: %.0f m in the first 3 s, at %.0f frames a second", heldZ - w.motion.z, app.metrics.fps)); on(now) }
-        case 8: seen = max(seen, w.rivals.count); guard now > o.goAt + 7 else { return }
+        case 7: if now < o.goAt - 0.1 { if w.motion.z != heldZ { moved = true } } else if now > o.goAt + 3 { say(!moved, "Everyone is held until Go"); say(w.motion.z < heldZ - 3, String(format: "Then you ski: %.0f m in the first 3 s, at %.0f frames a second", heldZ - w.motion.z, app.metrics.fps)); app.state.profile.slowmo = 2; var c = SkiControl(); c.jump = 1; w.motion.step(c, dt: 1 / 60); on(now) }
+        case 8: seen = max(seen, w.rivals.count); let fly = w.motion.airborne; if t > 0.05, fly == flew, w.motion.crash == 0, !w.offRail, w.motion.rail == nil { paces[fly, default: []].insert(app.pace) }; flew = fly; guard now > o.goAt + 7 else { return }      // the pace is from the frame before
+            say(paces[true] == [0.75] && paces[false] == [1], "Slow motion in the air is the light one for everyone, even when yours is set to strong: \(paces)"); app.state.profile.slowmo = before.slowmo
             say(seen == bots.count, "You see \(seen) other players on the snow"); app.choose(.resume); let z = -(Snow.shape.length - 12); w.motion.place((Snow.pathCenter(z), z), heading: 0, speed: 15)
             for (i, b) in bots.enumerated() where i < bots.count - 1 { b.o.done(now - b.o.goAt + Double(i) * 0.2 - 1, 300 * i, now) }; bots.last!.o.send(["t": "quit"]); bots.last!.o.finishedAt = now; on(now)
         case 9: if o.finishedAt != nil && !clicked { clicked = true; say(true, "Crossing the line stops your clock") }

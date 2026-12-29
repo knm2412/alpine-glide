@@ -164,6 +164,11 @@ final class Online {
         if let l = k.frames.last, l.t >= d[0] || l.at.count != at.count { k.frames = [] }
         k.frames.append((d[0], at, turn)); if k.frames.count > 24 { k.frames.removeFirst() }; tracks[id] = k
     }
+    /// How fast time runs in a race: a little slower in the air, the same for everyone. The race clock itself never slows.
+    static func pace(_ w: World) -> Double {
+        let m = w.motion
+        return m.airborne && m.crash == 0 && m.rail == nil && !w.offRail && !(w.skyCycle && Snow.moguls(m.z) > 0) ? 0.75 : 1
+    }
     static let delay = 0.2      // the others are shown this many seconds late, so their moves can be filled in smoothly
     /// The skis of someone else at race time `t`, in the coordinates `w` draws with.
     func pose(_ id: Int, _ t: Double, _ w: World) -> [float4x4]? {
