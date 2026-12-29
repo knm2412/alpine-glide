@@ -318,6 +318,7 @@ if args.contains("--sounds") { rideSounds(); exit(0) }
 if args.contains("--edges") { edges(); exit(0) }
 if args.contains("--ends") { ends(); exit(0) }
 if args.contains("--types") { rideTypes(); exit(0) }
+if args.contains("--boost") { boostTest(); exit(0) }
 if args.contains("--bots") { bots() }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }

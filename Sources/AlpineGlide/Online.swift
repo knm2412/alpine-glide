@@ -15,7 +15,10 @@ struct RideType {
     ]
     var bars: [(name: String, value: Int)] { [("Speed", speed), ("Turning", turning), ("Brakes", brakes), ("Tricks", tricks)] }
     /// Each bar is worth a little: enough to feel, not enough to decide a race.
-    var feel: SkiMotion.Feel { .init(speed: 1 + Double(speed - 5) * 0.02, turn: 1 + Double(turning - 5) * 0.04, brake: 1 + Double(brakes - 5) * 0.08) }
+    var feel: SkiMotion.Feel { feel(boost: false) }
+    /// With the code entered on this Mac, a race is over about 2% sooner.
+    static var boost = 0.064
+    func feel(boost: Bool) -> SkiMotion.Feel { .init(speed: 1 + Double(speed - 5) * 0.02 + (boost ? Self.boost : 0), turn: 1 + Double(turning - 5) * 0.04, brake: 1 + Double(brakes - 5) * 0.08) }
     var trickBonus: Double { 1 + Double(tricks - 5) * 0.06 }
 }
 
@@ -290,7 +293,7 @@ extension App {
         if state.running { leave() }
         o.begin(r, now); state.editing = false; hud.leaveScreen(); ski(.trail(r.trail), lift: false)
         guard state.running else { o.racing = false; return }
-        let m = world.motion; m.feel = type.feel; m.jumpScale = 1; world.tricks.bonus = type.trickBonus; world.tricks.window = 0.13
+        let m = world.motion; m.feel = type.feel(boost: Page.coinShop); m.jumpScale = 1; world.tricks.bonus = type.trickBonus; world.tricks.window = 0.13
         // Side by side across the start.
         let n = r.runs.count, i = r.runs.firstIndex { $0.id == o.me } ?? 0, gap = min(1.5, 9 / Double(max(n, 1)))
         m.place((m.x + (Double(i) - Double(n - 1) / 2) * gap, m.z), heading: 0, speed: m.speed)

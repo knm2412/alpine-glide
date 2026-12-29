@@ -33,6 +33,25 @@ func rideTypes() {
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 
+/// --boost [0.064]: how much sooner the same computer skier finishes with the code entered.
+func boostTest() {
+    if let b = opt("--boost").flatMap({ Double($0) }) { RideType.boost = b }
+    var gains: [Double] = []      // single runs vary with the line taken, so the average counts
+    for i in [8, 21, 40] { for k in [0, 1, 3] {
+        let t = [false, true].map { on -> Double in
+            var sum = 0.0
+            for wobble in 0..<3 {
+                let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); w.motion.feel = RideType.all[k].feel(boost: on); b.hand = Double(wobble) * 4 - 4; var t = 0.0
+                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60 }; sum += t
+            }
+            return sum / 3
+        }
+        let gain = (1 - t[1] / t[0]) * 100; gains.append(gain)
+        print("       ", Mountain.all[i].name, RideType.all[k].name, String(format: "%.1f s, with the code %.1f s: %.1f%% sooner", t[0], t[1], gain)); fflush(stdout)
+    } }
+    let mean = gains.reduce(0, +) / Double(gains.count); print(String(format: "%.1f%% sooner on average", mean), mean > 1.6 && mean < 2.4 ? "ALL PASSED" : "FAILED")
+}
+
 /// --bots 3 --code ABCDE [--seconds 300]: pretend players for a real room. They ski whatever the host starts.
 func bots() {
     let n = Int(opt("--bots")!)!, code = opt("--code")!, all = OnlineBot.crowd(n), end = CACurrentMediaTime() + Double(opt("--seconds") ?? "300")!
