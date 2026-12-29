@@ -143,7 +143,7 @@ Up to 10 players race down the same trail at the same time, each on their own Ma
 
 **Who wins:** you get points for your time and points for your score. With 5 players, 1st earns 5, 2nd earns 4, and so on, for each of the two. The most points wins the trail, and a tie goes to the faster time. After the first player finishes, the others have a minute. A scoreboard adds up points and wins for as long as the room is open.
 
-**Skis and boards:** each player picks a kind and a design.
+**Skis and boards:** each player picks a kind, and a design from the ones they own.
 
 | | Speed | Turning | Brakes | Tricks |
 | --- | --- | --- | --- | --- |

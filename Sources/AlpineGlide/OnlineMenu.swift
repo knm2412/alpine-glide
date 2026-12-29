@@ -20,6 +20,7 @@ extension HUD {
         if let r = o.card { resultCard(a, r, o); return }
         guard let room = o.room, o.status == .inRoom else { lobby(a, o); return }
         if o.adding { adder(a, g, room); return }
+        if o.choosing { closet(a, g); return }
         // The code, big enough to read out.
         text("Room code", CGPoint(x: a.minX, y: a.maxY - 16), 13, .semibold, dim)
         let code = NSAttributedString(string: o.code, attributes: [.font: NSFont.monospacedSystemFont(ofSize: 40, weight: .heavy), .foregroundColor: HUD.gold, .kern: 5]); code.draw(at: CGPoint(x: a.minX, y: a.maxY - 64))
@@ -60,16 +61,43 @@ extension HUD {
                 for n in 0..<10 { (n < b.value ? HUD.gold : NSColor(white: 1, alpha: 0.18)).setFill(); NSBezierPath(roundedRect: CGRect(x: x + CGFloat(n) * bw, y: y + 3, width: bw - 2, height: 8), xRadius: 1.5, yRadius: 1.5).fill() }
             }
         }
-        // The design you wear, lying down.
-        let d = CGRect(x: r.minX, y: top - h - 8 - 46, width: r.width, height: 46), k = g.profile.design(g.profile.skin); panel(d, 11, 0.72)
-        arrow(CGRect(x: d.minX + 6, y: d.minY + 6, width: 34, height: 34), "olBack", .design(-1), CGPoint(x: -1, y: 0), Page.skis.color); arrow(CGRect(x: d.maxX - 40, y: d.minY + 6, width: 34, height: 34), "olNext", .design(1), CGPoint(x: 1, y: 0), Page.skis.color)
+        // The design you wear, lying down. A click shows all of yours.
+        let d = CGRect(x: r.minX, y: top - h - 8 - 46, width: r.width, height: 46), k = g.profile.design(g.profile.skin)
+        option(d, "olCloset", .online(.closet(true)), Page.skis.color, selected: false, radius: 11)
+        text("See all yours", CGPoint(x: d.maxX - 16, y: d.midY - 8), 13, .bold, HUD.gold, align: 1)
         let long: CGFloat = 178
         for side in (ride == 1 ? [2] : [0, 1]) as [Int] {
             let wide: CGFloat = side == 2 ? 34 : 17
-            NSGraphicsContext.saveGraphicsState(); let m = NSAffineTransform(); m.translateX(by: d.minX + 52, yBy: side == 2 ? d.midY : d.midY + 10 - CGFloat(side) * 20); m.rotate(byDegrees: -90); m.concat()
+            NSGraphicsContext.saveGraphicsState(); let m = NSAffineTransform(); m.translateX(by: d.minX + 14, yBy: side == 2 ? d.midY : d.midY + 10 - CGFloat(side) * 20); m.rotate(byDegrees: -90); m.concat()
             (side == 2 ? boardPicture(k, small: true) : skiPicture(k, side, small: true)).draw(in: CGRect(x: -wide / 2, y: 0, width: wide, height: long)); NSGraphicsContext.restoreGraphicsState()
         }
-        text(k.name, CGPoint(x: d.minX + 52 + long + 14, y: d.midY - 9), 14, .bold)
+        text(k.name, CGPoint(x: d.minX + 14 + long + 14, y: d.midY - 9), 14, .bold)
+    }
+    /// Every design you own, sorted like the shop.
+    private func closet(_ a: CGRect, _ g: GameState) {
+        let p = g.profile, o = g.online, own = p.made.indices.map { Skin.custom + $0 }
+        let tabs = Skin.shelves.enumerated().map { i, s in (s.name, s.skins.filter { p.owned.contains($0) } + (i == 0 ? own : [])) } + [("Your own", own)], list = tabs[min(o.shelf, tabs.count - 1)].1
+        heading(a, a.maxY - 28, gear("Pick your skis", "Pick your board")); button(CGRect(x: a.maxX - 100, y: a.maxY - 32, width: 100, height: 36), "olDone", .closet(false), "Done", Self.go, selected: true)
+        button(CGRect(x: a.maxX - 226, y: a.maxY - 32, width: 118, height: 36), "olMore", .more, "Get more", Page.skis.color)
+        let tw = min((a.width - 8 * CGFloat(tabs.count - 1)) / CGFloat(tabs.count), 190)
+        for (i, t) in tabs.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(i) * (tw + 8), y: a.maxY - 84, width: tw, height: 40); option(r, "olShelf\(i)", .online(.shelf(i)), Page.skis.color, selected: o.shelf == i, radius: 9)
+            text(t.0, CGPoint(x: r.minX + 14, y: r.midY - 8), 14, .bold); text("\(t.1.count)", CGPoint(x: r.maxX - 12, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1)
+        }
+        let gap: CGFloat = 12, view = CGRect(x: a.minX, y: a.minY, width: a.width, height: a.height - 98), cols = 6, rows = (list.count + cols - 1) / cols, more = rows > 3, cw = (a.width - gap * CGFloat(cols - 1)) / CGFloat(cols), ch = min(view.height / (more ? 3.25 : 3) - gap, 158)
+        if list.isEmpty { text("You have none of these yet.", CGPoint(x: view.midX, y: view.midY + 6), 18, .bold, align: 0.5); text("Buy or make some in the shop with the coins you earn from tricks.", CGPoint(x: view.midX, y: view.midY - 18), 13, .medium, dim, align: 0.5) }
+        NSGraphicsContext.saveGraphicsState(); defer { NSGraphicsContext.restoreGraphicsState() }
+        scrolls(view, rows: rows, ch, gap) { id in list.firstIndex { "olSkin\($0)" == id }.map { $0 / cols } }
+        for (n, id) in list.enumerated() {
+            let r = CGRect(x: a.minX + CGFloat(n % cols) * (cw + gap), y: view.maxY + scroll - CGFloat(n / cols) * (ch + gap) - ch, width: cw, height: ch); if more && !r.intersects(view) { continue }
+            let k = p.design(id); option(r, "olSkin\(id)", .online(.design(id)), Page.skis.color, selected: id == p.skin, radius: 12); if more { hits[hits.count - 1].rect = r.intersection(view) }
+            let room = r.height - 46, long = r.width - 20, part = Self.shown(board), w = min(long / part * (board ? 0.225 : 0.205), board ? room : room / 2 - 2)
+            for side in (board ? [2] : [0, 1]) as [Int] {
+                NSGraphicsContext.saveGraphicsState(); let m = NSAffineTransform(); m.translateX(by: r.minX + 10, yBy: r.maxY - 9 - room / 2 + (side == 2 ? 0 : (0.5 - CGFloat(side)) * (w + 4))); m.rotate(byDegrees: -90); m.concat()
+                shopPicture(k, side).draw(in: CGRect(x: -w / 2, y: 0, width: w, height: long)); NSGraphicsContext.restoreGraphicsState()
+            }
+            text(k.name, CGPoint(x: r.midX, y: r.minY + 12), k.name.count > 13 ? 12 : 13, .semibold, align: 0.5); if id == p.skin { check(CGPoint(x: r.maxX - 21, y: r.maxY - 20)) }
+        }
     }
     private func queue(_ r: CGRect, _ room: OnlineRoom, _ o: Online) {
         let rh: CGFloat = 34, most = 8, box = CGRect(x: r.minX, y: r.maxY - 36 - rh * CGFloat(most) - 6, width: r.width, height: 36 + rh * CGFloat(most) + 6); panel(box, 12, 0.72)

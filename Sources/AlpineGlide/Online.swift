@@ -20,7 +20,7 @@ struct RideType {
 }
 
 enum OnlineHit {
-    case make, join, leave, copy, name, type(Int), design(Int), ready, start
+    case make, join, leave, copy, name, type(Int), closet(Bool), shelf(Int), more, design(Int), ready, start
     case adder(Bool), grade(Grade), add(Int), drop(Int), move(Int, Int), closeResult, typed, cancelTyping
 }
 
@@ -50,7 +50,7 @@ final class Online {
     var status = Status.off, code = "", me = 0, room: OnlineRoom?
     var note = ""                                  // why the last thing did not work
     var typing: Field?, typed = "", next: OnlineHit?      // the open text box, and what to do once a name is chosen
-    var adding = false, grade = Grade.medium, copiedAt = -10.0
+    var adding = false, choosing = false, shelf = 0, grade = Grade.medium, copiedAt = -10.0
     var card: OnlineRoom.Result?                   // the result on show until it is closed
     var name: String, key: String, types: [Int]    // the chosen type of skis, and of board
     // The race you are in.
@@ -102,7 +102,7 @@ final class Online {
         }
     }
     private func close() { timer?.invalidate(); timer = nil; socket?.cancel(with: .normalClosure, reason: nil); socket = nil }
-    private func drop(_ why: String) { close(); status = .off; room = nil; note = why; adding = false; card = nil }
+    private func drop(_ why: String) { close(); status = .off; room = nil; note = why; adding = false; choosing = false; card = nil }
     func leave() { drop("") }
     func send(_ m: [String: Any]) { if let s = socket, let d = try? JSONSerialization.data(withJSONObject: m), let x = String(data: d, encoding: .utf8) { s.send(.string(x)) { _ in } } }
 
@@ -128,7 +128,7 @@ final class Online {
         case "room":
             var r = OnlineRoom(max: m.max ?? 0, host: m.host, players: (m.players ?? []).filter { $0.left.count == 3 && $0.right.count == 3 && RideType.all.indices.contains($0.type) }, queue: (m.queue ?? []).filter { Mountain.all.indices.contains($0.trail) }, race: m.race, result: m.result)
             if let q = r.race, !Mountain.all.indices.contains(q.trail) { r.race = nil }
-            if let x = r.result, x.n != room?.result?.n, room != nil, Mountain.all.indices.contains(x.trail) { card = x; adding = false }
+            if let x = r.result, x.n != room?.result?.n, room != nil, Mountain.all.indices.contains(x.trail) { card = x; adding = false; choosing = false }
             endsAt = r.race?.left.map { CACurrentMediaTime() + $0 }
             room = r; status = .inRoom
         default: break
@@ -138,7 +138,7 @@ final class Online {
     // MARK: race
     /// A new race you have not been in yet.
     var waiting: OnlineRoom.Race? { room?.race.flatMap { r in r.n != raceN && r.runs.contains { $0.id == me && !$0.ended } ? r : nil } }
-    func begin(_ r: OnlineRoom.Race, _ now: Double) { racing = true; raceN = r.n; goAt = now + r.wait; finishedAt = nil; sentAt = 0; quitAt = -10; finalScore = 0; tracks = [:]; labels = []; card = nil; adding = false; typing = nil }
+    func begin(_ r: OnlineRoom.Race, _ now: Double) { racing = true; raceN = r.n; goAt = now + r.wait; finishedAt = nil; sentAt = 0; quitAt = -10; finalScore = 0; tracks = [:]; labels = []; card = nil; adding = false; choosing = false; typing = nil }
     /// Where your skis are, a dozen times a second.
     func tell(_ w: World, _ now: Double) {
         guard now - sentAt > 1 / 12.5, let d = packet(w, now) else { return }; sentAt = now
@@ -215,9 +215,10 @@ extension App {
         case .copy: NSPasteboard.general.clearContents(); NSPasteboard.general.setString(o.code, forType: .string); o.copiedAt = CACurrentMediaTime()
         case .name: o.typing = .name; o.typed = o.name; hud.leaveScreen()
         case .type(let k): o.types[p.ride] = k; o.save(); o.wear(ride: p.ride, skin: p.design(p.skin))
-        case .design(let by):       // through the designs you own
-            let own = p.owned.sorted() + p.made.indices.map { Skin.custom + $0 }, i = own.firstIndex(of: p.skin) ?? 0
-            state.profile.skin = own[(i + by + own.count) % own.count]; applyProfile(); saveProfile(); wearOnline()
+        case .closet(let on): o.choosing = on; o.shelf = 0; hud.scroll = 0; hud.leaveScreen()
+        case .shelf(let i): o.shelf = i; hud.scroll = 0
+        case .more: o.choosing = false; if state.page != .skis { choose(.page(.skis)) }
+        case .design(let i): guard p.has(i) else { return }; state.profile.skin = i; applyProfile(); saveProfile(); wearOnline()
         case .ready: o.send(["t": "ready", "on": !(o.mine?.ready ?? false)])
         case .start: o.send(["t": "start"])
         case .adder(let on): o.adding = on; hud.leaveScreen()

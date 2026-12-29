@@ -32,7 +32,7 @@ extension HUD {
             .draw(at: CGPoint(x: 60, y: H - 116))
 
         warm()
-        if g.page != .jumping && g.page != .flying && (g.page != .skis || g.editing) { scrollEnd = 0 }
+        if g.page != .jumping && g.page != .flying && (g.page != .skis || g.editing) && !(g.page == .online && g.online.choosing) { scrollEnd = 0 }
         gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
         let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.shown.count) - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
@@ -161,8 +161,8 @@ extension HUD {
     }
     private static func key(_ k: Skin, _ side: Int, _ small: Bool) -> String { side == 2 ? "board \(k.left) \(k.right) \(k.pattern) \(small)" : "\(side == 0 ? k.left : k.right) \(k.pattern) \(small)" }
     /// How much of the skis or the board shows in the shop, from the tip.
-    private static func shown(_ board: Bool) -> CGFloat { board ? 0.66 : 0.52 }
-    private func shopPicture(_ k: Skin, _ side: Int) -> NSImage {
+    static func shown(_ board: Bool) -> CGFloat { board ? 0.66 : 0.52 }
+    func shopPicture(_ k: Skin, _ side: Int) -> NSImage {
         let key = "shop " + Self.key(k, side, true); if let c = skiPictures[key] { return c }; let p = Self.paintShop(k, side); skiPictures[key] = p; return p
     }
     private static func paintShop(_ k: Skin, _ side: Int) -> NSImage { side == 2 ? paintBoard(k, small: true, part: shown(true)) : paintSki(k, side, small: true, part: shown(false)) }

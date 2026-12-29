@@ -67,7 +67,7 @@ final class OnlineDemo {
         r.queue = (many ? [25, 2, 40, 13, 30, 8, 45, 17] : [25, 2, 40]).enumerated().map { .init(n: $0.offset + 1, trail: $0.element, by: r.players[$0.offset % r.players.count].name) }
         if kind == "result" { let n = r.players.count; o.card = .init(n: 1, trail: 25, winner: 1, rows: r.players.enumerated().map { i, p in .init(id: p.id, name: p.name, time: i == n - 1 ? nil : 171.42 + Double(i * i) * 2.3, score: 4200 - i * 390, timePoints: i == n - 1 ? 0 : n - i, scorePoints: n - i, total: i == n - 1 ? n - i : 2 * (n - i)) }.sorted { $0.total > $1.total }) }
         if ["start", "race", "down"].contains(kind) { r.race = .init(n: 1, trail: Int(opt("--trail") ?? "0")!, wait: 0, left: nil, runs: r.players.map { .init(id: $0.id, time: nil, score: 0, ended: false) }) }
-        o.room = r; o.status = .inRoom; o.adding = kind == "add"
+        o.room = r; o.status = .inRoom; o.adding = kind == "add"; o.choosing = kind == "closet"; if kind == "closet" { g.profile.owned = Set(0..<(Int(opt("--own") ?? "") ?? 40)); g.profile.made = [[4, 5, 7], [1, 2, 3]] }
         if let q = r.race { o.begin(q, 0); for (i, b) in bots.enumerated() { b.w.trail = q.trail; b.w.terrain = Mountain.all[q.trail].terrain; b.start(i, of: bots.count + 1) } }
     }
     /// The others ski too, and their messages go through the same steps as real ones.
@@ -118,7 +118,8 @@ final class OnlineFlow {
             if !clicked { bots[0].o.send(["t": "drop", "n": r!.queue[0].n]); clicked = press("olDone"); since = now } else if t > 0.8 {
                 say(r!.queue.count == 3, "Players can add trails but not delete them"); let q = r!.queue[0], k = r!.queue.first { $0.trail == 25 }!; say(press("olDown\(q.n)") && press("olUp\(r!.queue[2].n)") && press("olDrop\(k.n)"), "The host has buttons to move and delete"); on(now) }
         case 5: guard r!.queue.count == 2, t > 0.5 else { return }
-            if !clicked { app.choose(.gear(1)); app.choose(.online(.type(1))); clicked = true; since = now } else if o.mine?.type == 4 { say(true, "Everyone sees the board you picked"); app.choose(.gear(0)); app.choose(.online(.type(0))); on(now) }
+            if !clicked { let was = app.state.profile; app.state.profile.owned = [0, 3]; app.choose(.online(.closet(true))); let open = o.choosing; app.choose(.online(.design(3))); let wore = app.state.profile.skin == 3; app.choose(.online(.design(9))); say(open && wore && app.state.profile.skin == 3, "All your designs on one page, and only yours can be worn"); app.choose(.online(.closet(false))); app.state.profile.owned = was.owned; app.state.profile.skin = was.skin
+                app.choose(.gear(1)); app.choose(.online(.type(1))); clicked = true; since = now } else if o.mine?.type == 4 { say(true, "Everyone sees the board you picked"); app.choose(.gear(0)); app.choose(.online(.type(0))); on(now) }
         case 6: guard o.mine?.type == 0, t > 0.4 else { return }; if !clicked { clicked = press("olStart") } else if o.racing { heldZ = w.motion.z; say(w.trail == r!.race!.trail && w.motion.feel != nil, "The race loads \(Mountain.all[w.trail ?? 0].name) for you"); on(now) }
         case 7: if now < o.goAt - 0.1 { if w.motion.z != heldZ { moved = true } } else if now > o.goAt + 3 { say(!moved && w.motion.z < heldZ - 10, "Everyone is held until Go"); on(now) }
         case 8: seen = max(seen, w.rivals.count); guard now > o.goAt + 7 else { return }

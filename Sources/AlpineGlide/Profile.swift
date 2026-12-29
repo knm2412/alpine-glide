@@ -218,6 +218,7 @@ struct Profile: Codable {
         guard coins >= Skin.makePrice else { return Skin.makePrice - coins }
         coins -= Skin.makePrice; made.append(mine); skin = Skin.custom + made.count - 1; return 0
     }
+    func has(_ i: Int) -> Bool { i >= Skin.custom ? made.indices.contains(i - Skin.custom) : owned.contains(i) }
     func design(_ i: Int) -> Skin {
         if Skin.all.indices.contains(i) { return Skin.all[i] }
         let n = i - Skin.custom, d = made.indices.contains(n) ? made[n] : mine
