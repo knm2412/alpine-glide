@@ -194,7 +194,7 @@ struct Profile: Codable {
     var steering = 1, jump = 1, catching = 0, slowmo = 1, view = 0, quality = 1, numbers = 0, sound = 1
     var learned: Set<String> = []
     var best = 0, topSpeed = 0.0, longestAir = 0.0, distance = 0.0, caught = 0, wipeouts = 0, bestHills = 0, bestTraining = 0
-    // Coins are earned with points, or come from the coin shop, and buy skis.
+    // Coins are earned with points, or come from the coin shop where there is one, and buy skis.
     var coins = 0, spare = 0, owned: Set<Int> = [0]
     static let pointsPerCoin = 25, mostCoins = 999_999_999
     // The prices are pretend. The game has no way to pay, and a click just adds the coins.

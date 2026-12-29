@@ -6,7 +6,10 @@ enum Page: Int, CaseIterable {
     // Learn, play, your own things, then the rest.
     case school, training, ski, trails, jumping, flying, skis, coins, flags, stats, settings, quit
     var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
-    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings]     // the others start a run straight away
+    /// The coin shop is off unless this Mac has been told to show it. Everyone else earns coins by playing.
+    static let coinShop = UserDefaults.standard.bool(forKey: "coinShop")
+    static let shown = allCases.filter { $0 != .coins || coinShop }
+    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings].filter { $0 != .coins || coinShop }     // the others start a run straight away
     var color: NSColor {
         let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
@@ -31,22 +34,22 @@ extension HUD {
         warm()
         if g.page != .jumping && g.page != .flying && (g.page != .skis || g.editing) { scrollEnd = 0 }
         gearButton(CGRect(x: 612, y: H - 98, width: 330, height: 54), g)
-        let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.allCases.count) - 8)
+        let oh: CGFloat = min(58, (H - 240) / CGFloat(Page.shown.count) - 8)
         let x = CGRect(x: W - 48 - 112, y: H - 92, width: 112, height: 42)
         option(x, "home", .home, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: false, radius: 21)
         let cross = NSBezierPath(); for k in [CGFloat(-1), 1] { cross.move(to: CGPoint(x: x.minX + 19, y: x.midY - 6 * k)); cross.line(to: CGPoint(x: x.minX + 31, y: x.midY + 6 * k)) }
         cross.lineWidth = 3; cross.lineCapStyle = .round; NSColor.white.setStroke(); cross.stroke()
         text("Close", CGPoint(x: x.minX + 43, y: x.midY - 11), 17, .bold)
-        // Your coins. Clicking them opens the coin shop.
+        // Your coins. Clicking them opens the coin shop, if there is one.
         let full = coinWidth(g.profile.coins, 24), size = 24 * min(1, (x.minX - 12 - 954 - 28) / full), purse = CGRect(x: x.minX - 12 - full * size / 24 - 28, y: x.minY, width: full * size / 24 + 28, height: x.height)
-        option(purse, "purse", .page(.coins), Page.coins.color, selected: false, radius: 21)
+        if Page.coinShop { option(purse, "purse", .page(.coins), Page.coins.color, selected: false, radius: 21) }
         coins(g.profile.coins, CGPoint(x: purse.maxX - 14, y: purse.midY - size * 0.62), size, align: 1)
         if let q = paid {        // the coins just added float down from the total
             let t = CACurrentMediaTime() - q.at
             if t < 1.6 { text("+\(q.coins.formatted())", CGPoint(x: purse.maxX - 14, y: purse.minY - 26 - 10 * CGFloat(1 - exp(-t * 6))), 20, .heavy, HUD.gold.withAlphaComponent(CGFloat(min(1, (1.6 - t) / 0.5))), align: 1) } else { paid = nil }
         }
-        for p in Page.allCases {
-            let r = CGRect(x: 60, y: H - 158 - CGFloat(p.rawValue + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
+        for (n, p) in Page.shown.enumerated() {
+            let r = CGRect(x: 60, y: H - 158 - CGFloat(n + 1) * (oh + 8), width: 268, height: oh), id = "page\(p.rawValue)", open = g.page == p
             option(r, id, .page(p), p.color, selected: open)
             let t = NSAttributedString(string: name(p), attributes: [.font: NSFont.systemFont(ofSize: 22, weight: .bold), .foregroundColor: NSColor.white])
             t.draw(at: CGPoint(x: r.minX + 22 + 8 * (heat[id] ?? 0), y: r.midY - t.size().height / 2))
@@ -344,7 +347,7 @@ extension HUD {
     /// The shop: a tab for each shelf of designs, and one for your own. Skis and snowboard share them all.
     private func shopPage(_ a: CGRect, _ g: GameState) {
         let p = g.profile, yours = g.shelf >= Skin.yours, rate = "Every \(Profile.pointsPerCoin) points earns 1 coin", tabs = Skin.shelves.map(\.name) + ["Your own"], tw = min((a.width - 8 * CGFloat(tabs.count - 1)) / CGFloat(tabs.count), 190)
-        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. Visit the Coin Shop" : "\(gear("Your skis", "Your snowboards")). \(rate)")
+        heading(a, a.maxY - 28, g.short > 0 ? "\(Skin.all[g.shortSkin].name) needs \(g.short.formatted()) more coins. \(Page.coinShop ? "Visit the Coin Shop" : "Do tricks to earn them")" : "\(gear("Your skis", "Your snowboards")). \(rate)")
         for (i, name) in tabs.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i) * (tw + 8), y: a.maxY - 82, width: tw, height: 40)
             option(r, "shelf\(i)", .shelf(i), Page.skis.color, selected: g.shelf == i, radius: 9)
@@ -455,7 +458,7 @@ extension HUD {
         let b = CGRect(x: r.maxX + 8, y: r.minY, width: w, height: 46)
         option(b, "unmade", .make(false), color, selected: false); text("Back", CGPoint(x: b.midX, y: b.midY - 12), 19, .bold, align: 0.5)
         let short = Skin.makePrice - p.coins
-        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it. Visit the Coin Shop" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
+        text(had ? "You already have this one" : short > 0 ? "You need \(short.formatted()) more coins to save it. \(Page.coinShop ? "Visit the Coin Shop" : "Do tricks to earn them")" : "Saving keeps it for good, on skis and snowboard", CGPoint(x: x, y: r.minY - 26), 14, .semibold, g.short > 0 && !had ? HUD.gold : dim)
     }
     private func flagArt(_ p: CGPoint, _ c: F3, _ style: Float, _ k: CGFloat) {
         NSColor(white: 0.9, alpha: 1).setFill(); CGRect(x: p.x, y: p.y, width: 3, height: 74 * k).fill()

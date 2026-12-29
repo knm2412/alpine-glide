@@ -200,10 +200,14 @@ final class Autoplay {
         let s = app.state, hud = app.hud, pad = app.pad!, was = s.profile, frame = pad.frame; pad.frame = CGRect(x: 0, y: 0, width: 1470, height: 956); app.choose(.enter); s.profile.coins = 0; hud.mouse = nil; hud.focus = nil
         func draw() { let b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b) }
         func press(_ id: String) -> Bool { draw(); guard let h = hud.hits.first(where: { $0.id == id }) else { return false }; app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true); return true }
+        if !Page.coinShop {
+            let clicked = press("purse") || press("page\(Page.coins.rawValue)"); app.choose(.page(.coins)); app.choose(.pack(5)); say(!clicked && s.page != .coins && s.profile.coins == 0, "No coin shop here, and no way into it")
+        } else {
         let opened = press("purse") && s.page == .coins; var sum = 0, right = true
         for i in Profile.packs.indices { right = press("pack\(i)") && right; sum += Profile.packs[i].coins; right = right && s.profile.coins == sum }
         s.profile.coins = Profile.mostCoins - 5; right = press("pack5") && right && s.profile.coins == Profile.mostCoins; draw()
         say(opened && right, "Coin shop: \(Profile.packs.count) packs, \(sum.formatted()) coins, and a full purse stays full")
+        }
         for (p, n) in [(Page.jumping, JumpSite.all.count), (.flying, WingSite.all.count)] {
             app.choose(.page(p)); var seen = Set<String>(), steps = 0; draw(); let top = hud.scroll == 0 && hud.scrollEnd > 0
             while steps < 200 { for h in hud.hits where h.id.hasPrefix("sport") { seen.insert(h.id) }; if hud.scroll >= hud.scrollEnd { break }; pad.scrollWheel(with: NSEvent(cgEvent: CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -60, wheel2: 0, wheel3: 0)!)!); draw(); steps += 1 }
@@ -474,6 +478,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         case .enter: state.title = false; hud.leaveScreen()
         case .page(.ski): state.page = nil; ski(.free); return
         case .page(.training): state.page = nil; ski(.training); return
+        case .page(.coins) where !Page.coinShop, .pack where !Page.coinShop: return
         case .page(.quit): saveProfile(); NSApp.terminate(nil); return
         case .home: goHome(); return
         case .page(let p): state.page = state.page == p ? nil : p; state.editing = false; state.short = 0; state.shelf = 0; hud.scroll = 0
