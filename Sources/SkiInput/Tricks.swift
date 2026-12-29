@@ -87,6 +87,7 @@ public final class TrickEngine {
     public var enabled = true
     /// A snowboard has tricks of its own, read from what the front and back fingers do.
     public var board = false
+    public var bonus = 1.0          // points for air tricks are multiplied by this
     public var window = 0.15                    // seconds either side of the perfect moment
 
     static let swipe = 13.0, minAir = 0.55, poseTime = 0.22
@@ -187,7 +188,7 @@ public final class TrickEngine {
             // Bumpy ground can come up early. The first turn always gets time to finish.
             if q.done < 1 { q.rate = min(max(q.rate, (1 - q.done) / max(m.airLeft - 0.2, 0.05)), max(q.rate, 4)) }
             if !both { q.loose = true; q.held = false }      // one finger is enough: they rarely leave at the same moment
-            let window = board ? self.window * 0.9 : self.window       // a board has to be caught a touch more exactly
+            let window = board && m.feel == nil ? self.window * 0.9 : self.window       // a board has to be caught a touch more exactly
             reach = min(max(window, window * 1.35 * min(dt / max(fdt, 0.001), 1)), 0.42 / q.rate)      // without slow motion there is less real time to react, so allow a little more
             rot = q
             if fresh { tryCatch(q, m) } else if q.held && q.done >= q.done.rounded() && q.done.rounded() >= 1 { caught(q, .good) }
@@ -312,7 +313,7 @@ public final class TrickEngine {
             a.trick.isSpin ? (a.trick == .spin ? "\(a.turns * 360) Spin" : (a.trick == .frontside ? "Frontside " : "Backside ") + "\(a.turns * 360)") : (a.turns == 2 ? "Double " : a.turns >= 3 ? "Triple " : "") + a.trick.name
         }
         let sum = air.reduce(0) { $0 + $1.trick.points * $1.turns * ($1.perfect ? 3 : 2) / 2 }
-        score(TrickResult(tricks: air.map { $0.trick }, title: names.joined(separator: " + "), points: sum * air.count * (m.offRamp ? 3 : 2) / 2, perfect: air.contains { $0.perfect }))
+        score(TrickResult(tricks: air.map { $0.trick }, title: names.joined(separator: " + "), points: Int((Double(sum * air.count * (m.offRamp ? 3 : 2) / 2) * bonus).rounded()), perfect: air.contains { $0.perfect }))
     }
 
     // MARK: snow

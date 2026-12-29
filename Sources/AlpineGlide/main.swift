@@ -30,6 +30,7 @@ func snapshot(_ path: String) throws {
     let tex = r.device.makeTexture(descriptor: x)!, frames = Int(Double(opt("--seconds") ?? "6")! * 60), pose = opt("--pose") ?? "carve"
     var gpu = 0.0, handAt = 0.0
     var noseLow = 9 as Float, noseIn = 0
+    let online = opt("--online").map { OnlineDemo($0, g) }; if g.online.racing { w.restart(); w.motion.feel = .init() }
     for i in 0..<frames {
         let t = Double(i) / 60, s = sin(t * 1.5) * 17
         var f = [Finger(id: 1, pos: .init(46, 37)), Finger(id: 2, pos: .init(76, 37))]
@@ -67,6 +68,7 @@ func snapshot(_ path: String) throws {
         if args.contains("--focus") && i == frames - 60 { w.toggleFocus() }; w.runFocus(1 / 60)
         if let q = opt("--crash").flatMap({ Double($0) }), i == Int(q * 60) { w.tricks.hitTree(w.motion) }
         w.tracker.update(f, at: t); w.step(w.tracker.advance(to: t), dt: dt); school?.saw(w.tricks.result)
+        online?.step(w, Double(dt))
         if args.contains("--nose"), i > 60, w.motion.rail == nil, w.motion.crash == 0 { noseLow = min(noseLow, w.noseGap); if w.noseGap < 0 { noseIn += 1 }; if i == frames - 1 { print(String(format: "nose: lowest %.3f m, in the snow for %d of %d frames", noseLow, noseIn, frames)) } }
         if let q = opt("--watch") { let o = (opt("--from") ?? "9,2,-9").split(separator: ",").map { Float($0)! }; w.watchLift(top: q == "top", from: F3(o[0], o[1], o[2])) }
         if i > frames - 130 {
@@ -85,6 +87,7 @@ func snapshot(_ path: String) throws {
         let a = CACurrentMediaTime(); for _ in 0..<239 { r.draw(w, to: tex) }; r.draw(w, to: tex, wait: true)
         let s = (CACurrentMediaTime() - a) / 240; print(String(format: "best %.1f ms on the GPU,", r.best), terminator: " "); print(String(format: "bench %.1f ms a frame, %.0f fps at %.2fx", s * 1000, 1 / s, r.renderScale)); return
     }
+    if let p = online?.placing, !p.isEmpty { print(p) }
     print(String(format: "trail time %.1f, finished %d", w.trailTime, w.finished ? 1 : 0))
     print("rail", w.motion.rail.map { "\($0.kind)" } ?? "-", "poles", w.motion.poles.out, "clear", w.motion.clearance)
     print(String(format: "z %.1f, off trail %.1f, flags hit %d, bend %.2f, crash %.2f, last %@", w.motion.z, w.motion.x - Snow.pathCenter(w.motion.z), w.flagHits, w.flagBend, w.motion.crash, w.lastTrick?.result.title ?? "-"))
@@ -314,6 +317,8 @@ if args.contains("--targets") { targets(); exit(0) }
 if args.contains("--sounds") { rideSounds(); exit(0) }
 if args.contains("--edges") { edges(); exit(0) }
 if args.contains("--ends") { ends(); exit(0) }
+if args.contains("--types") { rideTypes(); exit(0) }
+if args.contains("--bots") { bots() }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }
 } else {

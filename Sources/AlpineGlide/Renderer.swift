@@ -125,7 +125,7 @@ final class Renderer {
             DispatchQueue.main.async { if let s = self { s.gpuMS += (ms - s.gpuMS) * (s.gpuMS == 0 ? 1 : 0.08) } }
         }
         var u = uniforms(w)
-        let instances = w.scenery() + [w.board ? [] : (0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails() + w.chairs + w.sportParts + [w.board ? [Inst(m: w.skiMat[0], color: w.skiColors[0])] : []] + w.drawPenguins()
+        let instances = w.scenery() + [(w.board ? [] : (0..<2).map { Inst(m: w.skiMat[$0], color: w.skiColors[$0]) }) + w.rivalInsts(2)] + w.gates() + [w.poleMat.enumerated().map { Inst(m: $0.element, color: F4(w.skiColors[$0.offset].xyz, 1)) }] + w.rails() + w.chairs + w.sportParts + [(w.board ? [Inst(m: w.skiMat[0], color: w.skiColors[0])] : []) + w.rivalInsts(1)] + w.drawPenguins()
         let ib = instances.map { a in device.makeBuffer(bytes: a.isEmpty ? [Inst(m: .init(), color: .zero)] : a, length: max(a.count, 1) * MemoryLayout<Inst>.stride, options: .storageModeShared)! }
         let UL = MemoryLayout<Uniforms>.stride
         // Trees are the heaviest thing here, so draw only those that can be seen or can cast a shadow in view.

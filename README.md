@@ -4,7 +4,7 @@ A skiing game for the MacBook trackpad. Each finger is a ski
 
 Alpine Glide is a fun game for all ages where you can ski different mountains and slopes of different difficulties and heights.
 
-**Status:** finished. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, launch off ski jumps, fly a small parachute through rings, and learn tricks in Ski School.
+**Status:** finished. You can free ski, ride a chairlift up 48 real mountains and race down them, grind rails, launch off ski jumps, fly a small parachute through rings, race up to nine friends online, and learn tricks in Ski School.
 
 ![Skiing down to Zermatt, with two fingers steering the two skis](docs/skiing.jpg)
 
@@ -133,6 +133,31 @@ A small parachute, 24 courses from Valfréjus to Valdez, and rings to fly throug
 - **Jump:** throw both fingers forward and off, from the snow or in mid-air
 - **Tricks:** after a jump, swipe, let go, and catch it as usual. Steering comes back as soon as you catch it. Landing in the middle of a trick is a wipeout.
 
+## Multiplayer
+Up to 10 players race down the same trail at the same time, each on their own Mac. Everyone needs version 1.9 or newer and the internet.
+
+1. One player clicks **Multiplayer > Make a room** and becomes the host. The room gets a 5-letter code.
+2. Everyone else clicks **Join a room** and types the code.
+3. Anyone can add trails to the list, which shows how difficult each one is. The host can move them, delete them, and starts the next one.
+4. You see the others on the snow with their names, and everyone's place and score.
+
+**Who wins:** you get points for your time and points for your score. With 5 players, 1st earns 5, 2nd earns 4, and so on, for each of the two. The most points wins the trail, and a tie goes to the faster time. After the first player finishes, the others have a minute. A scoreboard adds up points and wins for as long as the room is open.
+
+**Skis and boards:** each player picks a kind and a design.
+
+| | Speed | Turning | Brakes | Tricks |
+| --- | --- | --- | --- | --- |
+| All-Mountain skis | 6 | 5 | 5 | 4 |
+| Racer skis | 8 | 4 | 5 | 3 |
+| Twin Tip skis | 5 | 5 | 3 | 7 |
+| All-Mountain board | 5 | 6 | 4 | 5 |
+| Carver board | 6 | 8 | 4 | 2 |
+| Freestyle board | 4 | 5 | 3 | 8 |
+
+Each has 20 in total, so none is simply better. The same computer skier finishes within about 4% on all six. In a race there is no slow motion, no focus and no poles, and jump height and catch timing are the same for everyone.
+
+The server sees the player name you type, a random number for your Mac, and what happens in the race. It keeps nothing once a room is empty.
+
 ## Start screen
 
 The title screen leads here. The Close button at the top right goes back to it, and so does Esc.
@@ -141,6 +166,7 @@ The title screen leads here. The Close button at the top right goes back to it, 
 - **Training:** an endless park where the aim is to get as far as you can. The first crash ends the run and shows your metres, and your best distance is kept. Three jumps side by side, small (green flag), medium (orange) and big (red), then three rails side by side, over and over. Rails are easier to get onto and balance on here. Watch out for the penguins: three in a row that waddle side to side until you get near, then run straight at you. Turn late to get around them, or throw your fingers to jump over them for bonus points
 - **Free Ski:** an endless run
 - **Trails:** 48 real mountains, 12 each in Green Circle, Blue Square, Black Diamond and Double Black Diamond, from Levi to Zermatt to Chamonix, shown with their country. The ratings, bends and steepness are the game's own take on each place, not surveyed terrain
+- **Multiplayer:** race your friends online
 - **Skis:** 300 designs to buy with coins, all together in one tab you scroll with two fingers, or sorted into Classic, Animals, Nature, Fun and Wild, and a maker for painting your own. Skis and snowboard share them, so buying one gives you both. Saving a pair costs 10,000 coins and adds it to your skis for good. The wildest patterns, such as flames, penguins, pizza and galaxy, are only in the shop
 - **Flags:** 24 designs, including country flags
 - **Stats:** best score, top speed, longest air and more
@@ -201,3 +227,6 @@ The trackpad test saves its measurements to `TestResults/latest.json`, and the s
 - `Sources/SkiInput`: finger tracking, ski controls, motion, tricks, lessons and the trackpad test. No UI.
 - `Sources/AlpineGlide`: the app, Metal renderer and on-screen panels.
 - `Sources/SelfTest`: automated tests for `SkiInput`.
+- `server`: the multiplayer server, for Cloudflare Workers. `room.js` has the rules, and `sh server/test.sh` checks them. Publish your own with `npx wrangler deploy` in that folder, then start the game with `-onlineServer wss://your-address`.
+
+Multiplayer tests: `--autoplay --online` plays a whole race with nine pretend players on the real server, `--types` checks that no kind of skis or board is better, and `--bots 3 --code ABCDE` sends pretend players into a room of yours.

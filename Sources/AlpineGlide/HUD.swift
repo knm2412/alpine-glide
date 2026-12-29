@@ -17,6 +17,7 @@ final class GameState {
     var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
     var lastMetres = 0            // furthest in Training before this run
     var lastBest: Double?         // best time on this trail before the run just finished
+    let online = Online(saves: !CommandLine.arguments.contains("--autoplay") && !CommandLine.arguments.contains("--snapshot"))
     var resetAsk = false          // the school's reset button has been clicked once
     var code: String?, codeWrong = false      // what is typed in the code box, while it is open
     var title = true              // still on the title screen
@@ -66,7 +67,9 @@ final class HUD {
         for s in 0..<2 {
             if t.control.down[s] { trail[s].append(CGPoint(x: t.raw[s].x, y: t.raw[s].y)); if trail[s].count > 40 { trail[s].removeFirst() } } else { trail[s] = [] }
         }
-        guard g.running else { if g.paused { pauseCard(size, w, g) } else if g.title { title(size, g) } else { menu(size, w, g) }; return }
+        guard g.running else {
+            defer { typeBox(size, g) }
+            if g.paused { pauseCard(size, w, g) } else if g.title { title(size, g) } else { menu(size, w, g) }; return }
         if let t = w.ride, let i = w.trail { lift(size, Mountain.all[i], CGFloat(t / World.rideTime), w.gondola); return }
         // A quick white-out hides the jump back to the start.
         let fade = 1 - CGFloat(w.time - w.restartedAt) / 0.45
@@ -76,6 +79,7 @@ final class HUD {
         if w.sport != nil { sportHUD(size, w, g, m); return }
         catchRing(size, w, Double(w.time))
         let T = H - inset
+        if g.online.racing { raceHUD(size, w, g); if g.showPanels && CACurrentMediaTime() >= g.online.goAt { stats(CGPoint(x: W - 24, y: 24), w, m, numbers: g.profile.numbers == 1) }; return }
         let top = CGPoint(x: W / 2, y: T - 36), keys: String
         switch g.mode {
         case .test:
@@ -219,7 +223,7 @@ final class HUD {
         text(w.focusing ? "Focus" : k > 0.99 ? "E  Focus" : "Focus charging", CGPoint(x: p.x, y: p.y + 15), 14, .bold, c, align: 0.5)
     }
     /// The dot shows how far over you are. Slide your fingers the other way to bring it back.
-    private func balanceBar(_ p: CGPoint, _ b: Double) {
+    func balanceBar(_ p: CGPoint, _ b: Double) {
         let half: CGFloat = 170, k = CGFloat(b), c = abs(k) < 0.4 ? HUD.green : abs(k) < 0.7 ? HUD.gold : HUD.loss
         func at(_ x: CGFloat) -> CGPoint { CGPoint(x: p.x + x * half, y: p.y + 26 * (1 - x * x)) }      // a gentle arch
         func arc(_ a: CGFloat, _ b: CGFloat, _ w: CGFloat, _ col: NSColor) { let l = NSBezierPath(); l.move(to: at(a)); for i in 1...24 { l.line(to: at(a + (b - a) * CGFloat(i) / 24)) }; l.lineWidth = w; l.lineCapStyle = .round; col.setStroke(); l.stroke() }
@@ -228,7 +232,7 @@ final class HUD {
         text("Balance", CGPoint(x: p.x, y: p.y - 14), 16, .bold, align: 0.5)
     }
     /// Points still at risk, with the time left until they are safe.
-    private func stack(_ p: CGPoint, _ w: World) {
+    func stack(_ p: CGPoint, _ w: World) {
         let t = w.tricks
         if t.stack > 0 {
             text("+\(t.stack.formatted())", p, 26, .bold, HUD.gold); text(t.stacked == 1 ? "1 trick" : "\(t.stacked) tricks", CGPoint(x: p.x, y: p.y - 20), 13, .medium)
@@ -259,9 +263,9 @@ final class HUD {
         }
         text("Esc  keep \(gear("skiing", "riding"))     Arrow keys and Space  choose", CGPoint(x: x, y: y - 376), 13, .medium, dim, align: 0.5)
     }
-    private func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
+    func popup(_ p: CGPoint, _ w: World, _ g: GameState) {
         if w.finished { finishCard(p, w, g); return }
-        if w.trail != nil {
+        if g.online.racing {} else if w.trail != nil {
             text(HUD.clock(w.trailTime), CGPoint(x: p.x, y: p.y - 2), 22, .bold, align: 0.5)
             let r = CGRect(x: p.x - 130, y: p.y - 12, width: 260, height: 5), k = min(max(w.along / Snow.shape.length, 0), 1)
             NSColor(white: 0, alpha: 0.4).setFill(); NSBezierPath(roundedRect: r, xRadius: 2.5, yRadius: 2.5).fill()
@@ -345,7 +349,7 @@ final class HUD {
         text(String(format: "%.0f fps", m.fps), p, size, .bold, m.fps >= 55 ? HUD.green : m.fps >= 40 ? .systemYellow : .systemRed, align: 1)
     }
 
-    private func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
+    func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
         let p = numbers ? p : CGPoint(x: p.x, y: p.y - 118)
         text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
         if w.motion.airborne || w.time - airShown < 2.5 {

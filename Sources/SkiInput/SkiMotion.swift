@@ -155,6 +155,10 @@ public final class SkiMotion {
     public var jumpScale = 1.0
     public internal(set) var offRamp = false        // this jump came from a ramp
     private var boost: Double?                     // a throw made on the ramp, saved for the lip
+    /// Set in multiplayer, where skis and boards start out equal and only the chosen type makes a difference. 1 is normal.
+    public struct Feel { public var speed = 1.0, turn = 1.0, brake = 1.0; public init(speed: Double = 1, turn: Double = 1, brake: Double = 1) { self.speed = speed; self.turn = turn; self.brake = brake } }
+    public var feel: Feel?
+    private var harder: Bool { board && feel == nil }
     var board = false                              // a snowboard brakes by going sideways, a little less hard than a snowplow, and tips off rails a little sooner
     var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
     public let poles = Poles()
@@ -270,10 +274,10 @@ public final class SkiMotion {
         if r.local(x, z).t > 0 {        // the ramp up is steady
             railStats.time += dt; let sway = r.sway * sin(railStats.time * 2.6 + Double(r.id) * 1.7)
             let ease = Snow.lanes ? 0.55 : 1, settled = Snow.lanes ? clamp(railStats.time / 0.6, 0, 1) : 1       // training: slower to tip, and time to straighten up after steering onto it
-            tipping += ((r.topple * (board ? 1.12 : 1) * balance + sway) * ease + 11 * c.steer * settled - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
+            tipping += ((r.topple * (harder ? 1.12 : 1) * balance + sway) * ease + 11 * c.steer * settled - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
         }
         edge += (balance * 0.45 - edge) * (1 - exp(-dt * 12)); heading += (r.bearing - heading) * (1 - exp(-dt * 12))
-        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
+        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind / (feel?.speed ?? 1) * speed * speed) * dt, 3, Self.topSpeed)
         var (t, side) = r.local(x, z); let before = r.top(t)
         // Each bump jolts you to one side, so be ready to lean back.
         if let n = r.kind.bumps.firstIndex(where: { t < $0 && t + speed * dt >= $0 }) { thump = 0.45; tipping += r.jolt * ((n + r.id) % 2 == 0 ? 1 : -1) }
@@ -287,7 +291,7 @@ public final class SkiMotion {
     }
     private func climbRamp(_ r: Rail, _ c: SkiControl, _ dt: Double) {
         edge += (c.steer - edge) * (1 - exp(-dt * 24)); heading = clamp(heading + (edge * 1.6 - (heading - r.bearing) * 0.5) * dt, -1.25, 1.25)
-        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
+        speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind / (feel?.speed ?? 1) * speed * speed) * dt, 3, Self.topSpeed)
         let before = r.top(r.local(x, z).t); x += sin(heading) * speed * dt; z -= cos(heading) * speed * dt; distance += speed * dt
         if Snow.lanes { let q = r.local(x, z); (x, z) = r.world(q.t, q.side * exp(-3.5 * dt)) }       // training is forgiving: the ramp guides you to the middle
         let (t, side) = r.local(x, z), rate = (r.top(min(t, 0)) - before) / dt
@@ -344,14 +348,14 @@ public final class SkiMotion {
 
     private func steer(_ c: SkiControl, _ dt: Double) {
         // In the air the fingers do tricks, so they stop steering.
-        edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * (board ? 14 : 24)))      // a board takes a moment longer to roll from edge to edge
+        edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * (harder ? 14 : 24)))      // a board takes a moment longer to roll from edge to edge
         if airborne {   // no snow to push on, only wind
             speed = max(speed - 0.003 * speed * speed * dt, 0)
             return
         }
         // Carve: more lean, tighter turn. A gentle pull points the skis back down the trail, so hands held still follow it.
         let along = Snow.shape.isOpen ? 0 : Snow.bearing(z - speed * 0.7)
-        heading += (edge * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.5 : 1)      // quicker feet among mounds
+        heading += (edge * (feel?.turn ?? 1) * (1.0 + 6 / (speed + 6)) * (Snow.moguls(z) > 0 ? 1.5 : 1)      // quicker feet among mounds
                     - (heading - along) * (Snow.shape.isOpen ? 0.55 : 0.80)) * dt
         let off = x - Snow.pathCenter(z), edge0 = Snow.edge(z), rim = edge0 - 3
         if returning {
@@ -364,9 +368,9 @@ public final class SkiMotion {
 
         // Past a gentle slope only part of the extra steepness turns into speed, so steep trails stay within reach of the turns.
         let steep = min(Snow.slope, 0.27) + max(Snow.slope - 0.27, 0) * 0.6, pull = 9.81 * steep * cos(heading) * 1.3
-        let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.03 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.03     // riding over mounds costs speed, going around does not
+        let drag = (Self.wind / (feel?.speed ?? 1) + (Snow.moguls(z) > 0 ? 0.03 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.03     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
-        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 5.2 + speed * 0.34 : 1.2 + speed * 0.10)
+        let brake = deep + (rolling > 0 ? 2.2 : 0) + (c.wedge * (6.5 + speed * 0.4) + slide * (harder ? 5.2 + speed * 0.34 : board ? 6.5 + speed * 0.4 : 1.2 + speed * 0.10)) * (feel?.brake ?? 1)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)
     }
 }

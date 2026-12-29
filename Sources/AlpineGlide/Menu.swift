@@ -4,18 +4,18 @@ import SkiInput
 
 enum Page: Int, CaseIterable {
     // Learn, play, your own things, then the rest.
-    case school, training, ski, trails, jumping, flying, skis, coins, flags, stats, settings, quit
-    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
+    case school, training, ski, trails, jumping, flying, skis, coins, flags, stats, settings, quit, online
+    var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit", "Multiplayer"][rawValue] }
     /// The coin shop is off until the code is typed in on this Mac. Everyone else earns coins by playing.
     static var coinShop = UserDefaults.standard.bool(forKey: "coinShop")
-    static var shown: [Page] { allCases.filter { $0 != .coins || coinShop } }
-    static var open: [Page] { [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings].filter { $0 != .coins || coinShop } }     // the others start a run straight away
+    static var shown: [Page] { [.school, .training, .ski, .trails, .online, .jumping, .flying, .skis, .coins, .flags, .stats, .settings, .quit].filter { $0 != .coins || coinShop } }
+    static var open: [Page] { [.school, .trails, .online, .jumping, .flying, .skis, .coins, .flags, .stats, .settings].filter { $0 != .coins || coinShop } }     // the others start a run straight away
     var color: NSColor {
-        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
+        let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.92, 0.22, 0.36)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resetSchool, lock, codeEnter, codeCancel, resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case online(OnlineHit), resetSchool, lock, codeEnter, codeCancel, resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -62,6 +62,7 @@ extension HUD {
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {
         case .ski, .training, .quit: break
+        case .online: onlinePage(a, g)
         case .school: schoolPage(a, g, w)
         case .trails: trailsPage(a, g)
         case .jumping, .flying: sportPage(a, g, page)
@@ -155,7 +156,7 @@ extension HUD {
         return end
     }
     /// The skis as they look in the game, seen from above with the tip up. The patterns must match material 2 in Shaders.metal.
-    private func skiPicture(_ k: Skin, _ side: Int, small: Bool = false) -> NSImage {
+    func skiPicture(_ k: Skin, _ side: Int, small: Bool = false) -> NSImage {
         let key = Self.key(k, side, small); if let c = skiPictures[key] { return c }; let p = Self.paintSki(k, side, small: small); skiPictures[key] = p; return p
     }
     private static func key(_ k: Skin, _ side: Int, _ small: Bool) -> String { side == 2 ? "board \(k.left) \(k.right) \(k.pattern) \(small)" : "\(side == 0 ? k.left : k.right) \(k.pattern) \(small)" }
@@ -392,7 +393,7 @@ extension HUD {
             option(r, "trail\(i)", .trail(i), Page.trails.color, selected: false, radius: 12); mountainArt(r, Mountain.all[i], g.profile.times[Mountain.all[i].name])
         }
     }
-    private func mountainArt(_ r: CGRect, _ h: Mountain, _ best: Double?) {
+    func mountainArt(_ r: CGRect, _ h: Mountain, _ best: Double?) {
         let t = h.terrain, m = Mood.all[t.mood], e = m.exposure * 1.5, p = CGRect(x: r.minX + 9, y: r.minY + 46, width: r.width - 18, height: r.height - 55)
         NSGraphicsContext.saveGraphicsState(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).addClip()
         NSGradient(starting: display(m.horizon * e), ending: display(m.zenith * e))!.draw(in: p, angle: 90)

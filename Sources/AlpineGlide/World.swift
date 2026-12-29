@@ -18,6 +18,7 @@ final class World {
     var firstPerson = false
     var origin = SIMD2<Double>(0, 0)
     private var aloft: Float = 0       // 1 in the air over mounds
+    var rivals: [(mats: [float4x4], colors: [F4])] = []      // the other players' skis, placed in the world
     var skiMat = [float4x4](repeating: matrix_identity_float4x4, count: 2)
     var skiGPU = [F4](repeating: .zero, count: 2)       // rel x, z, yaw, edge
     var skiDown = F4(1, 1, 0, 0)                        // 2 is a snowboard, which leaves one wide groove
@@ -356,7 +357,7 @@ final class World {
         if skyCycle && runDistance > Double(skies + 1) * Self.skyEvery { nextSky() }
         motion.roam = skyCycle
         if board { motion.poles.out = false }      // snowboarders ride without poles
-        if c.poles && !board && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
+        if c.poles && !board && motion.feel == nil && skyCycle && !motion.airborne && motion.rail == nil && !finished && time - polesAt > 0.6 { motion.poles.toggle(); polesAt = time; tracker.recenter() }
         let from = SIMD2(motion.x, motion.z)
         motion.step(c, dt: Double(dt)); if offAt != nil && dt > 0 { slideOff(Double(dt)) }
         tricks.step(c, motion, dt: Double(dt), fingerDt: fingerDt)
