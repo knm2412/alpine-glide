@@ -338,7 +338,7 @@ do {
     for i in 0..<900 { let x = sin(Double(i) / 40) * 20; s.frame(s.pair(1, P(46 + x, 37), P(76 + x, 37))); b.frame(b.pair(1, F + P(x, 0), K + P(x, 0))) }
     check(abs(s.m.x - b.m.x) < 2 && abs(s.m.speed - b.m.speed) < 0.5 && b.results.isEmpty, String(format: "sliding both fingers steers it like the skis: %.1f m apart after 15 s", abs(s.m.x - b.m.x)))
     let straight = hold(P(0, 0), P(0, 0)), right = hold(P(13, 0), P(-13, 0)), left = hold(P(-13, 0), P(13, 0))
-    check(right.e.slide > 0.9 && left.e.slide < -0.9 && right.m.speed < 3 && straight.m.speed > 9, String(format: "twisting turns the board sideways and brakes: %.0f against %.0f m/s", right.m.speed, straight.m.speed))
+    check(right.e.slide > 0.9 && left.e.slide < -0.9 && right.m.speed < 4 && straight.m.speed > 9, String(format: "twisting turns the board sideways and brakes: %.0f against %.0f m/s", right.m.speed, straight.m.speed))
     check(hold(P(3, 1), P(-3, -1)).e.slide == 0, "a slight twist does not brake")
     let wobble = Sim(board: true); for i in 0..<1200 { let q = Double(i) * 0.011; wobble.frame(wobble.pair(1, F + P(sin(q * 3) * 4 + min(q, 6), sin(q * 5) * 3), K + P(sin(q * 2) * 4 - min(q, 6), cos(q * 4) * 3))) }
     check(wobble.results.isEmpty, "wandering fingers never set off a trick")

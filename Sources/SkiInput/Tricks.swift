@@ -187,6 +187,7 @@ public final class TrickEngine {
             // Bumpy ground can come up early. The first turn always gets time to finish.
             if q.done < 1 { q.rate = min(max(q.rate, (1 - q.done) / max(m.airLeft - 0.2, 0.05)), max(q.rate, 4)) }
             if !both { q.loose = true; q.held = false }      // one finger is enough: they rarely leave at the same moment
+            let window = board ? self.window * 0.9 : self.window       // a board has to be caught a touch more exactly
             reach = min(max(window, window * 1.35 * min(dt / max(fdt, 0.001), 1)), 0.42 / q.rate)      // without slow motion there is less real time to react, so allow a little more
             rot = q
             if fresh { tryCatch(q, m) } else if q.held && q.done >= q.done.rounded() && q.done.rounded() >= 1 { caught(q, .good) }

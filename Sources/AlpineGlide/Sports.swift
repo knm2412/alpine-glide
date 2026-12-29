@@ -108,6 +108,16 @@ extension World {
         if !motion.airborne || calm && tricks.caught || stuntRest > 0.45 || !tricks.busy && w.stunt! > 2.2 { tricks.finishAir(motion); pay(); w.endStunt(); stuntRest = 0; tracker.recenter() }
     }
 
+    /// How far to raise a ski so that all of it rests on the snow. The middle may sink in a little, but the tip and tail stay on top, however the hill bends.
+    private func rest(_ p: F3, _ f: F3, _ up: F3, _ long: Float) -> Float {
+        var need: Float = 0
+        for k in -8...8 { let z = Float(k) / 8 * 0.86, q = p + f * (z * long) + up * Self.baseHeight(z, board), end: Float = simd_smoothstep(0.35, 0.75, abs(z)); need = max(need, height(q.x, q.z) - 0.055 * (1 - end) + 0.012 * end - q.y) }
+        return min(need, 0.8)
+    }
+    /// The curve of the base, turned up at the tip. z runs towards the front.
+    static func baseHeight(_ z: Float, _ board: Bool) -> Float { if board { return MeshBuilder.boardShape(z * 0.9).y }; let t = max((z - 0.6125) / 0.2625, 0); return 0.12 * t * t }
+    /// How far the front of either ski is above the snow, for tests.
+    var tipGap: Float { (0..<(board ? 1 : 2)).map { s in let z: Float = board ? 0.76 : 0.86, q = skiMat[s] * F4(0, Self.baseHeight(board ? z / 0.9 : z, board), -z, 1); return q.y - height(q.x, q.z) }.min()! }
     private func pose(_ c: SkiControl, _ dt: Float) {
         let x = Float(motion.x - origin.x), z = Float(motion.z - origin.y), yaw = Float(motion.heading), clear = Float(motion.clearance), air = motion.airborne
         let F = F3(sin(yaw), 0, -cos(yaw)), R = F3(cos(yaw), 0, sin(yaw)); focus = F3(x, height(x, z), z)
@@ -132,7 +142,7 @@ extension World {
             if air { f = normalize(f0 * cos(pitch + tumble) + F3(0, sin(pitch + tumble), 0)); up = normalize(cross(r0, f)) }
             else {
                 let a = p + f0 * 0.65, b = p - f0 * 0.65, ha = height(a.x, a.z), hb = height(b.x, b.z); p.y = (ha + hb) / 2 - (jumper?.phase == .running || jumper?.phase == .gate ? 0.0 : 0.055)
-                f = normalize(F3(f0.x, (ha - hb) / 1.3, f0.z)); up = normalize(cross(r0, f))
+                f = normalize(F3(f0.x, (ha - hb) / 1.3, f0.z)); up = normalize(cross(r0, f)); p.y += rest(p, f, up, long)
             }
             let e = air ? bank * 0.8 - side * open * 0.45 : bank * 0.6, r = normalize(cross(f, up)), rr = r * cos(e) - up * sin(e), uu = up * cos(e) + r * sin(e)
             if let q = rig {      // tricks: the skis turn about themselves, then everything turns together

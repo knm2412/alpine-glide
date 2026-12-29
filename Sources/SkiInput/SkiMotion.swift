@@ -155,7 +155,7 @@ public final class SkiMotion {
     public var jumpScale = 1.0
     public internal(set) var offRamp = false        // this jump came from a ramp
     private var boost: Double?                     // a throw made on the ramp, saved for the lip
-    var board = false                              // a snowboard brakes by going sideways, as hard as a snowplow
+    var board = false                              // a snowboard brakes by going sideways, a little less hard than a snowplow, and tips off rails a little sooner
     var slide = 0.0                                // 0...1, skis turned sideways and scrubbing
     public let poles = Poles()
     // Rails
@@ -270,7 +270,7 @@ public final class SkiMotion {
         if r.local(x, z).t > 0 {        // the ramp up is steady
             railStats.time += dt; let sway = r.sway * sin(railStats.time * 2.6 + Double(r.id) * 1.7)
             let ease = Snow.lanes ? 0.55 : 1, settled = Snow.lanes ? clamp(railStats.time / 0.6, 0, 1) : 1       // training: slower to tip, and time to straighten up after steering onto it
-            tipping += ((r.topple * balance + sway) * ease + 11 * c.steer * settled - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
+            tipping += ((r.topple * (board ? 1.12 : 1) * balance + sway) * ease + 11 * c.steer * settled - 1.6 * tipping) * dt; balance = clamp(balance + tipping * dt, -1, 1)
         }
         edge += (balance * 0.45 - edge) * (1 - exp(-dt * 12)); heading += (r.bearing - heading) * (1 - exp(-dt * 12))
         speed = clamp(speed + (9.81 * Snow.slope * 0.9 - 0.2 - Self.wind * speed * speed) * dt, 3, Self.topSpeed)
@@ -344,7 +344,7 @@ public final class SkiMotion {
 
     private func steer(_ c: SkiControl, _ dt: Double) {
         // In the air the fingers do tricks, so they stop steering.
-        edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * 24))
+        edge += ((airborne ? 0 : c.steer) - edge) * (1 - exp(-dt * (board ? 14 : 24)))      // a board takes a moment longer to roll from edge to edge
         if airborne {   // no snow to push on, only wind
             speed = max(speed - 0.003 * speed * speed * dt, 0)
             return
@@ -366,7 +366,7 @@ public final class SkiMotion {
         let steep = min(Snow.slope, 0.27) + max(Snow.slope - 0.27, 0) * 0.6, pull = 9.81 * steep * cos(heading) * 1.3
         let drag = (Self.wind + (Snow.moguls(z) > 0 ? 0.03 : 0)) * speed * speed + 0.25 + abs(edge) * speed * 0.05 + crest * Snow.moguls(z) * speed * 0.03     // riding over mounds costs speed, going around does not
         let deep = Snow.shape.isOpen ? 0 : clamp(abs(off) - edge0, 0, 3) * speed * 0.05      // loose snow off a groomed trail
-        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 6.0 + speed * 0.4 : 1.2 + speed * 0.10)
+        let brake = deep + (rolling > 0 ? 2.2 : 0) + c.wedge * (6.5 + speed * 0.4) + slide * (board ? 5.2 + speed * 0.34 : 1.2 + speed * 0.10)
         speed = clamp(poles.step(c, speed: speed + (pull - drag - brake) * dt, pull: pull - drag, dt: dt), 0, Self.topSpeed)
     }
 }

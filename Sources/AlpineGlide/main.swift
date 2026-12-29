@@ -192,6 +192,14 @@ func edges() {
         }
         let ok = worst < 0.02 && most > 0.25; if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", String(format: "%@: edge at most %.1f cm into the snow, leaning up to %.0f degrees", name, worst * 100, asin(min(most, 1)) * 57.3))
     }
+    // Ski jumping: from the landing to the stop, the tips stay on top of the snow on every hill.
+    var low: Float = 9, at = "", landings = 0
+    for n in JumpSite.all.indices {
+        let w = World(), b = SportBot(); w.setJump(n); w.restart()
+        for i in 0..<2400 { let t = Double(i) / 60; w.tracker.update(b.fingers(w), at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60); guard let j = w.jumper else { break }; if w.motion.landed != nil { landings += 1 }
+            if j.phase == .landed && w.motion.crash == 0 && w.tipGap < low { low = w.tipGap; at = JumpSite.all[n].name }; if j.phase == .done { break } }
+    }
+    let up = low > 0 && landings == JumpSite.all.count; if !up { bad += 1 }; print(up ? "  ok   " : "  FAIL ", String(format: "Ski Jumping: %d landings, tips at least %.1f cm above the snow (lowest at %@)", landings, low * 100, at))
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 /// --ends: a crash ends a run in Training, keeps its metres and stops the skis. Starting again clears it, and crashes elsewhere end nothing.

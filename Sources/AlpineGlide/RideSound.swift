@@ -247,7 +247,7 @@ func rideSounds() {
     }
     // Soft means no clicks: the steps from one sample to the next are spread like plain noise (3), with no sudden spikes.
     func clicks(_ n: RideNow, from: Int = 22050) -> Float {
-        var s = RideSynth(), l = [Float](repeating: 0, count: 88200), r = l; s.render(n, l.count, &l, &r); var a: Float = 0, b: Float = 0; for i in from + 1..<l.count { let d = l[i] - l[i - 1], q = d * d; a += q; b += q * q }; let k = Float(l.count - from - 1); return (b / k) / max((a / k) * (a / k), 1e-20)
+        var s = RideSynth(), l = [Float](repeating: 0, count: 88200), r = l; s.render(n, l.count, &l, &r); var a: Float = 0, b: Float = 0; for i in from + 1..<l.count { let d = l[i] - l[i - 1], q = d * d; a += q; b += q * q }; let k = Float(l.count - from - 1), mean: Float = a / k, fourth: Float = b / k, square: Float = mean * mean; return fourth / max(square, 1e-20)
     }
     let soft = [RideNow(level: 1, glide: 0.8, speed: 0.8), RideNow(level: 1, glide: 0.8, carve: 0.8, speed: 0.8), RideNow(level: 1, glide: 0.8, scrub: 0.8, speed: 0.8)].map { clicks($0) }
     check(soft.allSatisfy { $0 < 8 }, "Snow is soft, with no clicks (\(soft.map { String(format: "%.1f", $0) }.joined(separator: ", ")))")
