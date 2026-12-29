@@ -181,6 +181,19 @@ func parks() {
         print(String(format: "%@ jump %2d rail %2d: %d jumps, on %d rails, %d to the end, %d missed, %d falls, %.0f s, %.0f m from the middle at most, penguins hit %d, jumped %d, close %d", board ? "board" : "skis ", jump, rail, jumps, onto, slid, missed, falls, t, far, met[0], met[1], met[2]))
     } } }
 }
+/// --edges: a snowboard leaning over in a turn, lying down in a eurocarve or braking sideways never cuts its edge deep into the snow.
+func edges() {
+    var bad = 0
+    for (name, move) in [("Turning", { (t: Double) in (sin(t * 1.5) * 26, 0.0, 0.0) }), ("Hard left", { t in (-26 * min(t * 2, 1), 0, 0) }), ("Hard right", { t in (26 * min(t * 2, 1), 0, 0) }), ("Eurocarve", { t in (sin(t) * 20, -24, 0) }), ("Braking", { t in (0, 0, 13 * min(t, 1)) })] as [(String, (Double) -> (Double, Double, Double))] {
+        let w = World(); w.board = true; w.setTerrain(.freeSki); w.skyCycle = false; w.restart(); var worst: Float = -1, most: Float = 0
+        for i in 0..<900 {
+            let t = Double(i) / 60, m = move(max(t - 0.5, 0)); w.tracker.update([Finger(id: 1, pos: .init(61 + m.0 + m.2, 52 + m.1)), Finger(id: 2, pos: .init(61 + m.0 - m.2, 24 + m.1))], at: t); w.step(w.tracker.advance(to: t), dt: 1 / 60)
+            if !w.motion.airborne && w.motion.rail == nil && w.motion.crash == 0 && i > 40 { let lean = abs(sin(w.skiGPU[0].w)); most = max(most, lean); if lean > 0.25 { worst = max(worst, w.dug(w.skiMat[0])) } }
+        }
+        let ok = worst < 0.02 && most > 0.25; if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", String(format: "%@: edge at most %.1f cm into the snow, leaning up to %.0f degrees", name, worst * 100, asin(min(most, 1)) * 57.3))
+    }
+    print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
+}
 /// --ends: a crash ends a run in Training, keeps its metres and stops the skis. Starting again clears it, and crashes elsewhere end nothing.
 func ends() {
     var bad = 0; func say(_ ok: Bool, _ s: String) { if !ok { bad += 1 }; print(ok ? "  ok   " : "  FAIL ", s) }
@@ -291,6 +304,7 @@ if args.contains("--apart") { skisApart(); exit(0) }
 if args.contains("--sports") { sports(); exit(0) }
 if args.contains("--targets") { targets(); exit(0) }
 if args.contains("--sounds") { rideSounds(); exit(0) }
+if args.contains("--edges") { edges(); exit(0) }
 if args.contains("--ends") { ends(); exit(0) }
 if let p = opt("--snapshot") {
     do { try snapshot(p) } catch { print("FAILED:", error); exit(1) }

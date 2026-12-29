@@ -17,6 +17,7 @@ final class GameState {
     var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
     var lastMetres = 0            // furthest in Training before this run
     var lastBest: Double?         // best time on this trail before the run just finished
+    var resetAsk = false          // the school's reset button has been clicked once
     var code: String?, codeWrong = false      // what is typed in the code box, while it is open
     var title = true              // still on the title screen
     var page: Page?, lesson = 0               // the open menu page, and the last lesson taken

@@ -77,7 +77,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 | Quick twist, one forward and one back | Butter 360 |
 | Slow twist and hold | Powerslide |
 
-**Ski School** teaches all of these. Each lesson plays a demo, with blue and red dotted lines showing where each finger goes, then gives you a turn. Time slows down in the air while you learn.
+**Ski School** teaches all of these. **Reset** on its page clears the ticks so you can start again. Each lesson plays a demo, with blue and red dotted lines showing where each finger goes, then gives you a turn. Time slows down in the air while you learn.
 
 ## Trails
 
@@ -171,9 +171,10 @@ While you ski, the game is set up to block the system swipes that switch screens
 
 Everything you hear is made live from how you ride, with no recordings:
 
-- **Snow:** a hiss that grows with speed, a cutting edge in turns, and a rough scrape when you brake. A snowboard sounds deeper than skis
+- **Snow:** soft snow packing down under you, more of it in turns and when you brake. A snowboard sounds deeper than skis
 - **Rails:** steel rings, boxes and logs rumble
 - **Air:** wind that rises with speed, a pop at take-off and a thump when you land
+- **Tricks:** a chord rises while a trick waits to be caught. A catch settles it, and a perfect catch gets a bigger, brighter ending. Each catch in the same jump sounds a step higher
 - **Around you:** a mountain breeze in every mode and in the menu, the lift motor, a crowd at the ski jumps and the flutter of the parachute
 
 Turn it off with **Sound** in Settings. `--sounds` checks it all without playing anything.

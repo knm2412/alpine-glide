@@ -446,6 +446,7 @@ final class World {
                 skiMat[s] = basis(q.act(own.act(rr)), q.act(own.act(uu)), q.act(own.act(-f)), p); skiGPU[s] = F4(p.x, p.z, y, e); skiDown[s] = clear < 0.03 ? 1 : 0; continue
             }
             skiMat[s] = basis(flip.act(own.act(rr)), flip.act(own.act(uu)), flip.act(own.act(-f)), p)
+            if board && !air { skiMat[0].columns.3.y += max(dug(skiMat[0]) - mixf(sink, 0.015, simd_smoothstep(0.05, 0.25, abs(sin(e)))), 0) }      // leaning over, it stands on its edge instead of sinking through
             skiGPU[s] = F4(p.x, p.z, y, e)
             skiDown[s] = lift[s] < 0.15 && clear < 0.03 ? 1 : 0
         }
@@ -471,6 +472,12 @@ final class World {
         func most(_ s: Float) -> Float { min(max([0.32, 0.45, 0.56, 0.66, 0.77].map { need($0 * s) }.max()!, 0), 0.5) }
         let nose = most(1), tail = most(-1); p.y += (nose + tail) / 2; f = normalize(f + F3(0, (nose - tail) / 1.35, 0))
         p.y += min(max([-0.77, -0.6, -0.3, 0, 0.3, 0.6, 0.77].map { need($0) }.max()!, 0), 0.5)
+    }
+    /// How far the deepest point of either edge of the board is under the snow.
+    func dug(_ m: float4x4) -> Float {
+        var deep: Float = -1
+        for z in [-0.77, -0.70, -0.60, -0.45, -0.3, -0.15, 0, 0.15, 0.3, 0.45, 0.60, 0.70, 0.77] as [Float] { let b = MeshBuilder.boardShape(z); for side: Float in [-1, 1] { let q = m * F4(side * b.w, b.y, z, 1); deep = max(deep, height(q.x, q.z) - q.y) } }
+        return deep
     }
     /// How far the nose of the board is above the snow, for tests.
     var noseGap: Float { let q = (skiMat[0] * F4(0, MeshBuilder.boardShape(0.77).y, -0.77, 1)).xyz; return q.y - height(q.x, q.z) }

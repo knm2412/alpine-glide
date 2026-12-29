@@ -195,6 +195,18 @@ final class Autoplay {
         say(top && far && worn && keys && still && inside && seen.count == Skin.all.count + 1, "Shop: scrolled through \(seen.count) in \(steps) steps, slowest picture \(Int(most * 1000)) ms against \(Int(slow * 1000)) on another tab (\(top) \(far) \(worn) \(keys) \(still) \(inside) \(hud.focus ?? "-"))")
         pad.frame = frame; s.profile = was; hud.leaveScreen(); app.choose(.home)
     }
+    /// The school's reset button: asks first, forgets the question when something else is clicked, and leaves the other school alone.
+    private func schoolReset() {
+        let s = app.state, hud = app.hud, pad = app.pad!, was = s.profile; app.choose(.enter); hud.mouse = nil
+        func press(_ id: String) -> Bool { let b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b); guard let h = hud.hits.first(where: { $0.id == id }) else { return false }; app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true); return true }
+        for ride in 0...1 {
+            s.profile.ride = ride; let mine = Set(s.profile.lessons.map(\.key)); s.profile.ride = 1 - ride; let other = Set(s.profile.lessons.map(\.key)); s.profile.ride = ride; s.profile.learned = mine.union(other)
+            app.choose(.page(.stats)); app.choose(.page(.school)); let once = press("resetSchool") && s.resetAsk && s.profile.learned.isSuperset(of: mine); app.choose(.page(.stats)); app.choose(.page(.school)); let forgot = !s.resetAsk
+            let twice = press("resetSchool") && press("resetSchool") && s.profile.learned == other && !s.resetAsk
+            say(once && forgot && twice, "\(ride == 0 ? "Ski" : "Board") School: reset asks first, then clears only its own lessons (\(once) \(forgot) \(twice))")
+        }
+        s.profile = was; hud.leaveScreen(); app.choose(.home)
+    }
     /// The code box: wrong codes are refused, and the right one (given with -testCode, never kept here) shows the shop at once.
     private func codeLock() {
         let s = app.state, hud = app.hud, pad = app.pad!, was = Page.coinShop, stored = UserDefaults.standard.bool(forKey: "coinShop"); app.choose(.enter); hud.mouse = nil; Page.coinShop = false
@@ -237,7 +249,7 @@ final class Autoplay {
     }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     func shop() {
-        scrolling(); codeLock(); coinShop()
+        scrolling(); codeLock(); coinShop(); schoolReset()
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
         app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); s.profile.made = []; s.profile.coins = 9999; app.choose(.save)
@@ -370,8 +382,6 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
 
     func applicationDidFinishLaunching(_ n: Notification) {
         hud.paintAhead()
-        // --autoplay --shop: only the shop. Works behind a locked screen too, where windows get no frames.
-        if CommandLine.arguments.contains("--shop") { DispatchQueue.main.asyncAfter(deadline: .now() + 4) { self.autoplay!.shop(); fflush(stdout); exit(0) } }
         let menu = NSMenu(), item = NSMenuItem(), sub = NSMenu(); menu.addItem(item); item.submenu = sub
         sub.addItem(withTitle: "Quit Alpine Glide", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"); NSApp.mainMenu = menu
         do { renderer = try Renderer() } catch {
@@ -395,7 +405,10 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         let watch = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in self?.keepDrawing() }; RunLoop.main.add(watch, forMode: .common)
         if auto { window.ignoresMouseEvents = true; if !CommandLine.arguments.contains("--show") { window.alphaValue = 0.01 }        // tests stay out of sight
             window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
-        if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay = Autoplay(self) } }
+        // --autoplay --shop: only the shop. Works behind a locked screen too, where windows get no frames.
+        if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+            self.autoplay = Autoplay(self); if CommandLine.arguments.contains("--shop") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay!.shop(); fflush(stdout); exit(0) } }
+        } }
         if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.choose(.page(.ski)) } } }
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ a: NSApplication) -> Bool { true }
@@ -489,7 +502,11 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     /// Back to the title screen, from the menu or any of its pages.
     private func goHome() { state.page = nil; state.editing = false; state.title = true; world.menuPage = false; hud.openTitle(); saveProfile() }
     func choose(_ h: MenuHit) {
+        let asked = state.resetAsk; state.resetAsk = false
         switch h {
+        case .resetSchool:      // only the lessons for what you are riding now, skis or snowboard
+            if asked { state.profile.learned.subtract(state.profile.lessons.map(\.key)); state.lesson = 0; saveProfile() } else { state.resetAsk = true }
+            return
         case .lock: state.code = ""; state.codeWrong = false; hud.leaveScreen(); return
         case .codeCancel: state.code = nil; state.codeWrong = false; hud.leaveScreen(); return
         case .codeEnter: enterCode(); return

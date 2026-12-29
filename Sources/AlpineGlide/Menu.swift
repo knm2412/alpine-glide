@@ -15,7 +15,7 @@ enum Page: Int, CaseIterable {
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case lock, codeEnter, codeCancel, resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case resetSchool, lock, codeEnter, codeCancel, resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -479,6 +479,10 @@ extension HUD {
     private func schoolPage(_ a: CGRect, _ g: GameState, _ w: World) {
         let lessons = g.profile.lessons, cols = 7, gap: CGFloat = 10, cw = min((a.width + gap) / CGFloat(cols) - gap, 140), k = (cw - 16) / 121, ch = 74 * k + 42
         var y = a.maxY
+        // Start the whole school again. It asks once more before clearing anything.
+        let back = CGRect(x: a.minX + CGFloat(cols) * (cw + gap) - gap - 150, y: a.maxY - 27, width: 150, height: 30), count = lessons.filter { g.profile.learned.contains($0.key) }.count
+        option(back, "resetSchool", .resetSchool, NSColor(srgbRed: 0.86, green: 0.12, blue: 0.20, alpha: 1), selected: g.resetAsk, radius: 15); text(g.resetAsk ? "Click to confirm" : "Reset", CGPoint(x: back.midX, y: back.midY - 9), 14, .bold, align: 0.5)
+        text(g.resetAsk ? "Start again from 0 of \(lessons.count)?" : "\(count) of \(lessons.count) learned", CGPoint(x: back.minX - 14, y: back.midY - 9), 14, .semibold, dim, align: 1)
         for group in Trick.Group.allCases {
             let title = group.rawValue, list = lessons.indices.filter { lessons[$0].trick.group == group }; if list.isEmpty { continue }
             text(title, CGPoint(x: a.minX, y: y - 22), 20, .bold); y -= 32
