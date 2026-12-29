@@ -409,7 +409,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
             window.level = .floating; window.orderFrontRegardless() } else { window.makeKeyAndOrderFront(nil); window.makeFirstResponder(pad); NSApp.activate(ignoringOtherApps: true) }
         // --autoplay --shop: only the shop. Works behind a locked screen too, where windows get no frames.
         if CommandLine.arguments.contains("--autoplay") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            if CommandLine.arguments.contains("--online") { self.view.isPaused = true; self.pulse = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.view.draw() }; RunLoop.main.add(self.pulse!, forMode: .common) }      // runs behind a locked screen too
+            if CommandLine.arguments.contains("--online") { self.pad.isHidden = true; self.view.isPaused = true; self.pulse = Timer(timeInterval: 1 / 60, repeats: true) { [weak self] _ in self?.view.draw() }; RunLoop.main.add(self.pulse!, forMode: .common) }      // runs behind a locked screen too
             self.autoplay = Autoplay(self); if CommandLine.arguments.contains("--shop") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.autoplay!.shop(); fflush(stdout); exit(0) } }
         } }
         if CommandLine.arguments.contains("--autostart") { DispatchQueue.main.asyncAfter(deadline: .now() + 2) { if let l = opt("--lesson"), let t = Trick(rawValue: l) { self.openLesson(Lesson.all.firstIndex { $0.trick == t }!) } else { self.choose(.page(.ski)) } } }
