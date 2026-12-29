@@ -19,7 +19,7 @@ func snapshot(_ path: String) throws {
     w.flag = Flag.all[Int(opt("--flag") ?? "0")!]; w.firstPerson = args.contains("--fp")
     g.profile.coins = 420; g.profile.owned = [0, 1]; g.profile.learned = ["jump", "oneSki", "board-ollie", "board-tailPress"]; g.profile.skin = Int(opt("--skin") ?? "0")!; g.profile.flag = Int(opt("--flag") ?? "0")!
     if let v = opt("--mine") { g.profile.mine = v.split(separator: ",").map { Int($0)! } }; g.editing = args.contains("--edit"); if args.contains("--numbers") { g.profile.numbers = 1 }; g.profile.ride = args.contains("--board") ? 1 : 0; w.board = g.profile.ride == 1; if let v = opt("--coins") { g.profile.coins = Int(v)! }; if args.contains("--made") { g.profile.made = [[9, 3, 6], [2, 13, 3], [11, 8, 5]] }; w.setSkin(g.profile.design(g.editing ? Skin.draft : g.profile.skin)); if args.contains("--notch") { hud.inset = 46 }
-    g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
+    if let v = opt("--code") { g.code = v == "wrong" ? "" : v; g.codeWrong = v == "wrong" }; g.title = args.contains("--title"); hud.forceTitle = opt("--at").flatMap { Double($0) }
     if g.title || args.contains("--start") || opt("--page") != nil { g.running = false; g.page = Int(opt("--page") ?? "").flatMap { Page(rawValue: $0) }; w.menuPage = g.page != nil } else { g.running = true }
     g.shelf = Int(opt("--shelf") ?? "0")!; hud.scroll = CGFloat(Double(opt("--scroll") ?? "0")!); hud.forceHover = opt("--hover"); hud.forceHeat = CGFloat(Double(opt("--heat") ?? "1")!)
     if args.contains("--lift") { w.startLift(); w.buddy = opt("--buddy").flatMap { Int($0) } }

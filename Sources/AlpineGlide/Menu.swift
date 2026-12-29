@@ -6,16 +6,16 @@ enum Page: Int, CaseIterable {
     // Learn, play, your own things, then the rest.
     case school, training, ski, trails, jumping, flying, skis, coins, flags, stats, settings, quit
     var title: String { ["Ski School", "Training", "Free Ski", "Trails", "Ski Jumping", "Speed Flying", "Skis", "Coin Shop", "Flags", "Stats", "Settings", "Quit"][rawValue] }
-    /// The coin shop is off unless this Mac has been told to show it. Everyone else earns coins by playing.
-    static let coinShop = UserDefaults.standard.bool(forKey: "coinShop")
-    static let shown = allCases.filter { $0 != .coins || coinShop }
-    static let open: [Page] = [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings].filter { $0 != .coins || coinShop }     // the others start a run straight away
+    /// The coin shop is off until the code is typed in on this Mac. Everyone else earns coins by playing.
+    static var coinShop = UserDefaults.standard.bool(forKey: "coinShop")
+    static var shown: [Page] { allCases.filter { $0 != .coins || coinShop } }
+    static var open: [Page] { [.school, .trails, .jumping, .flying, .skis, .coins, .flags, .stats, .settings].filter { $0 != .coins || coinShop } }     // the others start a run straight away
     var color: NSColor {
         let c: [(CGFloat, CGFloat, CGFloat)] = [(0.13, 0.40, 0.92), (0.95, 0.66, 0.04), (0.93, 0.33, 0.10), (0.05, 0.55, 0.38), (0.16, 0.58, 0.80), (0.98, 0.45, 0.02), (0.56, 0.12, 0.72), (0.80, 0.12, 0.42), (0.80, 0.54, 0.02), (0.84, 0.12, 0.14), (0.45, 0.24, 0.85), (0.10, 0.45, 0.55), (0.62, 0.08, 0.10)]
         return NSColor(srgbRed: c[rawValue].0, green: c[rawValue].1, blue: c[rawValue].2, alpha: 1)
     }
 }
-enum MenuHit { case resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
+enum MenuHit { case lock, codeEnter, codeCancel, resume, again, pauseSettings(Bool), leave, enter, home, page(Page), lesson(Int), test, jump(Int), wing(Int), trail(Int), grade(Grade), skin(Int), pack(Int), shelf(Int), make(Bool), gear(Int), save, mine(Int, Int), flag(Int), setting(Int, Int) }
 
 func display(_ c: F3) -> NSColor {
     func g(_ v: Float) -> CGFloat { CGFloat(pow(min(max(v, 0), 1), 1 / 2.2)) }
@@ -57,6 +57,7 @@ extension HUD {
             if !side.isEmpty { text(side, CGPoint(x: r.maxX - 16, y: r.midY - 7), 12, .semibold, NSColor(white: 1, alpha: 0.85), align: 1) }
         }
         text("Point or use the arrow keys, then click or press Space.  Esc closes a page.\(scrollEnd > 0 ? "  Scroll with two fingers." : "")", CGPoint(x: 60, y: 26), 12, .medium, dim)
+        lockButton(s); defer { codeBox(s, g) }
         guard let page = g.page else { return }
         let a = CGRect(x: 376, y: 64, width: W - 376 - 48, height: H - 64 - 150)
         switch page {

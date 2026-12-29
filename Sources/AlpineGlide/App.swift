@@ -195,6 +195,25 @@ final class Autoplay {
         say(top && far && worn && keys && still && inside && seen.count == Skin.all.count + 1, "Shop: scrolled through \(seen.count) in \(steps) steps, slowest picture \(Int(most * 1000)) ms against \(Int(slow * 1000)) on another tab (\(top) \(far) \(worn) \(keys) \(still) \(inside) \(hud.focus ?? "-"))")
         pad.frame = frame; s.profile = was; hud.leaveScreen(); app.choose(.home)
     }
+    /// The code box: wrong codes are refused, and the right one (given with -testCode, never kept here) shows the shop at once.
+    private func codeLock() {
+        let s = app.state, hud = app.hud, pad = app.pad!, was = Page.coinShop, stored = UserDefaults.standard.bool(forKey: "coinShop"); app.choose(.enter); hud.mouse = nil; Page.coinShop = false
+        func draw() { let b = pad.bitmapImageRepForCachingDisplay(in: pad.bounds)!; pad.cacheDisplay(in: pad.bounds, to: b) }
+        func press(_ id: String) -> Bool { draw(); guard let h = hud.hits.first(where: { $0.id == id }) else { return false }; app.click(CGPoint(x: h.rect.midX, y: h.rect.midY), testing: true); draw(); return true }
+        func type(_ c: String, _ k: UInt16 = 0) { app.key(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: c, charactersIgnoringModifiers: c, isARepeat: false, keyCode: k)!, testing: true) }
+        let opened = press("lock") && s.code == "" && hud.hits.count == 2, sky = app.world.moodTo
+        for c in "t c@9" { type(String(c)) }; let typed = s.code == "tc@9" && app.world.moodTo == sky; type("", 51); let back = s.code == "tc@"; type("\r", 36)
+        let refused = s.codeWrong && s.code == "" && !Page.coinShop; type("x"); let again = !s.codeWrong && press("codeEnter") && s.codeWrong; type("\u{1b}", 53)
+        say(opened && typed && back && refused && again && s.code == nil && !Page.coinShop && !Page.shown.contains(.coins), "Lock: wrong codes refused (\(opened) \(typed) \(back) \(refused) \(again))")
+        if let right = UserDefaults.standard.string(forKey: "testCode") {
+            _ = press("lock"); for c in right { type(String(c)) }; let t = CACurrentMediaTime(); type("\r", 36); let took = CACurrentMediaTime() - t
+            draw(); let on = Page.coinShop && s.page == .coins && s.code == nil && hud.hits.contains { $0.id == "pack0" }
+            _ = press("lock"); type("\r", 36); let kept = Page.coinShop && s.code == nil; _ = press("lock"); let off = press("codeEnter") && !Page.coinShop && s.page == nil
+            say(on && kept && off, "Lock: the right code shows the shop in \(Int(took * 1000)) ms, and it can be turned off again (\(on) \(kept) \(off))")
+        }
+        say(UserDefaults.standard.bool(forKey: "coinShop") == stored, "Lock: this Mac's own setting left alone")
+        Page.coinShop = was; hud.leaveScreen(); app.choose(.home)
+    }
     /// Every coin pack, a full purse, and both sports pages from top to bottom, by clicking and scrolling.
     private func coinShop() {
         let s = app.state, hud = app.hud, pad = app.pad!, was = s.profile, frame = pad.frame; pad.frame = CGRect(x: 0, y: 0, width: 1470, height: 956); app.choose(.enter); s.profile.coins = 0; hud.mouse = nil; hud.focus = nil
@@ -218,7 +237,7 @@ final class Autoplay {
     }
     /// The shop, the ski maker and the way back to the title. Nothing is saved while a test runs.
     func shop() {
-        scrolling(); coinShop()
+        scrolling(); codeLock(); coinShop()
         let s = app.state, was = s.profile; app.choose(.enter); app.choose(.page(.skis)); s.profile.coins = 700; s.profile.owned = [0]
         app.choose(.skin(8)); let bought = s.profile.skin == 8 && s.profile.coins == 0; app.choose(.skin(18)); let refused = s.profile.skin == 8 && s.short == 25000
         app.choose(.make(true)); app.choose(.mine(0, 4)); app.choose(.mine(2, 7)); s.profile.made = []; s.profile.coins = 9999; app.choose(.save)
@@ -471,6 +490,9 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     private func goHome() { state.page = nil; state.editing = false; state.title = true; world.menuPage = false; hud.openTitle(); saveProfile() }
     func choose(_ h: MenuHit) {
         switch h {
+        case .lock: state.code = ""; state.codeWrong = false; hud.leaveScreen(); return
+        case .codeCancel: state.code = nil; state.codeWrong = false; hud.leaveScreen(); return
+        case .codeEnter: enterCode(); return
         case .resume: resume(); return
         case .again: resume(); restart(); return
         case .leave: leave(); return
@@ -516,6 +538,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
     }
     func key(_ e: NSEvent, testing: Bool = false) {
         if isAutoplaying && !testing { return }
+        if state.code != nil { typeCode(e); return }
         if e.keyCode == 53 { if state.pauseSettings { choose(.pauseSettings(false)) } else if state.paused { resume() } else if state.running { pause() } else if state.editing { choose(.make(false)) } else if state.page != nil { state.page = nil; world.menuPage = false } else if !state.title { goHome() }; return }
         let k = e.charactersIgnoringModifiers?.lowercased(), go = k == " " || e.keyCode == 36
         if k == "t" { world.nextSky(); return }
