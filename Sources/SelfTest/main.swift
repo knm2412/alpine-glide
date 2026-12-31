@@ -660,7 +660,7 @@ do {
     let easy = race(0.28), medium = race(0.40), hard = race(0.50), steep = race(0.61)
     check(easy.0 < 90, String(format: "poles start gently: %.0f km/h shown after a second", easy.0))
     check(easy.1 > 140 && medium.1 > easy.1 && medium.1 > 160 && medium.1 < 185, String(format: "poles help up to about 180: %.0f on an easy slope, %.0f on a medium one", easy.1, medium.1))
-    check(hard.1 < 192, String(format: "a hard slope stops short of 200: %.0f", hard.1))
+    check(hard.1 < 198, String(format: "a hard slope stops short of 200: %.0f", hard.1))
     check(steep.1 > 196, String(format: "only steep hills reach 200: %.0f", steep.1)); Snow.slope = 0.38
 }
 print("Restart")

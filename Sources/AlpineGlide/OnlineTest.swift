@@ -4,11 +4,12 @@ import SkiInput
 
 /// A pretend player with its own world, skiing down by itself.
 final class OnlineBot {
-    let o: Online, w = World(); var hand = 0.0, clock = 0.0, board: Bool, skin: Skin
+    let o: Online, w = World(); var hand = 0.0, clock = 0.0, lean = 0.0,      // lean: skis a little to one side, for a different line
+        board: Bool, skin: Skin
     init(_ name: String, board: Bool, skin: Int) { o = Online(saves: false, name: name); self.board = board; self.skin = Skin.all[skin]; o.types = [skin % 3, skin % 3]; w.board = board }
     func start(_ slot: Int, of n: Int) { w.skyCycle = true; w.restart(); w.motion.feel = RideType.all[o.type(board ? 1 : 0)].feel; clock = 0; w.motion.place((w.motion.x + (Double(slot) - Double(n - 1) / 2) * min(1.5, 9 / Double(n)), w.motion.z), heading: 0, speed: 8); w.step(w.tracker.advance(to: 0), dt: 0) }
     func step(_ dt: Double) {
-        clock += dt; let want = min(max(trailSteer(w.motion), -28), 28); hand += min(max(want - hand, -3), 3)
+        clock += dt; let want = min(max(trailSteer(w.motion) + lean, -28), 28); hand += min(max(want - hand, -3), 3)
         let f = board ? [Finger(id: 1, pos: .init(60 + hand, 50)), Finger(id: 2, pos: .init(60 + hand, 24))] : [Finger(id: 1, pos: .init(46 + hand, 37)), Finger(id: 2, pos: .init(76 + hand, 37))]
         w.tracker.frontBack = board; w.tracker.update(f, at: clock); w.step(w.tracker.advance(to: clock), dt: Float(dt))
     }
@@ -18,19 +19,33 @@ final class OnlineBot {
 func rideTypes() {
     let trails = [8, 2, 16, 21, 26, 34, 40, 42], part = opt("--part").flatMap { Int($0) }; var bad = 0
     for (n, i) in trails.enumerated() where part.map({ n % 4 == $0 }) ?? true {
-        var times: [Double] = []
+        var times: [Double] = [], crashes: [Int] = []
         for k in 0..<6 {
-            var sum = 0.0
-            for wobble in 0..<3 {
-                let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); var t = 0.0; b.hand = Double(wobble) * 4 - 4
-                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60 }; sum += t
+            var sum = 0.0, falls = 0
+            for wobble in 0..<8 {      // enough runs that one crash does not decide it
+                let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); var t = 0.0; b.lean = (Double(wobble) - 3.5) * 1.2; var down = false
+                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60; let d = w.motion.crash > 0; if d && !down { falls += 1 }; down = d }; sum += t
             }
-            times.append(sum / 3)
+            times.append(sum / 8); crashes.append(falls)
         }
         let lo = times.min()!, hi = times.max()!, ok = hi / lo < 1.05; if !ok { bad += 1 }
-        print(ok ? "  ok   " : "  FAIL ", Mountain.all[i].name, times.map { String(format: "%.1f", $0) }.joined(separator: " "), String(format: "s, %.1f%% apart", (hi / lo - 1) * 100)); fflush(stdout)
+        print(ok ? "  ok   " : "  FAIL ", Mountain.all[i].name, times.map { String(format: "%.1f", $0) }.joined(separator: " "), String(format: "s, %.1f%% apart", (hi / lo - 1) * 100), "crashes", crashes); fflush(stdout)
     }
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
+}
+
+/// --speeds [--wind 0.018] [--boardwind 0.96]: what the speedometer shows on skis and on a board, straight down and on trails.
+func speeds() {
+    if let v = opt("--wind").flatMap({ Double($0) }) { SkiMotion.wind = v }; if let v = opt("--boardwind").flatMap({ Double($0) }) { SkiMotion.boardWind = v }
+    for i in [2, 8, 21, 40] {
+        var line = Mountain.all[i].name.padding(toLength: 12, withPad: " ", startingAt: 0)
+        for board in [false, true] {
+            let b = OnlineBot("", board: board, skin: 0), w = b.w; w.setTrail(i); b.start(1, of: 3); w.motion.feel = nil; var t = 0.0, sum = 0.0, top = 0.0, falls = 0, down = false
+            while !w.finished && t < 400 { b.step(1 / 60); t += 1 / 60; let v = w.motion.shownKPH; sum += v; top = max(top, v); let d = w.motion.crash > 0; if d && !down { falls += 1 }; down = d }
+            line += String(format: "   %@ %.1f s, usually %.0f km/h, top %.0f, %d falls", board ? "board" : "skis", t, sum / t / 60, top, falls)
+        }
+        print(line); fflush(stdout)
+    }
 }
 
 /// --boost [0.064]: how much sooner the same computer skier finishes with the code entered.

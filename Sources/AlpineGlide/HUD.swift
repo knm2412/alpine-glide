@@ -16,6 +16,7 @@ final class GameState {
     var short = 0, shortSkin = -1        // coins missing for the skis last clicked
     var lastJump: [Double]?, lastWing: Int?      // the records before the attempt just finished
     var lastMetres = 0            // furthest in Training before this run
+    var lastPoints: Int?          // most points on this trail before that run
     var lastBest: Double?         // best time on this trail before the run just finished
     let online = Online(saves: !CommandLine.arguments.contains("--autoplay") && !CommandLine.arguments.contains("--snapshot"))
     var resetAsk = false          // the school's reset button has been clicked once
@@ -178,14 +179,16 @@ final class HUD {
     /// The bottom of a trail: your time, and what to do next.
     private func finishCard(_ p: CGPoint, _ w: World, _ g: GameState) {
         guard let i = w.trail else { if w.training { distanceCard(p, w, g) }; return }
-        let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 356, width: 460, height: 316), x = p.x
+        let m = Mountain.all[i], n = Mountain.all[World.after(i)], r = CGRect(x: p.x - 230, y: p.y - 382, width: 460, height: 342), x = p.x
         panel(r, 18, 0.80)
         text(m.name, CGPoint(x: x, y: r.maxY - 46), 20, .bold, align: 0.5)
         text(HUD.clock(w.trailTime), CGPoint(x: x, y: r.maxY - 116), 56, .heavy, align: 0.5)
         let best = g.lastBest.map { w.trailTime < $0 ? String(format: "New best, %.1f s faster", $0 - w.trailTime) : "Best \(HUD.clock($0))" } ?? "First time down"
-        text(best + (w.tricks.score > 0 ? "     Score \(w.tricks.score.formatted())" : ""), CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
+        text(best, CGPoint(x: x, y: r.maxY - 146), 16, .semibold, w.trailTime < g.lastBest ?? .infinity ? HUD.green : .white, align: 0.5)
+        let s = w.tricks.score, old = g.lastPoints ?? 0, more = s > old
+        text("\(s.formatted()) points     " + (more ? old > 0 ? "New best, up \((s - old).formatted())" : "Your best so far" : old > 0 ? "Best \(old.formatted())" : "Do tricks to score"), CGPoint(x: x, y: r.maxY - 172), 16, .semibold, more ? HUD.green : .white, align: 0.5)
         let d = w.trailTime - m.target
-        text(d < 0 ? String(format: "You beat the target by %.1f s", -d) : String(format: "%.1f s off the target of %@", d, HUD.clock(m.target)), CGPoint(x: x, y: r.maxY - 172), 16, .bold, d < 0 ? HUD.green : HUD.gold, align: 0.5)
+        text(d < 0 ? String(format: "You beat the target by %.1f s", -d) : String(format: "%.1f s off the target of %@", d, HUD.clock(m.target)), CGPoint(x: x, y: r.maxY - 198), 16, .bold, d < 0 ? HUD.green : HUD.gold, align: 0.5)
         for (k, (key, what)) in [("Space", "Ride the lift to \(n.name)"), ("P", gear("Ski it again", "Ride it again")), ("Esc", "Menu")].enumerated() {
             let y = r.minY + 90 - CGFloat(k) * 32
             text(key, CGPoint(x: x - 100, y: y), 16, .bold, HUD.green, align: 1); text(what, CGPoint(x: x - 82, y: y), 16, .semibold)

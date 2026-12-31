@@ -227,6 +227,11 @@ struct Profile: Codable {
     var jumps: [String: [Double]] = [:]        // on each jumping hill: longest standing jump, most points
     var wings: [String: Int] = [:]             // best score on each speed flying course
     var times: [String: Double] = [:]          // best time on each mountain
+    var points: [String: Int] = [:]            // most points in one run down each mountain
+    /// A trail skied to the bottom. The best time and the best points can come from different runs.
+    mutating func finished(_ trail: String, time: Double, points p: Int) {
+        times[trail] = min(time, times[trail] ?? .infinity); if p > points[trail] ?? 0 { points[trail] = p }
+    }
 
     static let settings: [(key: WritableKeyPath<Profile, Int>, name: String, options: [String])] = [
         (\.steering, "Steering", ["Gentle", "Normal", "Quick"]),

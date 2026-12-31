@@ -288,6 +288,8 @@ final class Autoplay {
         if phase == 1 && w.finished && m.speed < 1 {
             let q = Mountain.all[first]
             say(slowest > 50 && app.state.profile.times[q.name] != nil, String(format: "Trail: %@ (%@), %d m finished in %.1f s", q.name, q.name, q.length, w.trailTime))
+            var p = app.state.profile; let s = w.tricks.score, kept = p.points[q.name] ?? 0; p.finished(q.name, time: 9999, points: kept + 5); p.finished(q.name, time: 9998, points: 1)
+            say(kept == s && p.points[q.name] == kept + 5 && p.times[q.name] == app.state.profile.times[q.name], "Trail: \(s) points kept for \(q.name), and only a better score replaces them")
             app.keepGoing(); reset(); phase = 2; rode = false
         } else if phase == 1 && clock > 420 { say(false, String(format: "Trail: not finished, %.0f m down at %.0f m/s", w.along, m.speed)); finish() }
         if phase == 2 && clock > 12 {
@@ -389,7 +391,7 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         do { renderer = try Renderer() } catch {
             let a = NSAlert(); a.messageText = "Alpine Glide could not start its graphics"; a.informativeText = "\(error)"; a.runModal(); NSApp.terminate(nil); return
         }
-        state.profile = Profile.load(); if CommandLine.arguments.contains("--board") { state.profile.ride = 1 }; applyProfile(); world.setTerrain(.school); world.menuPage = false
+        state.profile = Profile.load(); if CommandLine.arguments.contains("--board") { state.profile.ride = 1 } else if CommandLine.arguments.contains("--autoplay") { state.profile.ride = 0 }; applyProfile(); world.setTerrain(.school); world.menuPage = false
         world.setMood(Int.random(in: 0..<2) == 0 ? 0 : 4)
         NSEvent.isMouseCoalescingEnabled = false          // deliver every trackpad sample
         // The self-playing test uses a small corner window and never takes the pointer, keyboard or focus.
@@ -657,8 +659,8 @@ final class App: NSObject, NSApplicationDelegate, MTKViewDelegate, NSWindowDeleg
         if world.sportFell, state.running, !isAutoplaying { sound.playWasted() }
         if racing { raceAfter(now) }
         if state.running, !racing, world.finishedNow, let i = world.trail {
-            let n = Mountain.all[i].name, old = state.profile.times[n], t = world.trailTime
-            state.lastBest = old; if t < old ?? .infinity { state.profile.times[n] = t }; saveProfile()
+            let n = Mountain.all[i].name; state.lastBest = state.profile.times[n]; state.lastPoints = state.profile.points[n]
+            state.profile.finished(n, time: world.trailTime, points: world.tricks.score); saveProfile()
         }
         if state.running, world.tricks.result?.wipeout == true, !isAutoplaying { sound.playWasted() }
         if state.running {

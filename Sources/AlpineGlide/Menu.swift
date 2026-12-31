@@ -390,10 +390,10 @@ extension HUD {
         let list = Mountain.all.indices.filter { Mountain.all[$0].grade == g.grade }, gap: CGFloat = 12, cw = min((a.width - 36) / 4, 260), ch = min((a.height - 96) / 3 - gap, 158)
         for (n, i) in list.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(n % 4) * (cw + gap), y: a.maxY - 96 - CGFloat(n / 4 + 1) * (ch + gap) + gap, width: cw, height: ch)
-            option(r, "trail\(i)", .trail(i), Page.trails.color, selected: false, radius: 12); mountainArt(r, Mountain.all[i], g.profile.times[Mountain.all[i].name])
+            option(r, "trail\(i)", .trail(i), Page.trails.color, selected: false, radius: 12); mountainArt(r, Mountain.all[i], g.profile.times[Mountain.all[i].name], points: g.profile.points[Mountain.all[i].name])
         }
     }
-    func mountainArt(_ r: CGRect, _ h: Mountain, _ best: Double?) {
+    func mountainArt(_ r: CGRect, _ h: Mountain, _ best: Double?, points: Int? = nil) {
         let t = h.terrain, m = Mood.all[t.mood], e = m.exposure * 1.5, p = CGRect(x: r.minX + 9, y: r.minY + 46, width: r.width - 18, height: r.height - 55)
         NSGraphicsContext.saveGraphicsState(); NSBezierPath(roundedRect: p, xRadius: 6, yRadius: 6).addClip()
         NSGradient(starting: display(m.horizon * e), ending: display(m.zenith * e))!.draw(in: p, angle: 90)
@@ -411,6 +411,10 @@ extension HUD {
             display((m.horizon * 0.5 + m.sunCol * 0.16) * e * tone).setFill(); b.fill()
         }
         NSGraphicsContext.restoreGraphicsState()
+        if let n = points {      // the most points so far, on the picture
+            let s = "\(n.formatted()) points", w = (s as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .bold)]).width + 16, b = CGRect(x: p.maxX - w - 5, y: p.maxY - 25, width: w, height: 20)
+            NSColor(white: 0, alpha: 0.62).setFill(); NSBezierPath(roundedRect: b, xRadius: 10, yRadius: 10).fill(); text(s, CGPoint(x: b.midX, y: b.minY + 3), 12, .bold, HUD.gold, align: 0.5)
+        }
         text(h.name, CGPoint(x: r.minX + 12, y: r.minY + 24), h.name.count > 16 ? 13 : 15, .bold)
         text(h.country, CGPoint(x: r.minX + 12, y: r.minY + 8), 12, .medium, NSColor(white: 0.78, alpha: 1))
         let won = best.map { $0 < h.target } ?? false, beat = text(won ? "Beaten" : "Beat \(HUD.clock(h.target))", CGPoint(x: r.maxX - 12, y: r.minY + 8), 12, .semibold, won ? HUD.green : HUD.gold, align: 1)
@@ -506,7 +510,7 @@ extension HUD {
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
         let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
-                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted())]
+                     (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted()), ("Best trail points, added up", p.points.values.reduce(0, +).formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(i % 3) * (cw + 12), y: a.maxY - 160 - CGFloat(i / 3) * 122, width: cw, height: 110)

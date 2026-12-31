@@ -81,7 +81,7 @@ The speedometer climbs faster than the skis really move, so it feels quick but s
 
 ## Trails
 
-Pick a mountain and a chairlift carries you to the top, or a gondola on trails of 2,400 m and longer. The lift is one loop: chairs go round the wheel at each end and keep running after you get off. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time on each is kept. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
+Pick a mountain and a chairlift carries you to the top, or a gondola on trails of 2,400 m and longer. The lift is one loop: chairs go round the wheel at each end and keep running after you get off. Other skiers ride it too, and sliding one or two fingers lets you look around. Someone may be sitting next to you: look at them and they wave or give a peace sign. Then ski down a narrow, winding run from the green start gate to the red finish. Harder trails are steeper, tighter and longer, from about 1.2 to 3 km. Your best time and most points on each are kept, apart from races in Multiplayer. At the bottom, ride the lift to the next trail, ski the same one again, or go back to the menu.
 
 At the top you slide off the chair and down to the start. Other skiers get off and ski away too, and new ones board at the bottom.
 
@@ -134,7 +134,7 @@ A small parachute, 24 courses from Valfréjus to Valdez, and rings to fly throug
 - **Tricks:** after a jump, swipe, let go, and catch it as usual. Steering comes back as soon as you catch it. Landing in the middle of a trick is a wipeout.
 
 ## Multiplayer
-Up to 10 players race down the same trail at the same time, each on their own Mac. Everyone needs version 1.9.1 or newer and the internet.
+Up to 10 players race down the same trail at the same time, each on their own Mac. Everyone needs version 1.9.3 or newer and the internet.
 
 1. One player clicks **Multiplayer > Make a room** and becomes the host. The room gets a 5-letter code.
 2. Everyone else clicks **Join a room** and types the code.

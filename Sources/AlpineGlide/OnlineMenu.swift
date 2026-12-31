@@ -139,7 +139,7 @@ extension HUD {
         let list = Mountain.all.indices.filter { Mountain.all[$0].grade == o.grade }, gap: CGFloat = 12, cw = (a.width - 36) / 4, ch = min((a.height - 98) / 3 - gap, 158)
         for (n, i) in list.enumerated() {
             let r = CGRect(x: a.minX + CGFloat(n % 4) * (cw + gap), y: a.maxY - 98 - CGFloat(n / 4 + 1) * (ch + gap) + gap, width: cw, height: ch), k = room.queue.filter { $0.trail == i }.count
-            option(r, "olTrail\(i)", .online(.add(i)), Page.trails.color, selected: k > 0, radius: 12); mountainArt(r, Mountain.all[i], g.profile.times[Mountain.all[i].name])
+            option(r, "olTrail\(i)", .online(.add(i)), Page.trails.color, selected: k > 0, radius: 12); mountainArt(r, Mountain.all[i], g.profile.times[Mountain.all[i].name], points: g.profile.points[Mountain.all[i].name])
             if k > 0 { let t = CGRect(x: r.maxX - 84, y: r.maxY - 31, width: 74, height: 22); HUD.green.setFill(); NSBezierPath(roundedRect: t, xRadius: 11, yRadius: 11).fill()
                 NSAttributedString(string: k == 1 ? "Added" : "Added \(k)x", attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .heavy), .foregroundColor: NSColor(srgbRed: 0.02, green: 0.16, blue: 0.08, alpha: 1)]).draw(at: CGPoint(x: t.minX + (k == 1 ? 18 : 9), y: t.minY + 3)) }
         }
