@@ -31,7 +31,7 @@ You need a Mac with Apple silicon (M1 or newer), macOS 14 or later, and a trackp
 | One forward, one back | Stagger your stance |
 | Lift one | That ski comes off the snow |
 | Throw both forward and off | Jump. Faster throws go higher |
-| Double-tap with two fingers, or press R | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow. Pushes help less as you speed up and stop near 180 km/h, and only the steepest trails reach 200 |
+| Double-tap with two fingers, or press R | Take the poles out, or put them away. Swipe back to push yourself along; rest your fingers to stay slow. Pushes help less as you speed up and stop near 90 km/h, and only the steepest trails reach 100 |
 
 Wherever your two fingers land becomes "straight ahead". Gravity supplies the speed.
 
@@ -134,7 +134,7 @@ A small parachute, 24 courses from Valfréjus to Valdez, and rings to fly throug
 - **Tricks:** after a jump, swipe, let go, and catch it as usual. Steering comes back as soon as you catch it. Landing in the middle of a trick is a wipeout.
 
 ## Multiplayer
-Up to 10 players race down the same trail at the same time, each on their own Mac. Everyone needs version 1.9.3 or newer and the internet.
+Up to 10 players race down the same trail at the same time, each on their own Mac. Everyone needs version 1.9.4 or newer and the internet.
 
 1. One player clicks **Multiplayer > Make a room** and becomes the host. The room gets a 5-letter code.
 2. Everyone else clicks **Join a room** and types the code.
@@ -154,7 +154,7 @@ Up to 10 players race down the same trail at the same time, each on their own Ma
 | Carver board | 6 | 8 | 4 | 2 |
 | Freestyle board | 4 | 5 | 3 | 8 |
 
-Each has 20 in total, so none is simply better. The same computer skier finishes within about 4% on all six. In a race everyone gets the same light slow motion in the air, whatever their own setting is, and there is no focus and no poles. The race clock does not slow down. Jump height and catch timing are the same for everyone.
+Each has 20 in total, so none is simply better. The same computer skier usually finishes within about 4% on all six. In a race everyone gets the same light slow motion in the air, whatever their own setting is, and there is no focus and no poles. The race clock does not slow down. Jump height and catch timing are the same for everyone.
 
 The server sees the player name you type, a random number for your Mac, and what happens in the race. It keeps nothing once a room is empty.
 

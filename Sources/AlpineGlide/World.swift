@@ -327,7 +327,7 @@ final class World {
     var poleMat: [float4x4] = []
     /// Starts the run again from the top, with nothing left over from before.
     func restart() {
-        Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; rollOff = 0; stuntRest = 0; stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0)); sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
+        Snow.start = 0; finished = false; trailTime = 0; ride = nil; offAt = nil; seatView = nil; focusing = false; onRail = false; offRail = false; rollOff = 0; stuntRest = 0; stuntTurn = simd_quatf(angle: 0, axis: F3(0, 1, 0)); sportFell = false; ringNews = nil; railMix = 0; railTurn = 0
         tracker.releaseAll(); motion.restart(); tricks.restart(); runStart = motion.distance; skies = 0; wasted = 0; turn = nil; setMood(terrain.mood)
         spray = []; lift = [0, 0]; shown = [.zero, .zero]; blend = shown; dip = 0; dipV = 0; airPitch = 0; camYaw = 0; camRoll = 0
         treeSafe = 0; knocked = [:]; penguins.restart(); moguls.leave(); lastTrick = nil; lastMark = nil; stackNews = nil; restartedAt = time

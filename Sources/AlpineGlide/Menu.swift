@@ -509,7 +509,7 @@ extension HUD {
     }
     private func statsPage(_ a: CGRect, _ p: Profile) {
         heading(a, a.maxY - 28, "Your stats")
-        let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6)), ("Longest air", String(format: "%.1f s", p.longestAir)),
+        let d = p.distance, items = [("Best score", p.best.formatted()), ("Top speed", String(format: "%.0f km/h", p.topSpeed * 3.6 * SkiMotion.dial)), ("Longest air", String(format: "%.1f s", p.longestAir)),
                      (gear("Distance skied", "Distance ridden"), d < 1000 ? String(format: "%.0f m", d) : String(format: "%.1f km", d / 1000)), ("Tricks caught", p.caught.formatted()), ("Best in Training", "\(p.bestTraining.formatted()) m"), ("Wipeouts", p.wipeouts.formatted()), ("Coins", p.coins.formatted()), ("Best trail points, added up", p.points.values.reduce(0, +).formatted())]
         let cw = min((a.width - 24) / 3, 260)
         for (i, t) in items.enumerated() {

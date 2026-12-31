@@ -320,6 +320,7 @@ if args.contains("--sounds") { rideSounds(); exit(0) }
 if args.contains("--edges") { edges(); exit(0) }
 if args.contains("--ends") { ends(); exit(0) }
 if args.contains("--types") { rideTypes(); exit(0) }
+if args.contains("--rivals") { rivals(); exit(0) }
 if args.contains("--speeds") { speeds(); exit(0) }
 if args.contains("--boost") { boostTest(); exit(0) }
 if args.contains("--bots") { bots() }

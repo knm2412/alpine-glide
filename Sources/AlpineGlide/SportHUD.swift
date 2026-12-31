@@ -10,7 +10,7 @@ extension HUD {
         text("P  restart     N  next \(w.jumper != nil ? "hill" : "course")     C  view     T  next sky     Esc  \(over ? "menu" : "pause")", CGPoint(x: s.width - 24, y: T - 28), 11, .medium, dim, align: 1)
         coins(g.profile.coins, CGPoint(x: 24, y: T - 44), 16)
         if g.showPanels { pad(CGPoint(x: 24, y: 24), w.tracker, nil, Double(w.time)) }
-        if g.showPanels && !over { text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: s.width - 72, y: 30), 64, .bold, align: 1); text("km/h", CGPoint(x: s.width - 24, y: 44), 18, .bold, .white, align: 1); if g.profile.numbers == 1 { fps(CGPoint(x: s.width - 24, y: 25), m) } }
+        if g.showPanels && !over { text(String(format: "%.0f", w.motion.dialKPH), CGPoint(x: s.width - 72, y: 30), 64, .bold, align: 1); text("km/h", CGPoint(x: s.width - 24, y: 44), 18, .bold, .white, align: 1); if g.profile.numbers == 1 { fps(CGPoint(x: s.width - 24, y: 25), m) } }
         if let j = w.jumper, let site = w.jumpSite { jumpHUD(s, top, j, site, w, g) } else if let f = w.wing, let site = w.wingSite { wingHUD(s, top, f, site, w, g) }
     }
     /// One instruction with a moving picture of the trackpad above it.

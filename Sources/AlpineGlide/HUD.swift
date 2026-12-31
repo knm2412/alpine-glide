@@ -354,7 +354,7 @@ final class HUD {
 
     func stats(_ p: CGPoint, _ w: World, _ m: Metrics, numbers: Bool) {
         let p = numbers ? p : CGPoint(x: p.x, y: p.y - 118)
-        text(String(format: "%.0f", w.motion.shownKPH), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
+        text(String(format: "%.0f", w.motion.dialKPH), CGPoint(x: p.x - 48, y: p.y + 124), 64, .bold, .white, align: 1)
         if w.motion.airborne || w.time - airShown < 2.5 {
             let a = w.motion.airborne ? (w.motion.airTime, w.motion.peak) : (w.motion.lastAir ?? (0, 0))
             if w.motion.airborne { airShown = w.time }

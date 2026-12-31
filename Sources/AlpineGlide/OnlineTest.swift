@@ -16,21 +16,24 @@ final class OnlineBot {
 }
 
 /// --types: every kind of ski and board down a few mountains with the same computer skier. They must finish close together.
+func middle(_ a: [Double]) -> Double { let b = a.sorted(), n = b.count; return n % 2 == 1 ? b[n / 2] : (b[n / 2 - 1] + b[n / 2]) / 2 }
 func rideTypes() {
-    let trails = [8, 2, 16, 21, 26, 34, 40, 42], part = opt("--part").flatMap { Int($0) }; var bad = 0
+    let trails = [8, 2, 16, 21, 26, 34, 40, 42], part = opt("--part").flatMap { Int($0) }; var bad = 0, whole = [Double](repeating: 0, count: 6)
     for (n, i) in trails.enumerated() where part.map({ n % 4 == $0 }) ?? true {
         var times: [Double] = [], crashes: [Int] = []
         for k in 0..<6 {
-            var sum = 0.0, falls = 0
-            for wobble in 0..<8 {      // enough runs that one crash does not decide it
+            var each: [Double] = [], falls = 0
+            for wobble in 0..<8 {      // on eight lines, and the middle one counts, so that crashes do not decide it
                 let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); var t = 0.0; b.lean = (Double(wobble) - 3.5) * 1.2; var down = false
-                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60; let d = w.motion.crash > 0; if d && !down { falls += 1 }; down = d }; sum += t
+                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60; let d = w.motion.crash > 0; if d && !down { falls += 1 }; down = d }; each.append(t)
             }
-            times.append(sum / 8); crashes.append(falls)
+            times.append(middle(each)); crashes.append(falls)
         }
-        let lo = times.min()!, hi = times.max()!, ok = hi / lo < 1.05; if !ok { bad += 1 }
+        let lo = times.min()!, hi = times.max()!, ok = hi / lo < 1.08; whole = zip(whole, times).map { $0 + $1 }; if !ok { bad += 1 }
         print(ok ? "  ok   " : "  FAIL ", Mountain.all[i].name, times.map { String(format: "%.1f", $0) }.joined(separator: " "), String(format: "s, %.1f%% apart", (hi / lo - 1) * 100), "crashes", crashes); fflush(stdout)
     }
+    // One trail may suit one kind, or trip up the computer skier. Over all of them together they must be close.
+    let apart = whole.max()! / whole.min()! - 1; if apart > 0.05 { bad += 1 }; print(apart > 0.05 ? "  FAIL " : "  ok   ", String(format: "All of these together: %.1f%% apart", apart * 100))
     print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
 }
 
@@ -48,18 +51,45 @@ func speeds() {
     }
 }
 
+/// --rivals: how smoothly another player is drawn when messages come late, unevenly or in bursts, as they do over Wi-Fi.
+func rivals() {
+    var seed: UInt64 = 7; func chance() -> Double { seed = seed &* 6364136223846793005 &+ 1442695040888963407; return Double(seed >> 33) / Double(1 << 31) }
+    var bad = 0
+    for (name, lag, uneven, every, stall) in [("steady", 0.04, 0.01, 1e9, 0.0), ("Wi-Fi", 0.06, 0.06, 5.0, 0.25), ("bad Wi-Fi", 0.10, 0.12, 3.0, 0.45)] { for board in [false, true] {
+        let b = OnlineBot("", board: board, skin: 0), w = b.w, o = Online(saves: false, name: ""); w.setTrail(21); b.start(1, of: 3); w.tracker.frontBack = board
+        var way: [(due: Double, d: [Double])] = [], last = 0.0, sent = 0.0, stuck = every, was: [SIMD3<Double>] = [], real: [SIMD3<Double>] = [], shake: [Double] = [], own: [Double] = [], off: [Double] = [], hops = 0, true0 = 0, seconds = 0.0
+        func at(_ m: [float4x4]) -> SIMD3<Double> { let q = m.reduce(F3()) { $0 + $1.columns.3.xyz } / Float(m.count); return SIMD3(Double(q.x) + w.origin.x, Double(q.y) + Snow.slope * w.origin.y, Double(q.z) + w.origin.y) }
+        func jolt(_ a: [SIMD3<Double>]) -> Double { simd_length(a[2] - a[1] * 2 + a[0]) }
+        b.o.goAt = 0
+        for n in 1...(60 * 70) {
+            let t = Double(n) / 60; if n % 420 == 0, !w.motion.airborne, w.motion.crash == 0 { var c = SkiControl(); c.jump = 0.9; w.motion.step(c, dt: 1 / 60) }
+            b.step(Online.pace(w) / 60)
+            if t - sent > 0.045, let d = b.o.packet(w, t) { sent = t; if t > stuck + stall { stuck = t + every }; last = max(last, t + lag + chance() * uneven, t > stuck ? stuck + stall + lag : 0); way.append((last, d)) }
+            while let m = way.first, m.due <= t { way.removeFirst(); o.track(1, m.d, 0, m.due) }
+            guard let p = o.pose(1, t, w) else { continue }
+            was.append(at(p)); real.append(at(Array(w.skiMat.prefix(board ? 1 : 2)))); if was.count > 3 { was.removeFirst(); real.removeFirst() }
+            guard was.count == 3, t > 4 else { continue }
+            seconds += 1 / 60; let j = jolt(was); shake.append(j); let real1 = jolt(real); own.append(real1); if real1 > 0.15 { true0 += 1 }; off.append(simd_length(was[2] - real[2])); if j > 0.15 { hops += 1 }
+        }
+        shake.sort(); own.sort(); off.sort(); func part(_ a: [Double], _ k: Double) -> Double { a[Int(Double(a.count - 1) * k)] * 100 }
+        let ok = part(shake, 0.95) < 4 && hops <= true0 + 6; if !ok { bad += 1 }
+        print(ok ? "  ok   " : "  FAIL ", name, board ? "board:" : "skis:", String(format: "shakes %.1f cm usually, %.1f at times (they really move %.1f and %.1f), %d jumps in %.0f s (they really make %d), %.0f cm from where they are, %.0f at times", part(shake, 0.5), part(shake, 0.95), part(own, 0.5), part(own, 0.95), hops, seconds, true0, part(off, 0.5), part(off, 0.95))); fflush(stdout)
+    } }
+    print(bad == 0 ? "ALL PASSED" : "\(bad) FAILED")
+}
+
 /// --boost [0.064]: how much sooner the same computer skier finishes with the code entered.
 func boostTest() {
     if let b = opt("--boost").flatMap({ Double($0) }) { RideType.boost = b }
     var gains: [Double] = []      // single runs vary with the line taken, so the average counts
-    for i in [8, 21, 40] { for k in [0, 1, 3] {
+    for i in [2, 8, 21, 40] { for k in [0, 1, 3] {
         let t = [false, true].map { on -> Double in
-            var sum = 0.0
-            for wobble in 0..<3 {
-                let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); w.motion.feel = RideType.all[k].feel(boost: on); b.hand = Double(wobble) * 4 - 4; var t = 0.0
-                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60 }; sum += t
+            var each: [Double] = []
+            for wobble in 0..<8 {
+                let b = OnlineBot("", board: k > 2, skin: 0), w = b.w; w.setTrail(i); b.o.types = [k % 3, k % 3]; b.start(1, of: 3); w.motion.feel = RideType.all[k].feel(boost: on); b.lean = (Double(wobble) - 3.5) * 1.2; var t = 0.0
+                while !w.finished && t < 400 { b.step(Online.pace(w) / 60); t += 1 / 60 }; each.append(t)
             }
-            return sum / 3
+            return middle(each)
         }
         let gain = (1 - t[1] / t[0]) * 100; gains.append(gain)
         print("       ", Mountain.all[i].name, RideType.all[k].name, String(format: "%.1f s, with the code %.1f s: %.1f%% sooner", t[0], t[1], gain)); fflush(stdout)
@@ -107,7 +137,7 @@ final class OnlineDemo {
     /// The others ski too, and their messages go through the same steps as real ones.
     func step(_ w: World, _ dt: Double) {
         guard o.racing else { return }; t += dt; let now = CACurrentMediaTime(); o.goAt = kind == "start" ? now + 2.4 : now - t
-        for b in bots { if kind != "start" { b.step(dt) }; b.o.goAt = o.goAt; if let d = b.o.packet(b.w, now), (o.tracks[b.o.me]?.frames.last?.t ?? -1) < d[0] - 0.08 || kind == "start" { o.track(b.o.me, d, Int(b.w.along)) }
+        for b in bots { if kind != "start" { b.step(dt) }; b.o.goAt = o.goAt; if let d = b.o.packet(b.w, now), (o.tracks[b.o.me]?.frames.last?.t ?? -1) < d[0] - 0.08 || kind == "start" { o.track(b.o.me, d, Int(b.w.along), now - o.goAt) }
             if let i = o.room?.race?.runs.firstIndex(where: { $0.id == b.o.me }) { o.room!.race!.runs[i].score = b.w.tricks.score; if kind == "down" && b === bots[0] { o.room!.race!.runs[i].time = t - 1; o.room!.race!.runs[i].ended = true } } }
         if kind == "down" { o.finishedAt = now; o.endsAt = now + 41 }
         o.placeRivals(w, now); guard kind == "race" else { return }
@@ -155,9 +185,9 @@ final class OnlineFlow {
             if !clicked { let was = app.state.profile; app.state.profile.owned = [0, 3]; app.choose(.online(.closet(true))); let open = o.choosing; app.choose(.online(.design(3))); let wore = app.state.profile.skin == 3; app.choose(.online(.design(9))); say(open && wore && app.state.profile.skin == 3, "All your designs on one page, and only yours can be worn"); app.choose(.online(.closet(false))); app.state.profile.owned = was.owned; app.state.profile.skin = was.skin
                 app.choose(.gear(1)); app.choose(.online(.type(1))); clicked = true; since = now } else if o.mine?.type == 4 { say(true, "Everyone sees the board you picked"); app.choose(.gear(0)); app.choose(.online(.type(0))); on(now) }
         case 6: guard o.mine?.type == 0, t > 0.4 else { return }; if !clicked { clicked = press("olStart") } else if o.racing { heldZ = w.motion.z; say(w.trail == r!.race!.trail && w.motion.feel != nil, "The race loads \(Mountain.all[w.trail ?? 0].name) for you"); on(now) }
-        case 7: if now < o.goAt - 0.1 { if w.motion.z != heldZ { moved = true } } else if now > o.goAt + 3 { say(!moved, "Everyone is held until Go"); say(w.motion.z < heldZ - 3, String(format: "Then you ski: %.0f m in the first 3 s, at %.0f frames a second", heldZ - w.motion.z, app.metrics.fps)); app.state.profile.slowmo = 2; var c = SkiControl(); c.jump = 1; w.motion.step(c, dt: 1 / 60); on(now) }
-        case 8: seen = max(seen, w.rivals.count); let fly = w.motion.airborne; if t > 0.05, fly == flew, w.motion.crash == 0, !w.offRail, w.motion.rail == nil { paces[fly, default: []].insert(app.pace) }; flew = fly; guard now > o.goAt + 7 else { return }      // the pace is from the frame before
-            say(paces[true] == [0.75] && paces[false] == [1], "Slow motion in the air is the light one for everyone, even when yours is set to strong: \(paces)"); app.state.profile.slowmo = before.slowmo
+        case 7: if now < o.goAt - 0.1 { if w.motion.z != heldZ { moved = true } } else if now > o.goAt + 3 { say(!moved, "Everyone is held until Go"); say(w.motion.z < heldZ - 3, String(format: "Then you ski: %.0f m in the first 3 s, at %.0f frames a second", heldZ - w.motion.z, app.metrics.fps)); app.state.profile.slowmo = 0; w.offRail = false; var c = SkiControl(); c.jump = 1; w.motion.step(c, dt: 1 / 60); on(now) }
+        case 8: seen = max(seen, w.rivals.count); let fly = w.motion.airborne; if t > 0.05, fly == flew, w.motion.crash == 0, !w.offRail, w.motion.rail == nil { paces[fly, default: []].insert(app.pace) }; flew = fly; guard now > o.goAt + 11 else { return }      // the pace is from the frame before
+            say(paces[true] == [Online.slow] && paces[false] == [1], "Everyone gets the same slow motion in the air, even when yours is off: \(paces)"); app.state.profile.slowmo = before.slowmo
             say(seen == bots.count, "You see \(seen) other players on the snow"); app.choose(.resume); let z = -(Snow.shape.length - 12); w.motion.place((Snow.pathCenter(z), z), heading: 0, speed: 15)
             for (i, b) in bots.enumerated() where i < bots.count - 1 { b.o.done(now - b.o.goAt + Double(i) * 0.2 - 1, 300 * i, now) }; bots.last!.o.send(["t": "quit"]); bots.last!.o.finishedAt = now; on(now)
         case 9: if o.finishedAt != nil && !clicked { clicked = true; say(true, "Crossing the line stops your clock") }

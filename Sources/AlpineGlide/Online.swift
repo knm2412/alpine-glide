@@ -58,7 +58,11 @@ final class Online {
     var name: String, key: String, types: [Int]    // the chosen type of skis, and of board
     // The race you are in.
     var racing = false, raceN = 0, goAt = 0.0, endsAt: Double?, sentAt = 0.0, quitAt = -10.0, finishedAt: Double?, finalScore = 0
-    struct Track { var frames: [(t: Double, at: [SIMD3<Double>], turn: [simd_quatd])] = [], along = 0 }
+    struct Track {
+        var frames: [(t: Double, at: [SIMD3<Double>], turn: [simd_quatd])] = [], along = 0
+        var late: [(at: Double, by: Double)] = [], delay = 0.16      // how old messages are when they get here, and how far behind this player is drawn
+        var mid: SIMD3<Double>?, turned: [simd_quatd] = [], drift = SIMD3<Double>(), drawn = 0.0      // what was last drawn
+    }
     var tracks: [Int: Track] = [:]
     var labels: [(id: Int, p: F3)] = []            // where to write the others' names
 
@@ -127,7 +131,7 @@ final class Online {
         case "no":
             if m.why == "taken" && making && tries < 5 { tries += 1; connect(Self.newCode()); return }
             drop(m.why == "missing" ? "There is no room \(code). Check the code with your host." : m.why == "full" ? "Room \(code) is full." : m.why == "twice" ? "This Mac is already in room \(code). Wait a moment and try again." : "That did not work. Try again.")
-        case "s": if let id = m.id, let d = m.d { track(id, d, m.a ?? 0) }
+        case "s": if let id = m.id, let d = m.d { track(id, d, m.a ?? 0, CACurrentMediaTime() - goAt) }
         case "room":
             var r = OnlineRoom(max: m.max ?? 0, host: m.host, players: (m.players ?? []).filter { $0.left.count == 3 && $0.right.count == 3 && RideType.all.indices.contains($0.type) }, queue: (m.queue ?? []).filter { Mountain.all.indices.contains($0.trail) }, race: m.race, result: m.result)
             if let q = r.race, !Mountain.all.indices.contains(q.trail) { r.race = nil }
@@ -142,9 +146,9 @@ final class Online {
     /// A new race you have not been in yet.
     var waiting: OnlineRoom.Race? { room?.race.flatMap { r in r.n != raceN && r.runs.contains { $0.id == me && !$0.ended } ? r : nil } }
     func begin(_ r: OnlineRoom.Race, _ now: Double) { racing = true; raceN = r.n; goAt = now + r.wait; finishedAt = nil; sentAt = 0; quitAt = -10; finalScore = 0; tracks = [:]; labels = []; card = nil; adding = false; choosing = false; typing = nil }
-    /// Where your skis are, a dozen times a second.
+    /// Where your skis are, twenty times a second.
     func tell(_ w: World, _ now: Double) {
-        guard now - sentAt > 1 / 12.5, let d = packet(w, now) else { return }; sentAt = now
+        guard now - sentAt > 0.045, let d = packet(w, now) else { return }; sentAt = now
         send(["t": "s", "d": d, "p": max(w.tricks.score, 0), "a": min(max(Int(w.along), 0), 5000)])
     }
     func packet(_ w: World, _ now: Double) -> [Double]? {
@@ -156,7 +160,8 @@ final class Online {
         return d.allSatisfy(\.isFinite) ? d.map { ($0 * 1000).rounded() / 1000 } : nil
     }
     func done(_ time: Double, _ score: Int, _ now: Double) { finishedAt = now; finalScore = score; send(["t": "done", "time": (time * 100).rounded() / 100, "score": max(score, 0)]) }
-    func track(_ id: Int, _ d: [Double], _ along: Int) {
+    /// `now` is the race time when the message came in.
+    func track(_ id: Int, _ d: [Double], _ along: Int, _ now: Double) {
         guard d.count == 8 || d.count == 15 else { return }
         var k = tracks[id] ?? Track(); k.along = along
         var at: [SIMD3<Double>] = [], turn: [simd_quatd] = []
@@ -164,36 +169,56 @@ final class Online {
             let q = SIMD4(d[i + 3], d[i + 4], d[i + 5], d[i + 6]); guard simd_length(q) > 0.5 else { return }
             at.append(SIMD3(d[i], d[i + 1], d[i + 2])); turn.append(simd_quatd(vector: simd_normalize(q)))
         }
-        if let l = k.frames.last, l.t >= d[0] || l.at.count != at.count { k.frames = [] }
-        k.frames.append((d[0], at, turn)); if k.frames.count > 24 { k.frames.removeFirst() }; tracks[id] = k
+        if let l = k.frames.last { if l.at.count != at.count || d[0] < l.t - 1 { k = Track(); k.along = along } else if d[0] <= l.t { return } }
+        k.frames.append((d[0], at, turn)); if k.frames.count > 40 { k.frames.removeFirst() }
+        k.late.append((now, now - d[0])); k.late.removeAll { $0.at < now - 4 }; tracks[id] = k
     }
     /// How fast time runs in a race: a little slower in the air, the same for everyone. The race clock itself never slows.
+    static let slow = 0.75
     static func pace(_ w: World) -> Double {
         let m = w.motion
-        return m.airborne && m.crash == 0 && m.rail == nil && !w.offRail && !(w.skyCycle && Snow.moguls(m.z) > 0) ? 0.75 : 1
+        return m.airborne && m.crash == 0 && m.rail == nil && !(w.skyCycle && Snow.moguls(m.z) > 0) ? slow : 1
     }
-    static let delay = 0.2      // the others are shown this many seconds late, so their moves can be filled in smoothly
-    /// The skis of someone else at race time `t`, in the coordinates `w` draws with.
-    func pose(_ id: Int, _ t: Double, _ w: World) -> [float4x4]? {
-        guard let f = tracks[id]?.frames, let a0 = f.first, let b0 = f.last else { return nil }
-        var a = a0, b = a0, k = 0.0
-        if t >= b0.t { a = f.count > 1 ? f[f.count - 2] : b0; b = b0; k = a.t < b.t ? 1 + min(t - b.t, 0.25) / (b.t - a.t) : 1 }      // a late message: carry on the same way for a moment
-        else if t > a0.t { let i = f.firstIndex { $0.t > t }!; a = f[i - 1]; b = f[i]; k = (t - a.t) / (b.t - a.t) }
+    /// The skis of someone else at race time `now`, in the coordinates `w` draws with. Call it once for every picture.
+    /// Messages come unevenly, so each player is drawn a little behind the newest one: just far enough back for how uneven their messages have been lately.
+    func pose(_ id: Int, _ now: Double, _ w: World) -> [float4x4]? {
+        guard var k = tracks[id], let first = k.frames.first, let end = k.frames.last else { return nil }
+        let f = k.frames, dt = min(max(now - k.drawn, 0), 0.1), need = min(max((k.late.map(\.by).max() ?? 0.1) + 0.06, 0.10), 0.60)
+        k.delay = k.mid == nil ? need : k.delay + min(max(need - k.delay, -0.04 * dt), 0.5 * dt)      // falls back quickly, catches up too slowly to notice
+        let t = now - k.delay
+        func middle(_ i: Int) -> SIMD3<Double> { f[i].at.reduce(.zero, +) / Double(f[i].at.count) }
+        func speed(_ i: Int) -> SIMD3<Double> { let a = max(i - 1, 0), b = min(i + 1, f.count - 1); return a == b ? .zero : (middle(b) - middle(a)) / max(f[b].t - f[a].t, 0.001) }
+        var p: SIMD3<Double>, v: SIMD3<Double>, a = f.count - 1, b = a, u = 1.0
+        if t >= end.t {      // nothing newer yet: carry on the same way for a moment
+            let on = min(t - end.t, 0.3); v = speed(a); p = middle(a) + v * on; if t - end.t > 0.3 { v = .zero }
+        } else if t <= first.t { a = 0; b = 0; p = middle(0); v = .zero } else {
+            b = f.firstIndex { $0.t > t }!; a = b - 1; let h = f[b].t - f[a].t; u = (t - f[a].t) / h
+            let u2 = u * u, u3 = u2 * u, va = speed(a), vb = speed(b)      // a smooth curve through the messages
+            let c0: Double = 2 * u3 - 3 * u2 + 1, c1: Double = h * (u3 - 2 * u2 + u), c2: Double = 3 * u2 - 2 * u3, c3: Double = h * (u3 - u2)
+            let near: SIMD3<Double> = middle(a) * c0 + va * c1, far: SIMD3<Double> = middle(b) * c2 + vb * c3; p = near + far; v = va + (vb - va) * u
+        }
         // Moved on by the delay at their own speed, keeping their height over the snow, so that whoever is level with you looks level.
-        let past = f.last { $0.t < b.t - 0.2 } ?? a0, gone = b.t - past.t, lead = gone > 0.05 ? (b.at[0] - past.at[0]) / gone * Self.delay : .zero
-        func snow(_ p: SIMD3<Double>) -> Double { Snow.bumps(p.x, p.z) - Snow.kicker(p.x, p.z) + Snow.slope * p.z }
-        return a.at.indices.map { i in
-            var p = a.at[i] + (b.at[i] - a.at[i]) * k; let to = SIMD3(p.x + lead.x, p.y, p.z + lead.z); p = SIMD3(to.x, p.y + snow(to) - snow(p), to.z)
-            let top = Snow.bumps(p.x, p.z) + Snow.slope * p.z + 0.03; if p.y < top && p.y > top - 0.30 { p.y = top }      // on top of the snow: only your own skis cut into it here
-            let q = simd_slerp(a.turn[i], b.turn[i], min(k, 1))
+        k.drift += (v - k.drift) * (k.mid == nil ? 1 : 1 - exp(-dt * 7))
+        func snow(_ q: SIMD3<Double>) -> Double { Snow.smooth(q.x, q.z) + Snow.slope * q.z }
+        let ahead = min(k.delay, 0.45), to = SIMD3(p.x + k.drift.x * ahead, p.y, p.z + k.drift.z * ahead); p = SIMD3(to.x, p.y + snow(to) - snow(p), to.z)
+        // Anything uneven that is left is evened out, unless they really are somewhere else.
+        if let was = k.mid, simd_length(p - was) < 8 { let guess = was + v * dt; p = guess + (p - guess) * (1 - exp(-dt * 14)) }
+        k.mid = p
+        let turn = f[a].turn.indices.map { simd_slerp(f[a].turn[$0], f[b].turn[$0], min(u, 1)) }
+        k.turned = k.turned.count == turn.count ? turn.indices.map { simd_slerp(k.turned[$0], turn[$0], 1 - exp(-dt * 20)) } : turn
+        k.drawn = now; tracks[id] = k
+        let ma = middle(a), mb = middle(b)
+        return turn.indices.map { i in
+            let sa: SIMD3<Double> = f[a].at[i] - ma, sb: SIMD3<Double> = f[b].at[i] - mb, q = k.turned[i]; var s: SIMD3<Double> = p + sa + (sb - sa) * min(u, 1)
+            s.y = max(s.y, Snow.bumps(s.x, s.z) + Snow.slope * s.z + 0.03)      // on top of the snow: only your own skis cut into it here
             var m = float4x4(simd_quatf(ix: Float(q.imag.x), iy: Float(q.imag.y), iz: Float(q.imag.z), r: Float(q.real)))
-            m.columns.3 = F4(Float(p.x - w.origin.x), Float(p.y - Snow.slope * w.origin.y), Float(p.z - w.origin.y), 1); return m
+            m.columns.3 = F4(Float(s.x - w.origin.x), Float(s.y - Snow.slope * w.origin.y), Float(s.z - w.origin.y), 1); return m
         }
     }
     func placeRivals(_ w: World, _ now: Double) {
         w.rivals = []; labels = []; guard racing, let r = room else { return }
         for p in r.players where p.id != me {
-            guard let m = pose(p.id, now - goAt - Self.delay, w), m.count == (p.ride == 1 ? 1 : 2) else { continue }
+            guard let m = pose(p.id, now - goAt, w), m.count == (p.ride == 1 ? 1 : 2) else { continue }
             let at = m.reduce(F3()) { $0 + $1.columns.3.xyz } / Float(m.count), far = length(at - w.eye); guard far < 300, far > 1.1 else { continue }
             let k = p.skin; w.rivals.append((m, [F4(k.left, k.pattern), F4(k.right, k.pattern)])); labels.append((p.id, at))
         }

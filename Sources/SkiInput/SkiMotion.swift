@@ -138,6 +138,9 @@ public final class SkiMotion {
     public internal(set) var speed = 6.0            // m/s
     /// Skis move at a pace you can steer, while the speedometer climbs quicker, as a real 150 km/h would feel.
     public var shownKPH: Double { flier != nil ? speed * 3.6 : speed * 3.6 * (1 + 2.2 * min(speed / 11, 1)) }
+    /// The number on screen reads half of that. Only the number: nothing about how you move depends on it.
+    public static let dial = 0.5
+    public var dialKPH: Double { shownKPH * Self.dial }
     static let topSpeed = 18.0
     /// Less wind is more speed. Outside Multiplayer a board, which has no poles to help it along, meets a little less.
     public static var wind = 0.018, boardWind = 0.95
